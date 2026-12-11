@@ -3,6 +3,7 @@ import { Bot, Grid2x2Plus, Wallet, Settings, Star, PanelLeftClose, PanelLeftOpen
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import '@/styles/desktop-app.css';
+import { MetalWord } from '@/components/brand/MetalWord';
 
 const destinations = [
   { label: 'Workspace', path: '/', icon: Bot },
@@ -21,7 +22,7 @@ export function DesktopAppShell({ signedIn, children }: { signedIn: boolean; chi
   const enabled = signedIn && active;
   return <div className="ceyo-app-frame" data-desktop-enabled={enabled || undefined} data-compact={compact || undefined}>
     {enabled && <nav className="ceyo-desktop-rail" aria-label="Desktop navigation">
-      <Button variant="ghost" className="ceyo-desktop-brand" onClick={() => navigate('/')} title="Ceyo workspace"><Bot size={24} /><span>Ceyo</span></Button>
+      <Button variant="ghost" className="ceyo-desktop-brand" onClick={() => navigate('/')} title="Ceyo workspace"><Bot size={24} /><MetalWord size={17}>Ceyo</MetalWord></Button>
       <div className="ceyo-desktop-links">{destinations.map(({ label, path, icon: Icon }) => {
         const selected = path === '/' ? pathname === '/' || pathname === '/index' : path === '/settings' ? pathname === '/settings' : pathname.startsWith(path);
         return <Button key={path} variant="ghost" className="ceyo-desktop-link" aria-current={selected ? 'page' : undefined} title={label} onClick={() => navigate(path)}><Icon size={19} /><span>{label}</span></Button>;
