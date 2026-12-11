@@ -902,6 +902,10 @@ html[data-theme="light"] .cx-handoff-main{background:#111;color:#fff}
 html[data-theme="light"] .cx-handoff-alt,html[data-theme="light"] .cx-handoff-head .cx-app-icon{background:rgba(0,0,0,.06);color:#111}
 html[data-theme="light"] .cx-handoff-head b{color:#111}
 /* Floating voice call */
+/* VoiceBeam glow layer: full-screen, decorative, never blocks the app;
+   only the call bubble inside it takes pointers. */
+.ig-voice-beam{position:fixed;inset:0;z-index:2147482999;pointer-events:none}
+.ig-voice-beam .ig-float-call{pointer-events:auto}
 .ig-float-call{position:fixed;top:0;left:0;z-index:2147483000;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 10px;border-radius:999px;background:rgba(28,28,30,.92);backdrop-filter:blur(18px);box-shadow:0 10px 30px rgba(0,0,0,.35);touch-action:none;user-select:none}
 .ig-float-avatar{position:relative;display:grid;place-items:center;width:52px;height:52px}
 .ig-float-ring{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.35),rgba(255,255,255,0) 70%);opacity:.25;transition:none;pointer-events:none}
