@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Integration } from "./integrationsData";
-import { integrationAccounts, integrationConnect, integrationConnectOAuthApp, integrationDisconnect, integrationToolkits } from "./ceyo/integrations.functions";
+import { integrationAccounts, integrationConnect, integrationConnectOAuthApp, integrationDisconnect, integrationPermissions, integrationPermissionSet, integrationToolkits } from "./ceyo/integrations.functions";
 
 export type ToolkitInfo = { slug: string; name: string; description: string; logo: string; categories: string[]; available: boolean; authType?: Integration["authType"]; docsUrl?: string };
 export type NeedsOAuthApp = { slug: string; scheme: string; fields: { name: string; label: string; secret?: boolean }[]; docsUrl?: string };
@@ -123,4 +123,10 @@ export async function waitForConnectionRefresh(refresh: () => Promise<boolean>, 
   } finally {
     window.removeEventListener("message", onMessage);
   }
+}
+export type { AppPermissions, IntegrationPermissions, PermissionMode } from "./ceyo/integrationPermissions";
+export { resolvePermissions } from "./ceyo/integrationPermissions";
+export async function loadIntegrationPermissions() { return integrationPermissions(); }
+export async function setIntegrationPermission(app: string, kind: "read" | "write" | "background", mode: "allow" | "ask") {
+  await integrationPermissionSet({ data: { app: integrationSlug(app), kind, mode } });
 }
