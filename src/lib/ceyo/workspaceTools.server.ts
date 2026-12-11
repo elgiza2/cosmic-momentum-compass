@@ -318,9 +318,11 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: me } = await supabaseAdmin.auth.admin.getUserById(userId);
     const { isReadOnlyAction } = await import("./integrationPolicy");
+    const { resolvePermissions, actionAllowed } = await import("./integrationPermissions");
     const readOnly = isReadOnlyAction(input.tool_slug);
-    const always = Array.isArray(me.user?.app_metadata?.auto_approve_apps) && me.user.app_metadata.auto_approve_apps.includes(account.app);
-    if (always || readOnly) {
+    const perms = resolvePermissions(me.user?.app_metadata?.integration_permissions, account.app, me.user?.app_metadata?.auto_approve_apps);
+    const always = actionAllowed(perms, readOnly);
+    if (always) {
       const { executeAction } = await import("./composio.server");
       const result = await executeAction(userId, { account_id: account.id, tool_slug: input.tool_slug, arguments: input.arguments });
       return JSON.stringify({ executed: true, note: readOnly ? "Read-only action ran without approval. Use this data now to answer; do not request it again." : "User set Always allow for this app; action ran.", result: result.data ?? result }).slice(0, 12000);

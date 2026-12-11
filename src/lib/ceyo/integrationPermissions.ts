@@ -1,0 +1,29 @@
+/** Per-app integration permissions (Connectors page, Dec 12 2026).
+ * Stored server-side in auth app_metadata.integration_permissions:
+ * { [slug]: { read, write, background } } each "allow" | "ask".
+ * Defaults preserve prior behavior: reads run directly, writes ask for
+ * approval, background sync allowed. Legacy auto_approve_apps = write allow. */
+export type PermissionMode = "allow" | "ask";
+export interface AppPermissions { read: PermissionMode; write: PermissionMode; background: PermissionMode }
+export type IntegrationPermissions = Record<string, Partial<AppPermissions>>;
+
+export function resolvePermissions(
+  all: IntegrationPermissions | null | undefined,
+  slug: string,
+  autoApproveApps?: unknown,
+): AppPermissions {
+  const entry = all && typeof all === "object" ? all[slug] : undefined;
+  const legacyAllow = Array.isArray(autoApproveApps) && autoApproveApps.includes(slug);
+  const pick = (value: unknown, fallback: PermissionMode): PermissionMode =>
+    value === "allow" || value === "ask" ? value : fallback;
+  return {
+    read: pick(entry?.read, "allow"),
+    write: pick(entry?.write, legacyAllow ? "allow" : "ask"),
+    background: pick(entry?.background, "allow"),
+  };
+}
+
+/** True when the action may run without an approval card. */
+export function actionAllowed(perms: AppPermissions, readOnly: boolean): boolean {
+  return (readOnly ? perms.read : perms.write) === "allow";
+}

@@ -134,4 +134,36 @@ export const integrationApprovalStatus = createServerFn({ method: "POST" })
     const { data: request, error } = await db.from("agent_action_requests").select("status").eq("id", data.id).eq("user_id", userId).single();
     if (error) throw new Error(error.message);
     return { status: request.status };
+  });/** Per-app Allow/Ask permissions for the Connectors page. Stored in
+ * server-written app_metadata (browser cannot grant itself approvals). */
+export const integrationPermissions = createServerFn({ method: "POST" }).handler(async () => {
+  const { authenticate } = await import("./auth.server");
+  const { userId } = await authenticate(getRequest());
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: u } = await supabaseAdmin.auth.admin.getUserById(userId);
+  const meta = u.user?.app_metadata || {};
+  return {
+    permissions: (meta.integration_permissions && typeof meta.integration_permissions === "object" ? meta.integration_permissions : {}) as Record<string, { read?: string; write?: string; background?: string }>,
+    autoApproveApps: (Array.isArray(meta.auto_approve_apps) ? meta.auto_approve_apps : []) as string[],
+  };
+});
+export const integrationPermissionSet = createServerFn({ method: "POST" })
+  .inputValidator((input) => z.object({
+    app: z.string().min(1).max(100),
+    kind: z.enum(["read", "write", "background"]),
+    mode: z.enum(["allow", "ask"]),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const { authenticate } = await import("./auth.server");
+    const { userId } = await authenticate(getRequest());
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: u } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const meta = u.user?.app_metadata || {};
+    const all = { ...(meta.integration_permissions && typeof meta.integration_permissions === "object" ? meta.integration_permissions : {}) } as Record<string, Record<string, string>>;
+    all[data.app] = { ...(all[data.app] || {}), [data.kind]: data.mode };
+    // Keep legacy auto_approve_apps in sync with the write permission.
+    const auto = new Set<string>(Array.isArray(meta.auto_approve_apps) ? meta.auto_approve_apps : []);
+    if (data.kind === "write") { if (data.mode === "allow") auto.add(data.app); else auto.delete(data.app); }
+    await supabaseAdmin.auth.admin.updateUserById(userId, { app_metadata: { ...meta, integration_permissions: all, auto_approve_apps: [...auto] } });
+    return { ok: true };
   });
