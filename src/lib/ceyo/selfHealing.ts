@@ -22,13 +22,41 @@ export function createFailureTracker() {
 export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5): Msg[] {
   const size = () => messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 2000), 0);
   if (size() <= budget) return messages;
+  const shorten = (i: number, head: number, tail: number) => {
+    const c = typeof messages[i].content === "string" ? (messages[i].content as string) : "";
+    if (c.length > head + tail + 60) messages[i] = { ...messages[i], content: `${c.slice(0, head)}\n…[output shortened to fit context; rerun if needed]…\n${c.slice(-tail)}` };
+  };
   const toolIdx = messages.map((m, i) => (m.role === "tool" ? i : -1)).filter((i) => i >= 0);
   for (const i of toolIdx.slice(0, Math.max(0, toolIdx.length - keepRecent))) {
-    const c = typeof messages[i].content === "string" ? (messages[i].content as string) : "";
-    if (c.length > 600) messages[i] = { ...messages[i], content: `${c.slice(0, 400)}\n…[older output shortened; rerun if needed]…\n${c.slice(-150)}` };
+    shorten(i, 400, 150);
+    if (size() <= budget) return messages;
+  }
+  // Browser tasks: the RECENT tool results are the huge ones (full DOM dumps).
+  // Keeping the last few intact blew past provider context limits and the
+  // request 400'd, killing the reply mid-task. Truncate recent results too,
+  // oldest first, keeping the very latest as intact as the budget allows.
+  for (const i of toolIdx.slice(-keepRecent)) {
     if (size() <= budget) break;
+    shorten(i, 3000, 1000);
+  }
+  for (const i of toolIdx.slice(-keepRecent)) {
+    if (size() <= budget) break;
+    shorten(i, 800, 300);
+  }
+  // Still over: long assistant/user turns (never system, never the last user message).
+  const lastUser = messages.map((m, i) => (m.role === "user" ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
+  for (let i = 2; i < messages.length && size() > budget; i++) {
+    if (messages[i].role === "system" || i === lastUser) continue;
+    shorten(i, 600, 200);
   }
   return messages;
+}
+
+/** Cap one tool result before it enters the model transcript (browser DOM dumps). */
+export function capToolResultForModel(result: string, max = 12_000): string {
+  if (result.length <= max) return result;
+  const head = Math.floor(max * 0.75);
+  return `${result.slice(0, head)}\n…[tool output truncated: ${result.length} chars total; narrow the query or read a specific part if you need more]…\n${result.slice(-(max - head))}`;
 }
 
 export const PLANNING_RULES = `Think, act, observe and verify internally until the goal is delivered. Speak naturally like a friend: one short sentence before substantial external work, then separate updates only for real discoveries or a change of approach. Never narrate tools, execution steps/counts or internal provider/fetching costs unless explicitly asked. Ordinary conversation, lookups and short requests need no plan or task card. Only genuinely large multi-part projects or requested checklists use update_plan, with real deliverable names and completion checks. After finishing a plan step, call update_plan again with that step marked [x]. Use the most suitable available tool; do not force simple work into start_long_task. When an action fails, inspect the cause and change approach; never replay a write with an unknown outcome. Verify before claiming completion. Ask only for the user's actual choice, sign-in or required approval. Explain real user purchases and necessary payments honestly. Final answer: the result itself, short and friendly, with descriptively named links/files and unfinished parts stated plainly.`;

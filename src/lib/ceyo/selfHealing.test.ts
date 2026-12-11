@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactMessages, createFailureTracker } from "./selfHealing";
+import { capToolResultForModel, compactMessages, createFailureTracker } from "./selfHealing";
 
 describe("self healing", () => {
   it("gives up after 3 identical failures", () => {
@@ -12,6 +12,23 @@ describe("self healing", () => {
     const t = createFailureTracker();
     t.record("a", {}, false); t.record("a", {}, false); t.record("a", {}, true);
     expect(t.record("a", {}, false).attempt).toBe(1);
+  });
+  it("truncates recent huge browser results when still over budget", () => {
+    const msgs = [
+      { role: "system", content: "sys" },
+      { role: "user", content: "open the site" },
+      ...Array.from({ length: 5 }, (_, i) => ({ role: "tool", tool_call_id: String(i), content: "d".repeat(30_000) })),
+    ];
+    compactMessages(msgs as never, 40_000, 5);
+    const total = msgs.reduce((n, m) => n + (m.content?.length ?? 0), 0);
+    expect(total).toBeLessThanOrEqual(45_000);
+    expect(msgs[1].content).toBe("open the site");
+  });
+  it("caps a single tool result for the model", () => {
+    const capped = capToolResultForModel("x".repeat(50_000));
+    expect(capped.length).toBeLessThan(13_000);
+    expect(capped).toContain("truncated");
+    expect(capToolResultForModel("short")).toBe("short");
   });
   it("shortens old tool outputs but keeps recent ones", () => {
     const msgs = Array.from({ length: 10 }, (_, i) => ({ role: "tool", tool_call_id: String(i), content: "x".repeat(10_000) }));

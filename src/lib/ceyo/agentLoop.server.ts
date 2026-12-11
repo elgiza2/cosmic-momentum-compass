@@ -18,7 +18,7 @@ import { searchStockMedia, STOCK_SOURCES } from "@/lib/computer/stockMedia";
 import { transcribeWords } from "@/lib/computer/wordTiming";
 import { exportArtifact, exportedPaths } from "@/lib/computer/artifacts.server";
 import { htmlVideoJob, htmlVideoProperties } from "@/lib/computer/htmlVideo";
-import { compactMessages, createFailureTracker, looksLikeActionRequest, looksLikeFakeToolCall, looksLikeRefusal, looksLikeTechnicalAsk, blockedPageNote, PLANNING_RULES } from "./selfHealing";
+import { capToolResultForModel, compactMessages, createFailureTracker, looksLikeActionRequest, looksLikeFakeToolCall, looksLikeRefusal, looksLikeTechnicalAsk, blockedPageNote, PLANNING_RULES } from "./selfHealing";
 import { fileEditorScript } from "./fileEditor";
 import { catalogTools } from "./catalogTools.server";
 import { searchCatalog } from "./toolCatalog";
@@ -877,6 +877,7 @@ async function runLoopCore(
 
   try {
   let streamRetries = 0;
+  let providerRetries = 0;
   for (let step = 0; step < maxSteps; step++) {
     signal.throwIfAborted();
     // Slice boundary: pause with a checkpoint instead of forcing a final
@@ -932,7 +933,10 @@ async function runLoopCore(
         // A background slice pauses on an exhausted daily allowance and
         // resumes after the reset instead of failing the whole task.
         else if (slice && isUsageExhausted((error as Error)?.message)) return pauseOutcome("quota");
-        else throw error;
+        else if (isUsageExhausted((error as Error)?.message)) throw error;
+        // A billing hiccup must never kill a reply mid-task (browser work
+        // died on this); the turn was gated at its start, so warn and go on.
+        else console.warn("chargeUsage failed; continuing the reply", (error as Error)?.message);
       }
     }
     let res: Response;
@@ -940,8 +944,36 @@ async function runLoopCore(
       res = opts.chatModel
         ? await (await import("./chatModel.server")).chatModelResponse(messages, stepTools, signal, chain, forceFallback)
         : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || k.provider !== "coarena").length ? keys.filter((k) => typeof k === "string" || k.provider !== "coarena") : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain);
-      if (!res.ok || !res.body) { console.error(`[agentLoop] provider ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`); throw new Error("Something went wrong and I couldn't finish. Please send it again."); }
+      if (!res.ok || !res.body) {
+        const detail = (await res.text().catch(() => "")).slice(0, 300);
+        console.error(`[agentLoop] provider ${res.status} step ${step} toolsUsed ${toolsUsed}: ${detail}`);
+        // A rejected request mid-task (context too large after browser DOM
+        // dumps, transient 5xx/429) must not kill the reply: compact the
+        // transcript hard, rotate the model, and redo this step.
+        const retryable = [400, 408, 409, 413, 422, 425, 429].includes(res.status) || res.status >= 500;
+        if (retryable && providerRetries < 2 && !signal.aborted) {
+          providerRetries++;
+          compactMessages(messages, providerRetries === 1 ? 24_000 : 12_000, 2);
+          modelShift++;
+          await new Promise((r) => setTimeout(r, 1500 * providerRetries));
+          step--;
+          continue;
+        }
+        throw new Error("Something went wrong and I couldn't finish. Please send it again.");
+      }
     } catch (error) {
+      // Transient provider/network failure thrown before a response: same
+      // treatment — compact, rotate, redo the step instead of dying.
+      const msg = error instanceof Error ? error.message : "";
+      if (!signal.aborted && providerRetries < 2 && /overloaded|connection dropped|fetch failed|timed out|timeout|network|terminated|ECONN|socket/i.test(msg) && !thisStepVerifies) {
+        console.warn(`[agentLoop] transient provider error step ${step}, retrying: ${msg.slice(0, 200)}`);
+        providerRetries++;
+        compactMessages(messages, 24_000, 2);
+        modelShift++;
+        await new Promise((r) => setTimeout(r, 2000 * providerRetries));
+        step--;
+        continue;
+      }
       // A dead provider during verification must not kill a finished reply:
       // the intercepted draft is already a complete answer.
       if (thisStepVerifies && verifyDraft && !signal.aborted) {
@@ -1061,7 +1093,20 @@ async function runLoopCore(
       await promiseTimeout((await import("./usage.server")).recordDailyTokens(opts.usageOwner, stepTokens || estimate), 5_000, "recordDailyTokens timed out").catch((error) => console.warn("recordDailyTokens failed", error));
     }
     if (dropped) {
-      // Text already on screen cannot be silently redone; keep it and let the user continue.
+      // Text already on screen cannot be silently redone — but it also must
+      // not kill the task. Keep it, tell the model to continue exactly
+      // where it stopped, and redo the step on the next model.
+      if (live && text.trim() && streamRetries < 2) {
+        streamRetries++;
+        const shownText = text.trim();
+        emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text: shownText.slice(shown), stream_id: `${sid}-t` }] });
+        answer += (answer ? "\n\n" : "") + shownText;
+        messages.push({ role: "assistant", content: shownText });
+        messages.push({ role: "user", content: "[The connection dropped mid-reply. Continue exactly where you stopped — do not repeat what you already said, and keep using tools if the task is not finished.]" });
+        modelShift++;
+        step--;
+        continue;
+      }
       if (live) throw new Error("The connection dropped for a moment. Send it again and I'll pick up where I left off.");
       modelShift++;
       // One retry only: a stream that produced nothing for 3-5 minutes is a
@@ -1082,7 +1127,7 @@ async function runLoopCore(
     const real = calls.filter((c) => c && c.name);
     const seenCallIds = new Set<string>();
     real.forEach((c, idx) => { if (seenCallIds.has(c.id)) c.id = `${c.id}-${idx}`; seenCallIds.add(c.id); });
-    const steer = await poll();
+    const steer = await poll().catch((e) => { console.warn("[agentLoop] steering poll failed; continuing", (e as Error)?.message); return [] as string[]; });
     if (!real.length) {
       if (!live && !steer.length && !techAskNudged && looksLikeTechnicalAsk(text)) {
         // Asking an everyday user for IDs, code or API steps: find it out with tools instead.
@@ -1179,7 +1224,7 @@ async function runLoopCore(
         for (const pending of real.slice(index)) messages.push({ role: "tool", tool_call_id: pending.id, content: "Not executed: the user cancelled this background task." });
         return pauseOutcome("cancelled");
       }
-      const updates = index === 0 && steer.length ? steer : await poll();
+      const updates = index === 0 && steer.length ? steer : await poll().catch(() => [] as string[]);
       if (updates.length) {
         for (const pending of real.slice(index)) messages.push({ role: "tool", tool_call_id: pending.id, content: "Not executed: new user instructions arrived. Reconsider before any action." });
         for (const update of updates) messages.push({ role: "user", content: update });
@@ -1215,7 +1260,7 @@ async function runLoopCore(
       emit({ id: `${c.id}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: c.id, tool_name: c.name, status, result: result.slice(0, 30000) } });
       const check = failures.record(c.name, args, status === "ok");
       const blocked = status === "ok" ? blockedPageNote(result) : null;
-      messages.push({ role: "tool", tool_call_id: c.id, content: [modelToolResult(c.name, result), blocked, check.note].filter(Boolean).join("\n\n") });
+      messages.push({ role: "tool", tool_call_id: c.id, content: capToolResultForModel([modelToolResult(c.name, result), blocked, check.note].filter(Boolean).join("\n\n")) });
       // login and show_user both yield the same card; do not run further tools until the user returns.
       // In a background slice that is a waiting_user pause (checkpointed),
       // and approval cards pause the same way instead of ending the task.
