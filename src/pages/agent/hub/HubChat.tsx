@@ -4,6 +4,7 @@ import { consumePhonePrompt, phoneLiveEnd, phoneLiveUpdate, phoneReply, phoneSpe
 import { useSwipeReply } from "@/hooks/useSwipeReply";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FormattedAnswer } from "@/components/chat/FormattedAnswer";
+import { RevealImage } from "@/components/chat/RevealImage";
 import { appCopyRestricted } from "@/lib/appInteractionPolicy";
 import { ChatLink } from "@/components/chat/ChatLink";
 import { PinnedMessages } from "@/components/chat/PinnedMessages";
@@ -677,7 +678,7 @@ export function HubChat({
                   {b.role === "user" ? (
                     <div className="cx-row cx-row-user" {...swipeReply(b.text)}>
                       <div data-no-translate className="cx-bubble cx-bubble-user" data-hit={hit} data-select={selectable === b.key} dir="auto" {...handlers}>
-                        {b.partIndex === 0 && Array.isArray(b.turn.images) && b.turn.images.length > 0 && <span className="cx-user-images">{b.turn.images.map((src: string, k: number) => <button key={k} type="button" className="cx-user-image-btn" aria-label={ar ? "عرض الصورة بالحجم الكامل" : "View image full size"} onClick={() => setUserImageLightbox({ url: src, name: ar ? "صورة" : "Image" })}><img src={src} alt="" /></button>)}</span>}
+                        {b.partIndex === 0 && Array.isArray(b.turn.images) && b.turn.images.length > 0 && <span className="cx-user-images">{b.turn.images.map((src: string, k: number) => <button key={k} type="button" className="cx-user-image-btn" aria-label={ar ? "عرض الصورة بالحجم الكامل" : "View image full size"} onClick={() => setUserImageLightbox({ url: src, name: ar ? "صورة" : "Image" })}><RevealImage src={src} alt="" borderRadius={12} /></button>)}</span>}
                         {b.turn.voiceOrigin === "recording" && b.turn.recordingId ? <VoiceMessage own text={b.text} recordingId={b.turn.recordingId} agentId={agent.id} agentIds={agents.map((a) => a.id)} settings={voiceSettings} ar={ar} /> : b.text.startsWith("> ") ? (() => { const [quote, ...rest] = b.text.split("\n\n"); return <><span className="cx-quote">{quote.slice(2)}</span><Highlight text={rest.join("\n\n")} q={q} /></>; })() : <CollapsibleText text={b.text} ar={ar}><Highlight text={b.text} q={q} /></CollapsibleText>}
                         {reaction && <em className="cx-reaction">{reaction}</em>}
                       </div>
