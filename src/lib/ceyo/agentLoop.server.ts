@@ -878,6 +878,7 @@ async function runLoopCore(
   try {
   let streamRetries = 0;
   let providerRetries = 0;
+  let freshContextTried = false;
   for (let step = 0; step < maxSteps; step++) {
     signal.throwIfAborted();
     // Slice boundary: pause with a checkpoint instead of forcing a final
@@ -959,7 +960,26 @@ async function runLoopCore(
           step--;
           continue;
         }
-        throw new Error("Something went wrong and I couldn't finish. Please send it again.");
+        // Last resort: this conversation's stored context itself is poisoned
+        // (huge/odd history every provider rejects). Rebuild a fresh minimal
+        // context — trimmed system + short recap + latest user words — and
+        // answer from that instead of failing the same chat forever.
+        if (!freshContextTried && !signal.aborted && step <= 1) {
+          freshContextTried = true;
+          const recap = messages.filter((m) => m.role === "user" || m.role === "assistant")
+            .slice(-6).map((m) => `${m.role}: ${typeof m.content === "string" ? m.content.slice(0, 500) : ""}`).join("\n").slice(-3000);
+          const sys = typeof messages[0]?.content === "string" ? messages[0].content.slice(0, 8000) : "";
+          messages.splice(0, messages.length,
+            { role: "system", content: sys },
+            { role: "system", content: "" },
+            { role: "user", content: `[Earlier conversation recap — continue the task from here, do not repeat finished steps]\n${recap}\n\nLatest message: ${lastUserText || "Continue."}` });
+          forceFallback = true;
+          modelShift++;
+          console.warn("[agentLoop] fresh-context retry after provider rejection", res.status);
+          step--;
+          continue;
+        }
+        throw new Error(`Something went wrong and I couldn't finish. Please send it again. [provider ${res.status}: ${detail.slice(0, 160)}]`);
       }
     } catch (error) {
       // Transient provider/network failure thrown before a response: same

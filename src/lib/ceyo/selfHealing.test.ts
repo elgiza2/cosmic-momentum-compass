@@ -75,3 +75,23 @@ describe("blockedPageNote", () => {
     expect(blockedPageNote("iPhone 16 Pro 128GB — 54,999 EGP. Free delivery.")).toBeNull();
   });
 });
+
+describe("huge stored history regression (Dec 12 poisoned conversation)", () => {
+  it("guarantees the hard budget incl. system, tool args and data URLs", async () => {
+    const { messagesSize, dropOrphanTools } = await import("./selfHealing");
+    const msgs: any[] = [
+      { role: "system", content: "s".repeat(60_000) },
+      { role: "system", content: "" },
+      ...Array.from({ length: 15 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "x".repeat(20_000) })),
+      { role: "assistant", content: "", tool_calls: [{ id: "1", type: "function", function: { name: "browser", arguments: "a".repeat(80_000) } }] },
+      { role: "tool", tool_call_id: "1", content: "t".repeat(30_000) },
+      { role: "tool", tool_call_id: "orphan", content: "o".repeat(5_000) },
+      { role: "user", content: [{ type: "text", text: "كمل" }, { type: "image_url", image_url: { url: "data:image/png;base64," + "B".repeat(500_000) } }] },
+    ];
+    compactMessages(msgs, 40_000, 5);
+    expect(messagesSize(msgs)).toBeLessThanOrEqual(40_000);
+    expect(JSON.stringify(msgs)).not.toContain("orphan");
+    expect(JSON.stringify(msgs)).toContain("كمل");
+    dropOrphanTools(msgs);
+  });
+});

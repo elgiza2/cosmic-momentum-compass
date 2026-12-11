@@ -33,7 +33,19 @@ export function interruptedProgress(transcript: unknown): string {
   return text ? `[My previous attempt was cut off. Progress so far:]\n${text}` : "";
 }
 
+const FAILURE_NOTE = /^(Something went wrong and I couldn't finish|No answer was completed|The task hit the time limit)/;
+/** Stored history is re-sent every turn: cap each row and strip embedded
+ *  base64 blobs so one huge browser-task conversation cannot poison every
+ *  later reply in it. Failure notes are dropped, not fed back to the model. */
+export function sanitizeStoredContent(content: string, max = 6000): string {
+  const clean = content.replace(/data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}/gi, "[embedded file omitted]");
+  return clean.length <= max ? clean : `${clean.slice(0, max - 500)}\n…[earlier message shortened]…\n${clean.slice(-400)}`;
+}
+
 export function normalizeChatHistory(rows: { role: string; content: string; metadata?: unknown }[], opts: { speakerLabels?: boolean } = {}) {
+  rows = rows
+    .filter((row) => !(row.role === "assistant" && FAILURE_NOTE.test((row.content || "").trim())))
+    .map((row) => ({ ...row, content: sanitizeStoredContent(row.content || "", row.role === "user" ? 8000 : 6000) }));
   rows = rows.map((row) => {
     const meta = row.metadata as { interrupted?: boolean; transcript?: unknown } | null;
     if (row.role !== "assistant" || !meta?.interrupted) return row;

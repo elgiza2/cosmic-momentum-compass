@@ -18,37 +18,85 @@ export function createFailureTracker() {
   };
 }
 
-/** Shrinks old tool outputs when the transcript grows, keeping the latest ones intact. */
+/** Real serialized size: tool_call arguments and array parts (data-URL photos)
+ *  count too. Counting them as ~0 let a 641k-char request pass a 40k budget
+ *  and every provider rejected the same conversation forever (Dec 12). */
+export function messageSize(m: Msg): number {
+  try { return JSON.stringify(m).length; } catch { return typeof m.content === "string" ? m.content.length : 2000; }
+}
+export const messagesSize = (messages: Msg[]) => messages.reduce((n, m) => n + messageSize(m), 0);
+
+/** Drop tool messages whose call is gone and assistant tool_calls with no
+ *  result after them — providers 400 on orphan tool shapes. */
+export function dropOrphanTools(messages: Msg[]): Msg[] {
+  const callIds = new Set<string>();
+  for (const m of messages) if (m.role === "assistant") for (const c of m.tool_calls ?? []) if (c?.id) callIds.add(c.id);
+  const answered = new Set(messages.filter((m) => m.role === "tool" && m.tool_call_id).map((m) => m.tool_call_id as string));
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === "tool" && (!m.tool_call_id || !callIds.has(m.tool_call_id))) messages.splice(i, 1);
+    else if (m.role === "assistant" && m.tool_calls?.length && !m.tool_calls.some((c) => answered.has(c?.id))) {
+      const { tool_calls: _drop, ...rest } = m;
+      messages[i] = { ...rest, content: typeof m.content === "string" && m.content ? m.content : "[earlier tool step omitted]" };
+    }
+  }
+  return messages;
+}
+
+const DATA_URL = /data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}/gi;
+export const stripDataBlobs = (text: string) => text.replace(DATA_URL, "[embedded file omitted]");
+
+/** Shrinks the transcript to a HARD budget, keeping the latest turns intact
+ *  when possible. Guarantees size <= budget (except a single last-user
+ *  message longer than the budget, which is truncated too). */
 export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5): Msg[] {
-  const size = () => messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 2000), 0);
+  if (messages.some((m) => m.tool_calls?.length)) dropOrphanTools(messages);
+  const size = () => messagesSize(messages);
   if (size() <= budget) return messages;
+  const shortenText = (c: string, head: number, tail: number) =>
+    c.length > head + tail + 60 ? `${c.slice(0, head)}\n…[output shortened to fit context; rerun if needed]…\n${c.slice(-tail)}` : c;
   const shorten = (i: number, head: number, tail: number) => {
-    const c = typeof messages[i].content === "string" ? (messages[i].content as string) : "";
-    if (c.length > head + tail + 60) messages[i] = { ...messages[i], content: `${c.slice(0, head)}\n…[output shortened to fit context; rerun if needed]…\n${c.slice(-tail)}` };
+    const m = messages[i];
+    if (typeof m.content === "string") messages[i] = { ...m, content: shortenText(stripDataBlobs(m.content), head, tail) };
+    else if (Array.isArray(m.content)) {
+      // Photo parts: keep small https images, drop huge data URLs to a note.
+      const parts = (m.content as any[]).map((p) => {
+        const url = p?.image_url?.url;
+        if (typeof url === "string" && url.length > 4000) return { type: "text", text: "[photo omitted to fit context]" };
+        if (typeof p?.text === "string") return { ...p, text: shortenText(p.text, head, tail) };
+        return p;
+      });
+      messages[i] = { ...m, content: parts as never };
+    }
+    const cur = messages[i];
+    if (cur.tool_calls?.length) messages[i] = { ...cur, tool_calls: cur.tool_calls.map((c: any) => c?.function?.arguments?.length > head + tail + 60 ? { ...c, function: { ...c.function, arguments: shortenText(c.function.arguments, head, tail) } } : c) };
   };
-  const toolIdx = messages.map((m, i) => (m.role === "tool" ? i : -1)).filter((i) => i >= 0);
-  for (const i of toolIdx.slice(0, Math.max(0, toolIdx.length - keepRecent))) {
+  const toolIdx = () => messages.map((m, i) => (m.role === "tool" ? i : -1)).filter((i) => i >= 0);
+  for (const i of toolIdx().slice(0, Math.max(0, toolIdx().length - keepRecent))) {
     shorten(i, 400, 150);
     if (size() <= budget) return messages;
   }
   // Browser tasks: the RECENT tool results are the huge ones (full DOM dumps).
-  // Keeping the last few intact blew past provider context limits and the
-  // request 400'd, killing the reply mid-task. Truncate recent results too,
-  // oldest first, keeping the very latest as intact as the budget allows.
-  for (const i of toolIdx.slice(-keepRecent)) {
-    if (size() <= budget) break;
-    shorten(i, 3000, 1000);
+  for (const [head, tail] of [[3000, 1000], [800, 300], [200, 80]] as const)
+    for (const i of toolIdx().slice(-keepRecent)) { if (size() <= budget) break; shorten(i, head, tail); }
+  const lastUserIdx = () => messages.map((m, i) => (m.role === "user" ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
+  // Long assistant/user turns, then system (memories/skills can bloat it).
+  for (const [head, tail] of [[600, 200], [200, 60]] as const)
+    for (let i = 0; i < messages.length && size() > budget; i++) {
+      if (messages[i].role === "system" || i === lastUserIdx()) continue;
+      shorten(i, head, tail);
+    }
+  for (let i = 0; i < messages.length && size() > budget; i++)
+    if (messages[i].role === "system") shorten(i, Math.max(2000, Math.floor(budget / 2)), 500);
+  // Still over: drop oldest history (pair-safe), keep system + last user.
+  while (size() > budget) {
+    const dropAt = messages.findIndex((m, i) => m.role !== "system" && i !== lastUserIdx());
+    if (dropAt < 0) break;
+    messages.splice(dropAt, 1);
+    dropOrphanTools(messages);
   }
-  for (const i of toolIdx.slice(-keepRecent)) {
-    if (size() <= budget) break;
-    shorten(i, 800, 300);
-  }
-  // Still over: long assistant/user turns (never system, never the last user message).
-  const lastUser = messages.map((m, i) => (m.role === "user" ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
-  for (let i = 2; i < messages.length && size() > budget; i++) {
-    if (messages[i].role === "system" || i === lastUser) continue;
-    shorten(i, 600, 200);
-  }
+  // Last resort: truncate even the last user message / system to fit.
+  for (let i = 0; i < messages.length && size() > budget; i++) shorten(i, 1000, 200);
   return messages;
 }
 
