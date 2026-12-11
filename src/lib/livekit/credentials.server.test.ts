@@ -23,3 +23,14 @@ describe("LiveKit credentials", () => {
     expect(() => requireLivekitCredentials({} as never)).toThrow(LIVEKIT_NOT_CONFIGURED);
   });
 });
+
+describe("parseLivekitPoolValue", () => {
+  it("parses a JSON bundle and rejects junk", async () => {
+    const { parseLivekitPoolValue } = await import("./credentials.server");
+    expect(parseLivekitPoolValue(JSON.stringify({ url: "wss://x.livekit.cloud", apiKey: "k", apiSecret: "s" })))
+      .toEqual({ url: "wss://x.livekit.cloud", apiKey: "k", apiSecret: "s" });
+    expect(parseLivekitPoolValue("not json")).toBeNull();
+    expect(parseLivekitPoolValue(JSON.stringify({ url: "http://x", apiKey: "k", apiSecret: "s" }))).toBeNull();
+    expect(parseLivekitPoolValue(null)).toBeNull();
+  });
+});
