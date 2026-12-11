@@ -18,9 +18,9 @@ export function useCredits() {
 
   const fetchCredits = useCallback(async () => {
     setLoading(true);
+    try {
     const user = await getCachedUser();
     if (!user) {
-      setLoading(false);
       return;
     }
     setUserId(user.id);
@@ -51,7 +51,11 @@ export function useCredits() {
       // An active paid subscription is the source of truth for the plan badge.
       if (sub) setPlan(sub.plan);
     }
-    setLoading(false);
+    } catch {
+      // Keep the last known balance; loading must still settle.
+    } finally {
+      setLoading(false);
+    }
   }, [wsId]);
 
   useEffect(() => {
