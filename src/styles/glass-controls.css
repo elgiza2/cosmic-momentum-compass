@@ -263,3 +263,28 @@ html[data-theme="light"] .cx-composer .cx-mic:not([data-active="true"]) {
 /* Accent themes must not recolour the composer send button. */
 html[data-accent] .cx-composer .cx-send:not(:disabled) { background: #e9e6df !important; color: #3c3b37 !important; }
 html[data-theme="light"][data-accent] .cx-composer .cx-send:not(:disabled) { background: #3f3e3a !important; color: #f2efe8 !important; }
+
+/* Composer pill (owner screenshot 2026-12-12): very clean Muse-style bar —
+   solid soft dark-gray rounded-full, + left inside, placeholder, mic +
+   voice-call ghost icons right inside; send arrow replaces voice when typing. */
+html:root .cx-chat .cx-composer {
+  background: #262628 !important; border: 1px solid rgba(255,255,255,.06) !important;
+  border-radius: 999px !important; min-height: 54px; padding: 6px 8px !important;
+  gap: 2px; box-shadow: 0 8px 24px rgba(0,0,0,.35) !important; backdrop-filter: none !important;
+}
+html:root .cx-chat .cx-composer textarea { padding-inline: 6px; font-size: 16px; }
+html:root .cx-chat .cx-composer textarea::placeholder { color: #8e8c88 !important; }
+html:root .cx-chat .cx-composer .cx-circle { width: 38px; height: 38px; flex: none; }
+html:root .cx-chat .cx-composer .cx-voice-call {
+  background: transparent !important; color: #c9c6c0 !important;
+  -webkit-text-fill-color: #c9c6c0 !important; box-shadow: none !important;
+}
+html:root .cx-chat .cx-composer .cx-voice-call svg { color: #c9c6c0 !important; }
+html:root .cx-chat .cx-composer .cx-send { width: 38px; height: 38px; }
+html[data-theme="light"]:root .cx-chat .cx-composer {
+  background: #f0efec !important; border-color: rgba(60,58,52,.08) !important;
+  box-shadow: 0 8px 24px rgba(60,58,52,.12) !important;
+}
+html[data-theme="light"]:root .cx-chat .cx-composer textarea::placeholder { color: #9a978f !important; }
+html[data-theme="light"]:root .cx-chat .cx-composer .cx-voice-call { color: #6b6963 !important; -webkit-text-fill-color: #6b6963 !important; }
+html[data-theme="light"]:root .cx-chat .cx-composer .cx-voice-call svg { color: #6b6963 !important; }
