@@ -22,24 +22,13 @@ const LEGACY_SHAPES: Record<string, string> = {
   diamond: "bolt", triangle: "bolt", hex: "bolt", octagon: "bolt", cross: "bolt",
 };
 
-/** Owner order 2026-12-11 (later): keep the round main shape primary and add
- *  the 18 bot-avatars (Libraries.dev) shapes alongside, stored as ba-<type>. */
-export const BOT_AVATAR_TYPES = [
-  "clover", "flower", "triangle", "square", "blob", "ghost", "circle", "drop",
-  "star", "droid", "mech", "alien", "hexagon", "cat", "cloud", "pill", "pebble", "puddle",
-] as const;
-export type BotAvatarTypeId = (typeof BOT_AVATAR_TYPES)[number];
-
-export function botAvatarTypeOf(shape: string): BotAvatarTypeId | null {
-  if (!shape.startsWith("ba-")) return null;
-  const type = shape.slice(3) as BotAvatarTypeId;
-  return (BOT_AVATAR_TYPES as readonly string[]).includes(type) ? type : null;
-}
-
+/** Shapes saved during the short-lived bot-avatars experiment (reverted
+ *  2026-12-11 for phone lag) map back onto the four kept shapes. */
 export function normalizeBotShape(id: string): string {
   if (BOT_SHAPES.some((shape) => shape.id === id)) return id;
-  if (botAvatarTypeOf(id)) return id;
-  return LEGACY_SHAPES[id] || "cloud";
+  const bare = id.startsWith("ba-") ? id.slice(3) : id;
+  if (BOT_SHAPES.some((shape) => shape.id === bare)) return bare;
+  return LEGACY_SHAPES[bare] || "cloud";
 }
 
 export const BOT_COLORS: { hex: string; agent: AgentColor }[] = [

@@ -1,5 +1,4 @@
-import { botAvatarTypeOf, lookFor, shapeStyle, type BotLook } from "./botLooks";
-import { FurBotAvatar } from "./FurBotAvatar";
+import { lookFor, shapeStyle, type BotLook } from "./botLooks";
 import { useEffect, useState, type ReactNode } from "react";
 import { readGroupAvatar } from "./chatPrefs";
 import { Bot, Check, ChevronLeft, ChevronRight, Loader2, Mic, Plus, Search, Users, X } from "lucide-react";
@@ -34,9 +33,6 @@ export function BotAvatar({
   look?: BotLook;
 }) {
   const resolved = look || lookFor(agent);
-  // Owner correction 2026-12-11: the main round character wears the same
-  // fabric fur (BotAvatar circle); logo/favicon/splash images stay as-is.
-  const furType = agent.isDefault ? "circle" : botAvatarTypeOf(resolved.shape);
   return (
     <span
       className={`hub-bot-avatar ${agent.isDefault ? "hub-primary-orb" : ""} ${className}`}
@@ -45,17 +41,7 @@ export function BotAvatar({
       style={shapeStyle(resolved) as import("react").CSSProperties}
       aria-label={agent.name}
     >
-      {furType ? (
-        <FurBotAvatar
-          type={furType}
-          size={size}
-          state={state}
-          color={resolved.hex && resolved.hex !== "#7a7a7a" ? resolved.hex : undefined}
-          seedId={agent.id || agent.name}
-        />
-      ) : (
-        <AgentOrb color={agent.color} size={size} state={state} />
-      )}
+      <AgentOrb color={agent.color} size={size} state={state} />
     </span>
   );
 }

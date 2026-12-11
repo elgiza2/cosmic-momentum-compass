@@ -21,25 +21,9 @@ it("keeps the primary bot a white cloud", () => {
   expect(lookFor({ name: "Ceyo", isDefault: true })).toEqual({ shape: "cloud", hex: "#ffffff" });
 });
 
-import { BOT_AVATAR_TYPES, botAvatarTypeOf } from "./botLooks";
-import { furStateFor, seedFor } from "./FurBotAvatar";
-
-it("offers the 18 bot-avatars shapes alongside, stored as ba-<type>", () => {
-  expect(BOT_AVATAR_TYPES).toHaveLength(18);
-  for (const t of BOT_AVATAR_TYPES) {
-    expect(normalizeBotShape(`ba-${t}`)).toBe(`ba-${t}`);
-    expect(botAvatarTypeOf(`ba-${t}`)).toBe(t);
-  }
-  expect(botAvatarTypeOf("ba-nope")).toBeNull();
-  expect(normalizeBotShape("ba-nope")).toBe("cloud");
-  expect(botAvatarTypeOf("cloud")).toBeNull();
-});
-
-it("maps orb states to fur states and seeds deterministically", () => {
-  expect(furStateFor("thinking")).toBe("working");
-  expect(furStateFor("tool")).toBe("working");
-  expect(furStateFor("sleeping")).toBe("sleeping");
-  expect(furStateFor("idle")).toBe("default");
-  expect(seedFor("bot-1")).toBe(seedFor("bot-1"));
-  expect(seedFor("bot-1")).not.toBe(seedFor("bot-2"));
+it("maps shapes saved during the reverted bot-avatars experiment back to kept shapes", () => {
+  expect(normalizeBotShape("ba-ghost")).toBe("ghost");
+  expect(normalizeBotShape("ba-cloud")).toBe("cloud");
+  expect(normalizeBotShape("ba-cat")).toBe("cloud");
+  expect(normalizeBotShape("ba-star")).toBe("cloud");
 });

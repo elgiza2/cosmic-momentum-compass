@@ -38,7 +38,7 @@ import type { AgentColor, AgentInfo, SessionInfo } from "@/lib/agentsky/client";
 import type { AgentGroup, VoiceSettings } from "./hubStorage";
 import { peopleApi, personLabel, type PersonInfo, type ThreadSummary } from "@/lib/people/peopleApi";
 import { DEFAULT_VOICE } from "./hubStorage";
-import { BOT_AVATAR_TYPES, BOT_COLORS, BOT_SHAPES, agentColorFor, lookFor, type BotLook } from "./botLooks";
+import { BOT_COLORS, BOT_SHAPES, agentColorFor, lookFor, type BotLook } from "./botLooks";
 import {
   BackButton,
   BotAvatar,
@@ -117,10 +117,6 @@ export function AgentForm({
         <div className="gx-shapes">{BOT_SHAPES.map((s) => (
           <button type="button" key={s.id} aria-label={s.id} data-active={shape === s.id} onClick={() => setShape(s.id)}>
             <BotAvatar agent={{ name: s.id, color: "mono", isDefault: false }} look={{ shape: s.id, hex: "#7a7a7a" }} size={34} />
-          </button>
-        ))}{BOT_AVATAR_TYPES.map((t) => (
-          <button type="button" key={t} aria-label={t} data-active={shape === `ba-${t}`} onClick={() => setShape(`ba-${t}`)}>
-            <BotAvatar agent={{ name: t, color: "mono", isDefault: false }} look={{ shape: `ba-${t}`, hex: "#7a7a7a" }} size={34} />
           </button>
         ))}</div>
         {title !== "" && <p className="st-field-label">{ar ? "اللون" : "Color"}</p>}

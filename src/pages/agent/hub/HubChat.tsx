@@ -237,7 +237,7 @@ export function Composer({
         {text.trim() || files.length ? (
           <Button variant="ghost" size="icon" type="button" className="cx-circle cx-send" aria-label="Send" disabled={uploading} onClick={() => void submit()}><ArrowUp size={18} /></Button>
         ) : onCall && !listening ? (
-          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-send" aria-label={ar ? "مكالمة صوتية" : "Voice call"} title={ar ? "مكالمة صوتية" : "Voice call"} onClick={onCall}><AudioLines size={19} strokeWidth={2.2} /></Button>
+          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-voice-call" aria-label={ar ? "مكالمة صوتية" : "Voice call"} title={ar ? "مكالمة صوتية" : "Voice call"} onClick={onCall}><AudioLines size={19} strokeWidth={2.2} /></Button>
         ) : null}
       </div>
     </div>
