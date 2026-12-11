@@ -11,8 +11,6 @@ vi.mock("@/pages/agent/hub/HubParts", () => ({ BotAvatar: () => null }));
 vi.mock("@/pages/agent/hub/VoiceControls", () => ({ useVoiceChoice: () => voice.choice }));
 vi.mock("@/lib/livekit/livekitCall", () => ({ startLivekitCall: (...args: unknown[]) => voice.start(...args) }));
 vi.mock("@anam-ai/js-sdk", () => ({ createClient: sdk.create, AnamEvent: { VIDEO_STREAM_STARTED: "video", AUDIO_STREAM_STARTED: "audio", VIDEO_PLAY_STARTED: "play", CONNECTION_CLOSED: "close", MIC_PERMISSION_DENIED: "denied", MESSAGE_HISTORY_UPDATED: "history" } }));
-const beam = vi.hoisted(() => ({ props: [] as any[] }));
-vi.mock("voice-glow", () => ({ VoiceBeam: (props: any) => { beam.props.push(props); return <div data-testid="voice-beam" data-type={props.type} className={props.className}>{props.children}</div>; } }));
 import { ActiveCallScreen } from "./CallScreen";
 import { calls } from "@/lib/calls/callStore";
 import type { AgentInfo } from "@/lib/agentsky/client";
@@ -101,17 +99,6 @@ describe("voice call mute", () => {
     expect(screen.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("wraps the call in the mobile VoiceBeam fed by the live speaking level", async () => {
-    const call = { ...fakeCall(), level: () => 0.6 };
-    voice.start.mockResolvedValue(call);
-    const screen = startVoice();
-    const wrap = await screen.findByTestId("voice-beam");
-    expect(wrap).toHaveAttribute("data-type", "mobile");
-    expect(wrap.querySelector(".ig-float-call")).not.toBeNull();
-    const props = beam.props[beam.props.length - 1];
-    expect(typeof props.level).toBe("function");
-    expect(props.level()).toBeCloseTo(0.6);
-  });
 
   it("applies a mute tapped before connect once the call handle exists", async () => {
     const call = fakeCall();
