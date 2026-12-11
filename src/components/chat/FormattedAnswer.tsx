@@ -6,6 +6,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { ChatLink, FILE_LINK } from "./ChatLink";
 import { MediaLightbox } from "@/components/agent/MediaLightbox";
+import { ImageGeneratingPlaceholder, RevealImage } from "./RevealImage";
 import { splitVisualAnswer } from "./visualAnswer";
 import { normalizeMathDelimiters } from "./mathAnswer";
 import "katex/dist/katex.min.css";
@@ -57,7 +58,7 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
   const imageButton = (url: string, mime: string) => (
     <>
       <button type="button" className="block cursor-pointer" aria-label={`View ${name} full size`} onClick={() => setLightbox({ url, mime })}>
-        <img src={url} alt={alt || ""} loading="lazy" className="cx-md-image" onError={() => setFailed(true)} />
+        <RevealImage src={url} alt={alt || ""} className="cx-md-image" borderRadius={8} onError={() => setFailed(true)} />
       </button>
       {lightbox && <MediaLightbox open onClose={() => setLightbox(null)} name={name} url={lightbox.url} mime={lightbox.mime} />}
     </>
@@ -65,7 +66,9 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
   if (isFile) {
     if (blobUrl) return imageButton(blobUrl, "image/");
     if (failed) return <span className="cx-md-image-fallback"><span dir="auto">{alt || "Image"}</span><button type="button" onClick={() => void downloadFile()}>Download</button></span>;
-    return <span role="status">{busy ? (alt || "Loading image…") : (alt || "")}</span>;
+    return busy
+      ? <span role="status" className="block w-[280px] max-w-full"><ImageGeneratingPlaceholder aspectRatio="1 / 1" borderRadius={20}><span className="rounded-full bg-black/45 px-3 py-1 text-[12px] font-medium text-white backdrop-blur">{alt || "Loading image…"}</span></ImageGeneratingPlaceholder></span>
+      : <span role="status">{alt || ""}</span>;
   }
   if (src && /^data:image\//i.test(src)) {
     if (failed) return <span dir="auto">{alt || "Image"}</span>;
