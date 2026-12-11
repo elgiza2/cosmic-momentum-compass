@@ -2,7 +2,7 @@ import { grepCodeScript, codeOutlineScript, gitScript, gitActions, zipProjectScr
 import { liveStreamReady, safeVisibleLength } from "./liveStream";
 import { CEREBRAS_MODELS } from "@/lib/keys/cerebrasKey";
 import { isBigTask, modelsFor, pickRole } from "@/lib/models/modelRouter";
-import { COARENA_MODEL, COARENA_URL, getCerebrasKeys, markCerebrasFailure, markCerebrasUse, type CerebrasKey } from "@/lib/keys/cerebrasKey";
+import { CEREBRAS_FALLBACK_MODEL, COARENA_MODEL, COARENA_URL, getCerebrasKeys, markCerebrasFailure, markCerebrasUse, type CerebrasKey } from "@/lib/keys/cerebrasKey";
 import { canUseAuthorizedBackup, classifyProviderFailure } from "./providerFailover";
 import { getProviderKey } from "@/lib/keys/providerKey.server";
 import { replyLanguageInstruction } from "./replyLanguage";
@@ -27,6 +27,7 @@ import { loadSkillContent } from "./skills/loader";
 import { isInteractiveHandoff } from "./taskOutcome";
 import { userErrorText } from "@/lib/errors";
 import { promiseTimeout } from "./promiseTimeout";
+import { normalizeProviderBody } from "./normalizeMessages";
 import { loadAgentPlan, saveAgentPlan, type AgentPlanDb, type AgentPlanScope } from "./agentPlans.server";
 import { fingerprintToolCall, isEffectfulTool } from "./jobEffects";
 import { isUsageExhausted } from "./usage";
@@ -271,11 +272,37 @@ const PARALLEL_SAFE = new Set(["find_person", "read_vault", "web_search", "news_
 const CACHEABLE = new Set(["find_integration_tools", "list_connected_accounts", "code_outline"]);
 
 /** Free providers reject unknown fields (Gemini 400s on some), so only keep the portable OpenAI ones. */
-function withoutProviderExtras(body: string): string {
+function withoutProviderExtras(body: string, providerName?: string): string {
   try {
     const { model, messages, tools, stream, temperature, max_tokens, tool_choice, reasoning_effort } = JSON.parse(body);
-    return JSON.stringify({ model, messages, tools: Array.isArray(tools) && tools.length ? tools : undefined, stream, temperature, max_tokens, tool_choice, ...(reasoning_effort ? { reasoning_effort } : {}) });
+    // reasoning_effort is not portable: Mistral's medium/small accept only
+    // none/high and GitHub's gpt-4.1 rejects the field outright, so sending
+    // "medium" 400s every request to those providers. Gemini/Groq/OpenRouter
+    // accept it.
+    const keepReasoning = reasoning_effort && providerName !== "mistral" && providerName !== "github";
+    return JSON.stringify({ model, messages, tools: Array.isArray(tools) && tools.length ? tools : undefined, stream, temperature, max_tokens, tool_choice, ...(keepReasoning ? { reasoning_effort } : {}) });
   } catch { return body; }
+}
+
+/** True when an error body blames the model id itself (unknown/retired/not
+ *  enabled for this account), as opposed to the request shape — only then is
+ *  trying the next model in the chain worthwhile on a 400/422. */
+export function isModelError(status: number, detail: string): boolean {
+  if (status !== 400 && status !== 404 && status !== 422) return false;
+  return /model[_ ]?(not[_ ]?found|does not exist|not available|unavailable|unsupported|invalid|unknown)|unknown model|invalid model|no such model|model .{0,60}(not found|does not exist|not available|is not supported)/i.test(detail);
+}
+
+/** Retry-After in seconds: delta-seconds or an HTTP date. */
+export function retryAfterSeconds(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds > 0) return seconds;
+  const at = Date.parse(header);
+  if (Number.isFinite(at)) {
+    const diff = Math.ceil((at - Date.now()) / 1000);
+    if (diff > 0) return diff;
+  }
+  return undefined;
 }
 
 /** Rewrites the request's model for a provider that names models differently. */
@@ -308,16 +335,24 @@ function fetchSignal(signal: AbortSignal, ms: number): { signal: AbortSignal; do
  * (CEREBRAS_API_KEY may hold several, comma separated) and otherwise waits the
  * provider's Retry-After before trying again, so the reply continues instead of failing.
  */
-export async function cerebrasRequest(keys: (string | CerebrasKey)[], body: string, signal: AbortSignal, maxWaitMs = 120_000, authorizedBackup = process.env.CEREBRAS_INDEPENDENT_BACKUP_ALLOWED === "true", coarenaModels: string[] = [COARENA_MODEL]): Promise<Response> {
+export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: string, signal: AbortSignal, maxWaitMs = 120_000, authorizedBackup = process.env.CEREBRAS_INDEPENDENT_BACKUP_ALLOWED === "true", coarenaModels: string[] = [COARENA_MODEL]): Promise<Response> {
   if (!keys.length) throw new Error("AI is not configured");
+  // Chat templates reject system messages anywhere but first; merge them all up front.
+  const body = normalizeProviderBody(rawBody);
   // One provider request — every key/model rotation and rate-limit wait
   // together — must not run longer than this. Rotating through a dead pool
   // used to take 10+ minutes (up to 60s per key) while the reply spun with
   // no error; the per-attempt fetch timeout alone does not bound it.
   const callStartedAt = Date.now();
   const coarenaChain = coarenaModels.length ? coarenaModels : [COARENA_MODEL];
+  // Cerebras serves exactly two models; if the requested one is rejected as
+  // unknown/unavailable, the other still answers instead of killing the reply.
+  let requestedModel = "";
+  try { requestedModel = String(JSON.parse(body)?.model ?? ""); } catch { /* keep fallback only */ }
+  const cerebrasChain = [...new Set([requestedModel, CEREBRAS_FALLBACK_MODEL].filter(Boolean))];
   let keyCursor = 0;
   let modelCursor = 0;
+  let cerebrasModelCursor = 0;
   let waited = 0;
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
@@ -334,16 +369,16 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], body: stri
     let res: Response;
     const fetchCtl = fetchSignal(signal, MODEL_FETCH_TIMEOUT_MS);
     try {
-      res = await fetch(url, { method: "POST", signal: fetchCtl.signal, headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" }, body: coarena ? withModel(compat ? withoutProviderExtras(body) : body, models[modelCursor]) : body });
+      res = await fetch(url, { method: "POST", signal: fetchCtl.signal, headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" }, body: coarena ? withModel(compat ? withoutProviderExtras(body, (key as CerebrasKey).name) : body, models[modelCursor]) : withModel(body, cerebrasChain[cerebrasModelCursor]) });
     } catch (error) {
       fetchCtl.done();
       // Connection drops ("fetch failed") must not end the reply: try the next model/key, then retry briefly.
       if (signal.aborted) throw error;
       if (coarena && modelCursor + 1 < models.length) { modelCursor++; continue; }
-      if (keyCursor + 1 < keys.length) { keyCursor++; modelCursor = 0; continue; }
+      if (keyCursor + 1 < keys.length) { keyCursor++; modelCursor = 0; cerebrasModelCursor = 0; continue; }
       if (attempt >= 4) throw new Error("The connection dropped for a moment. Send it again and I'll pick up where I left off.");
       await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-      keyCursor = 0; modelCursor = 0;
+      keyCursor = 0; modelCursor = 0; cerebrasModelCursor = 0;
       continue;
     }
     fetchCtl.done();
@@ -353,31 +388,52 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], body: stri
       return res;
     }
     const failure = classifyProviderFailure(res.status);
-    const after = Number(res.headers.get("retry-after"));
-    if (typeof key !== "string" && failure !== "request_error" && !(coarena && modelCursor + 1 < models.length)) void markCerebrasFailure(key, res.status, failure, Number.isFinite(after) && after > 0 ? after : undefined).catch(() => {});
+    const after = retryAfterSeconds(res.headers.get("retry-after"));
+    // Read the error body once when it can change routing: a model-shaped
+    // 400/422 (unknown/retired model id) must advance the model chain, while
+    // a request-shaped 400 must not rotate keys or models.
+    let detail = "";
+    if (coarena || res.status === 400 || res.status === 404 || res.status === 422) {
+      try { detail = (await res.clone().text()).slice(0, 500); } catch { /* body already consumed */ }
+    }
+    const modelError = isModelError(res.status, detail);
+    // A busy specialist model: try the next model in its chain on the same key
+    // before leaving CoArena. A rejected key (401/403) will fail every model
+    // on that key, so it rotates straight to the next key instead.
+    const advanceModel = coarena && modelCursor + 1 < models.length && failure !== "invalid_key"
+      && (failure !== "request_error" || res.status === 404 || modelError);
+    const advanceCerebrasModel = !coarena && cerebrasModelCursor + 1 < cerebrasChain.length
+      && (res.status === 404 || modelError);
+    if (typeof key !== "string" && failure !== "request_error" && !advanceModel) void markCerebrasFailure(key, res.status, failure, after).catch(() => {});
     // CoArena is a separate primary provider: on any non-request failure fall through to the next key (Cerebras) instead of waiting.
-    if (coarena) console.warn(`[${compat ? (key as CerebrasKey).name : "coarena"}] ${models[modelCursor]} ${res.status}, falling back: ${(await res.clone().text().catch(() => "")).slice(0, 200)}`);
-    // A busy specialist model: try the next model in its chain on the same key before leaving CoArena.
-    if (coarena && modelCursor + 1 < models.length && (failure !== "request_error" || res.status === 404)) {
+    if (coarena) console.warn(`[${compat ? (key as CerebrasKey).name : "coarena"}] ${models[modelCursor]} ${res.status}, falling back: ${detail.slice(0, 200)}`);
+    if (advanceModel) {
       await res.body?.cancel().catch(() => {});
       modelCursor++;
       continue;
     }
-    if (coarena && keyCursor + 1 < keys.length && (failure !== "request_error" || res.status === 400 || res.status === 404 || res.status === 413)) {
+    if (advanceCerebrasModel) {
+      await res.body?.cancel().catch(() => {});
+      cerebrasModelCursor++;
+      continue;
+    }
+    if (coarena && keyCursor + 1 < keys.length && (failure !== "request_error" || res.status === 400 || res.status === 404 || res.status === 413 || modelError)) {
       await res.body?.cancel().catch(() => {});
       keyCursor++;
       modelCursor = 0;
+      cerebrasModelCursor = 0;
       continue;
     }
     // Pool keys are the owner's own: an out-of-credit or revoked key moves on to the next one.
     if ((failure === "exhausted" || failure === "invalid_key" || canUseAuthorizedBackup(failure, authorizedBackup)) && keyCursor + 1 < keys.length) {
       await res.body?.cancel().catch(() => {});
       keyCursor++;
+      cerebrasModelCursor = 0;
       continue;
     }
     if (failure !== "rate_limit" && failure !== "temporary") return res;
     await res.body?.cancel().catch(() => {});
-    const wait = Math.min(Number.isFinite(after) && after > 0 ? after * 1000 + 250 : 2000 * (attempt + 1), 30_000);
+    const wait = Math.min(after ? after * 1000 + 250 : 2000 * (attempt + 1), 30_000);
     if (waited + wait > maxWaitMs) throw new Error("I'm a bit overloaded right now, give me a minute and send it again.");
     waited += wait;
     await sleep(wait, signal);
@@ -860,11 +916,19 @@ async function runLoopCore(
     sawScreenshot = false;
     if (opts.usageOwner) {
       // Usage charging must never stall or kill a reply: a hung pool query
-      // warns and continues (the turn was already gated at its start).
+      // warns and continues (the turn was already gated at its start). One
+      // retry first — the operation key makes it idempotent, so a charge
+      // that landed late is not double-counted.
       try {
-        await promiseTimeout((await import("./usage.server")).chargeUsage(opts.usageOwner, `${usageRun}:${step}`), 10_000, "Usage check timed out after 10s");
+        const { chargeUsage } = await import("./usage.server");
+        try {
+          await promiseTimeout(chargeUsage(opts.usageOwner, `${usageRun}:${step}`), 10_000, "Usage check timed out after 10s");
+        } catch (firstError) {
+          if (!/timed out/.test((firstError as Error)?.message || "")) throw firstError;
+          await promiseTimeout(chargeUsage(opts.usageOwner, `${usageRun}:${step}`), 10_000, "Usage check timed out after 10s");
+        }
       } catch (error) {
-        if (/timed out/.test((error as Error)?.message || "")) console.warn("chargeUsage timed out; continuing the reply without blocking on it");
+        if (/timed out/.test((error as Error)?.message || "")) console.warn("chargeUsage timed out twice; continuing the reply without blocking on it");
         // A background slice pauses on an exhausted daily allowance and
         // resumes after the reset instead of failing the whole task.
         else if (slice && isUsageExhausted((error as Error)?.message)) return pauseOutcome("quota");
@@ -876,7 +940,7 @@ async function runLoopCore(
       res = opts.chatModel
         ? await (await import("./chatModel.server")).chatModelResponse(messages, stepTools, signal, chain, forceFallback)
         : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || k.provider !== "coarena").length ? keys.filter((k) => typeof k === "string" || k.provider !== "coarena") : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain);
-      if (!res.ok || !res.body) throw new Error(`AI error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok || !res.body) { console.error(`[agentLoop] provider ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`); throw new Error("Something went wrong and I couldn't finish. Please send it again."); }
     } catch (error) {
       // A dead provider during verification must not kill a finished reply:
       // the intercepted draft is already a complete answer.
@@ -892,7 +956,7 @@ async function runLoopCore(
     const dec = new TextDecoder();
     let buf = "";
     let text = "";
-    const calls: { id: string; name: string; args: string }[] = [];
+    const calls: { id: string; name: string; args: string; extra?: unknown }[] = [];
     const sid = `${turn}-${step}`;
     let n = 0;
     let dropped = false;
@@ -914,6 +978,53 @@ async function runLoopCore(
       const upto = final ? vis.length : safeVisibleLength(vis);
       if (upto > shown) { emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text: vis.slice(shown, upto), stream_id: `${sid}-t` }] }); shown = upto; }
     };
+    // One SSE line. Returns false when the provider sent an in-stream error
+    // event (HTTP 200, then {"error": …}): that model failed, so the step is
+    // treated as dropped and retried on the next model instead of killing
+    // the whole reply.
+    const handleLine = (rawLine: string): boolean => {
+      const line = rawLine.trim();
+      if (!line.startsWith("data:")) return true;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") return true;
+      let j: any;
+      try { j = JSON.parse(data); } catch { return true; }
+      if (j.error) { console.warn("[agentLoop] in-stream provider error", JSON.stringify(j.error).slice(0, 200)); return false; }
+      if (Number.isFinite(j.usage?.total_tokens)) stepTokens = Number(j.usage.total_tokens);
+      const d = j.choices?.[0]?.delta ?? j.choices?.[0]?.message ?? {};
+      if (d.refusal) throw new Error(typeof d.refusal === "string" ? d.refusal : "The model refused this request.");
+      // Some providers stream content as an array of text parts.
+      const content = typeof d.content === "string" ? d.content
+        : Array.isArray(d.content) ? d.content.map((part: any) => (typeof part?.text === "string" ? part.text : "")).join("")
+        : "";
+      // Only answer text proves the model is getting somewhere; reasoning
+      // and tool-call fragments (and keep-alives/empty lines) must not
+      // reset the content clock — a provider can trickle those forever.
+      if (content) lastContentAt = Date.now();
+      const reasoning = typeof d.reasoning === "string" ? d.reasoning : typeof d.reasoning_content === "string" ? d.reasoning_content : "";
+      if (reasoning) emit({ id: `${sid}-r${n++}`, type: "agent.reasoning", part: { type: "reasoning", text: reasoning, stream_id: `${sid}-r` } });
+      // Text is held until the step ends (Cerebras is fast) so a refusal or fake tool call can be retried unseen.
+      if (content) {
+        text += content;
+        if (!live && !holdForAction && liveStreamReady(text, toolNames, calls.length > 0)) live = true;
+        if (live) pushLive();
+      }
+      for (const tc of d.tool_calls ?? []) {
+        const k = Number.isInteger(tc.index) ? tc.index : calls.length;
+        calls[k] ??= { id: tc.id || `${sid}-c${k}`, name: "", args: "" };
+        if (tc.id) calls[k].id = tc.id;
+        const name = tc.function?.name ?? tc.name;
+        if (typeof name === "string" && name) calls[k].name += name;
+        const args = tc.function?.arguments ?? tc.arguments;
+        // A few OpenAI-compatible providers send arguments as an object, not
+        // a JSON string; concatenating it would yield "[object Object]".
+        if (typeof args === "string") calls[k].args += args;
+        else if (args && typeof args === "object") calls[k].args = JSON.stringify(args);
+        // Gemini thought signature: must be echoed with the tool call next turn.
+        if (tc.extra_content) calls[k].extra = tc.extra_content;
+      }
+      return true;
+    };
     for (;;) {
       // A stream that trickles keep-alives (or reasoning) forever never trips
       // the per-read stall timer; without these caps the loop never reaches
@@ -924,46 +1035,30 @@ async function runLoopCore(
       // A dropped stream surfaces as a raw "fetch failed"; give the user a clear, actionable message instead.
       try { chunk = await readWithStall(reader, gotChunk ? STREAM_STALL_MS : STREAM_FIRST_CHUNK_MS); gotChunk = true; } catch (error) { if (signal.aborted) throw error; dropped = true; break; }
       const { value, done } = chunk;
-      if (done) break;
+      if (done) {
+        // Flush the decoder and any final line the provider did not
+        // newline-terminate, or its last content/tool/usage chunk is lost.
+        buf += dec.decode();
+        if (buf.trim() && !handleLine(buf)) dropped = true;
+        buf = "";
+        break;
+      }
       buf += dec.decode(value, { stream: true });
       let i: number;
       while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i).trim();
+        const line = buf.slice(0, i);
         buf = buf.slice(i + 1);
-        if (!line.startsWith("data:")) continue;
-        const data = line.slice(5).trim();
-        if (data === "[DONE]") continue;
-        let j: any;
-        try { j = JSON.parse(data); } catch { continue; }
-        if (j.error) throw new Error("The chat model could not complete this reply. Your message is saved.");
-        if (Number.isFinite(j.usage?.total_tokens)) stepTokens = Number(j.usage.total_tokens);
-        const d = j.choices?.[0]?.delta ?? {};
-        if (d.refusal) throw new Error(d.refusal);
-        // Only answer text proves the model is getting somewhere; reasoning
-        // and tool-call fragments (and keep-alives/empty lines) must not
-        // reset the content clock — a provider can trickle those forever.
-        if (d.content) lastContentAt = Date.now();
-        if (d.reasoning) emit({ id: `${sid}-r${n++}`, type: "agent.reasoning", part: { type: "reasoning", text: d.reasoning, stream_id: `${sid}-r` } });
-        // Text is held until the step ends (Cerebras is fast) so a refusal or fake tool call can be retried unseen.
-        if (d.content) {
-          text += d.content;
-          if (!live && !holdForAction && liveStreamReady(text, toolNames, calls.length > 0)) live = true;
-          if (live) pushLive();
-        }
-        for (const tc of d.tool_calls ?? []) {
-          const k = tc.index ?? 0;
-          calls[k] ??= { id: tc.id || `${sid}-c${k}`, name: "", args: "" };
-          if (tc.id) calls[k].id = tc.id;
-          if (tc.function?.name) calls[k].name += tc.function.name;
-          if (tc.function?.arguments) calls[k].args += tc.function.arguments;
-        }
+        if (!handleLine(line)) { void reader.cancel().catch(() => {}); dropped = true; break; }
       }
+      if (dropped) break;
     }
     // The model stream dropped mid-step: nothing from this step was shown yet, so redo it (at most twice) instead of failing the reply.
     // Free plan's daily token limit: provider-reported usage, or a 4-characters-per-token estimate when absent.
     if (opts.usageOwner) {
-      const estimate = Math.ceil((JSON.stringify(messages).length + text.length + calls.reduce((a, c) => a + c.args.length, 0)) / 4);
-      void (await import("./usage.server")).recordDailyTokens(opts.usageOwner, stepTokens || estimate).catch(() => {});
+      const estimate = Math.ceil((JSON.stringify(messages).length + JSON.stringify(stepTools).length + text.length + calls.reduce((a, c) => a + (c?.args.length ?? 0), 0)) / 4);
+      // Awaited (bounded): fire-and-forget recording could be cut off when the
+      // reply returns, silently undercounting the daily limit.
+      await promiseTimeout((await import("./usage.server")).recordDailyTokens(opts.usageOwner, stepTokens || estimate), 5_000, "recordDailyTokens timed out").catch((error) => console.warn("recordDailyTokens failed", error));
     }
     if (dropped) {
       // Text already on screen cannot be silently redone; keep it and let the user continue.
@@ -981,7 +1076,12 @@ async function runLoopCore(
     text = text.trim();
     const flush = () => { if (live) { text = text.trimEnd(); pushLive(true); } else if (text) emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text, stream_id: `${sid}-t` }] }); };
     answer += (answer && text ? "\n\n" : "") + text;
-    const real = calls.filter(Boolean);
+    // Drop nameless call fragments (they would poison the next provider
+    // request with an empty tool name) and make ids unique within the step
+    // (some providers reuse "call_0" for every parallel call).
+    const real = calls.filter((c) => c && c.name);
+    const seenCallIds = new Set<string>();
+    real.forEach((c, idx) => { if (seenCallIds.has(c.id)) c.id = `${c.id}-${idx}`; seenCallIds.add(c.id); });
     const steer = await poll();
     if (!real.length) {
       if (!live && !steer.length && !techAskNudged && looksLikeTechnicalAsk(text)) {
@@ -1057,7 +1157,7 @@ async function runLoopCore(
     messages.push({
       role: "assistant",
       content: text || null,
-      tool_calls: real.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.args || "{}" } })),
+      tool_calls: real.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.args || "{}" }, ...(c.extra ? { extra_content: c.extra } : {}) })),
     });
     let redirected = false;
     // Several read-only lookups in one step run together instead of one after another.
