@@ -199,9 +199,17 @@ export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
         const userStopped = runSignal.aborted && !timedOut;
         // Raw provider/technical errors never reach the user; only known plain messages pass.
         if (error instanceof Error) console.error("[ceyo-chat] reply failed:", error.name, error.message.slice(0, 500), "events:", events.length, "tools:", events.filter((e) => e.type === "agent.tool_result").length, (error.stack || "").split("\n").slice(0, 4).join(" | "));
-        const plain = error instanceof Error && /^(I\'m a bit overloaded|The connection dropped|Something went wrong and I couldn\'t finish|No answer was completed)/.test(error.message) ? error.message : null;
+        const plain = error instanceof Error && /^(I\'m a bit overloaded|The connection dropped|Something went wrong and I couldn\'t finish|No answer was completed)/.test(error.message) ? error.message.replace(/\s*\[provider[^\]]*\]\s*$/, "") : null;
         const reason = timedOut ? "The task hit the time limit (about 45 minutes) before finishing." : plain ?? "Something went wrong and I couldn\'t finish.";
-        const note = `${reason} Progress is saved — say "continue" and I'll pick up where I stopped.`;
+        // Arabic users get an Arabic, specific note — not a generic English one.
+        const arabicUser = /[؀-ۿ]/.test(latestUser?.content || "");
+        const detail = error instanceof Error ? error.message : "";
+        const arReason = timedOut ? "المهمة خدت وقت طويل أوي ووقفت قبل ما تخلص."
+          : /overloaded|429/.test(detail) ? "الخدمة مضغوطة دلوقتي، استنى دقيقة وابعت تاني."
+          : /connection dropped|fetch failed|network/i.test(detail) ? "الاتصال وقع لحظة، ابعت تاني وهكمل من حيث وقفت."
+          : /provider (400|413|422)/.test(detail) ? "المحادثة دي بقت طويلة أوي على النموذج، جرّب تبعت تاني أو ابدأ محادثة جديدة."
+          : "حصلت مشكلة عندي ومقدرتش أكمل الرد ده.";
+        const note = arabicUser ? `${arReason} تقدمك محفوظ — قول «كمل» وهكمل من حيث وقفت.` : `${reason} Progress is saved — say "continue" and I'll pick up where I stopped.`;
         if (userStopped && !events.some(e => e.type === "agent.message" || e.type === "agent.tool_result")) await db.from("messages").delete().eq("id", rid).eq("user_id", userId);
         else {
           const final = { id: `${rid}-incomplete`, type: "agent.message", parts: [{ type: "text", text: (events.some((e) => e.type === "agent.message") ? "\n\n" : "") + note, stream_id: `${rid}-incomplete` }] };
