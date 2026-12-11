@@ -212,6 +212,7 @@ async function addUserMessage(sessionId: string, text: string, images: string[] 
       try {
         toast.warning(
           "That message looked like it contained a password, code or card number, so the secret part was removed before saving. Never share secrets in chat — use the Vault for sign-ins instead.",
+          { id: "secret-redacted" },
         );
       } catch {
         /* ignore */
