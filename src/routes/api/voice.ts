@@ -23,10 +23,10 @@ async function handle(request: Request) {
   const { text, voiceId, language } = speechInput.parse(body);
   try { await chargeUsage(auth.userId, `speech:${crypto.randomUUID()}`); } catch (error) { return usageFailure(error); }
 
-  const { requireLivekitCredentials, LIVEKIT_NOT_CONFIGURED } = await import("@/lib/livekit/credentials.server");
+  const { requireLivekitCredentialsAsync, LIVEKIT_NOT_CONFIGURED } = await import("@/lib/livekit/credentials.server");
   let creds;
   try {
-    creds = requireLivekitCredentials();
+    creds = await requireLivekitCredentialsAsync();
   } catch {
     return Response.json({ error: LIVEKIT_NOT_CONFIGURED }, { status: 503 });
   }

@@ -17,10 +17,10 @@ export const Route = createFileRoute("/api/voice-transcribe")({ server: { handle
       // The client decodes the recording to 16-bit PCM WAV before upload (Node has
       // no webm/opus decoder and the serverless route has no ffmpeg).
       const { decodeWav, transcribePcm } = await import("@/lib/livekit/speech.server");
-      const { requireLivekitCredentials, LIVEKIT_NOT_CONFIGURED } = await import("@/lib/livekit/credentials.server");
+      const { requireLivekitCredentialsAsync, LIVEKIT_NOT_CONFIGURED } = await import("@/lib/livekit/credentials.server");
       let creds;
       try {
-        creds = requireLivekitCredentials();
+        creds = await requireLivekitCredentialsAsync();
       } catch {
         return Response.json({ error: LIVEKIT_NOT_CONFIGURED }, { status: 503 });
       }

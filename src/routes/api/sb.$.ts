@@ -8,8 +8,10 @@ const DROP = new Set(["host", "cookie", "connection", "content-length", "accept-
 async function relay({ request, params }: { request: Request; params: { _splat?: string } }) {
   const path = params._splat || "";
   if (!ALLOWED.test(path)) return new Response("Not found", { status: 404 });
-  const base = (process.env["SUPABASE_URL"] || "").replace(/\/+$/, "");
-  if (!base) return new Response("Backend not configured", { status: 503 });
+  // Public project URL (already in the browser bundle): the relay must keep
+  // working on hosts where only the browser VITE_* vars were configured,
+  // otherwise browsers that once fell back to the relay stay broken forever.
+  const base = (process.env["SUPABASE_URL"] || "https://kcrssdgsefhpzoidlhhm.supabase.co").replace(/\/+$/, "");
   const target = `${base}/${path}${new URL(request.url).search}`;
   const headers = new Headers();
   request.headers.forEach((v, k) => { if (!DROP.has(k.toLowerCase()) && !k.toLowerCase().startsWith("cf-") && !k.toLowerCase().startsWith("x-forwarded")) headers.set(k, v); });

@@ -41,10 +41,10 @@ async function handle(request: Request) {
 
   const { callLanguage } = await import("@/lib/calls/callLanguage.server");
   const language = await callLanguage(auth.db, auth.userId, String(b.language || ""));
-  const { requireLivekitCredentials, LIVEKIT_NOT_CONFIGURED } = await import("@/lib/livekit/credentials.server");
+  const { requireLivekitCredentialsAsync, LIVEKIT_NOT_CONFIGURED } = await import("@/lib/livekit/credentials.server");
   let creds;
   try {
-    creds = requireLivekitCredentials();
+    creds = await requireLivekitCredentialsAsync();
   } catch {
     return Response.json({ error: LIVEKIT_NOT_CONFIGURED }, { status: 503, headers: noStore });
   }
