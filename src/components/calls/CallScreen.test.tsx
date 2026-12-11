@@ -3,9 +3,11 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { afterEach, describe, expect, it, vi } from "vitest";
 const sdk = vi.hoisted(() => ({ clients: [] as any[], create: vi.fn(), session: vi.fn() }));
 const voice = vi.hoisted(() => ({
-  choice: { voiceId: "voice-1", language: "en" } as { voiceId?: string; language: string; error?: string; reload?: () => void },
+  choice: { voiceId: "voice-1", language: "en", loaded: true } as { voiceId?: string; language: string; error?: string; loaded?: boolean; reload?: () => void },
   start: vi.fn(),
 }));
+const toasts = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { error: toasts.error } }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { getSession: sdk.session } } }));
 vi.mock("@/pages/agent/hub/HubParts", () => ({ BotAvatar: () => null }));
 vi.mock("@/pages/agent/hub/VoiceControls", () => ({ useVoiceChoice: () => voice.choice }));
@@ -15,7 +17,7 @@ import { ActiveCallScreen } from "./CallScreen";
 import { calls } from "@/lib/calls/callStore";
 import type { AgentInfo } from "@/lib/agentsky/client";
 
-afterEach(() => { cleanup(); calls.end(); vi.unstubAllGlobals(); vi.restoreAllMocks(); sdk.clients = []; sdk.create.mockReset(); voice.start.mockReset(); voice.choice = { voiceId: "voice-1", language: "en" }; });
+afterEach(() => { cleanup(); calls.end(); vi.unstubAllGlobals(); vi.restoreAllMocks(); sdk.clients = []; sdk.create.mockReset(); voice.start.mockReset(); voice.choice = { voiceId: "voice-1", language: "en", loaded: true }; toasts.error.mockReset(); });
 describe("video call recovery", () => {
   it("starts once under StrictMode, attaches remote audio, and disposes before retry", async () => {
     sdk.session.mockResolvedValue({ data: { session: { access_token: "test-session" } } });
@@ -110,5 +112,27 @@ describe("voice call mute", () => {
     resolveStart(call);
     await waitFor(() => expect(call.setMuted).toHaveBeenCalledWith(true));
     expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
+  });
+  it("toasts and shows an alert when the call fails to start, never silently", async () => {
+    voice.start.mockRejectedValue(new Error("Call unavailable"));
+    const screen = startVoice();
+    await waitFor(() => expect(toasts.error).toHaveBeenCalled());
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("toasts when the voice catalogue fails to load", async () => {
+    voice.choice = { voiceId: "", language: "en", loaded: false, error: "Voice selection timed out. Please retry.", reload: vi.fn() };
+    const screen = startVoice();
+    await waitFor(() => expect(toasts.error).toHaveBeenCalled());
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(voice.start).not.toHaveBeenCalled();
+  });
+
+  it("toasts when the catalogue loads empty instead of waiting forever", async () => {
+    voice.choice = { voiceId: "", language: "en", loaded: true, reload: vi.fn() };
+    const screen = startVoice();
+    await waitFor(() => expect(toasts.error).toHaveBeenCalled());
+    expect(screen.getByRole("alert").textContent).toContain("No voice is available");
+    expect(voice.start).not.toHaveBeenCalled();
   });
 });

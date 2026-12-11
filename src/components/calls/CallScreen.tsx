@@ -148,9 +148,24 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
     void sendCallFollowup(call, turns.current, choice.language).catch(() => toast.error(ar ? "تعذّر إرسال رسالة بعد المكالمة" : "Could not send the call follow-up"));
   };
 
+  // A call tap must never be a silent no-op: every failure also toasts,
+  // because the bubble (and its in-bubble error note) can be off-screen,
+  // minimized, or unstyled if a stylesheet chunk has not loaded yet.
+  const toasted = useRef("");
+  useEffect(() => {
+    const message = error || choice.error;
+    if (!message || toasted.current === message) return;
+    toasted.current = message;
+    toast.error(userErrorText(message));
+  }, [error, choice.error]);
+
   useEffect(() => {
     setLoadFailed(false);
-    if (!choice.voiceId) { if (choice.error) setError(choice.error); return; }
+    if (!choice.voiceId) {
+      if (choice.error) setError(choice.error);
+      else if (choice.loaded) setError(ar ? "لا يوجد صوت متاح للمكالمة" : "No voice is available for calls right now");
+      return;
+    }
     let cancelled = false; let handle: RealtimeCall | null = null;
     const controller = new AbortController();
     connecting.current = controller;
@@ -194,7 +209,7 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
         setPhase("ready");
       });
     return () => { cancelled = true; controller.abort(); handle?.end(); if (connecting.current === controller) connecting.current = null; if (live.current === handle) live.current = null; };
-  }, [choice.voiceId, choice.language, call.key, attempt]);
+  }, [choice.voiceId, choice.language, choice.loaded, choice.error, call.key, attempt]);
 
   const end = () => { connecting.current?.abort(); live.current?.end(); live.current = null; calls.end(); followUp(); };
   const endRef = useRef(end); endRef.current = end;
