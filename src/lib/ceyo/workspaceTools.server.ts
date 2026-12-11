@@ -304,11 +304,11 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     return JSON.stringify({ bot_id: bot.id, name: bot.name, conversation_id: conversation.id, result });
   });
   add("list_connected_accounts", "List active connected service accounts with explicit IDs. Never assume an account is connected.", {}, [], async () => JSON.stringify(await accounts(userId)));
-  add("find_integration_tools", "Find actual available operations and their input schemas for a connected app.", { app: str, search: str }, ["app"], async (args) => {
+  add("find_integration_tools", "Find actual available operations and their input schemas for a connected app. Works for any of the 1000+ Composio toolkits by slug (gmail, notion, slack, github, googlecalendar, ...).", { app: str, search: str }, ["app"], async (args) => {
     const input = z.object({ app: z.string().min(1).max(100), search: z.string().max(300).default("") }).parse(args);
     return JSON.stringify(await findTools(input.app, input.search));
   });
-  add("connect_app", "Show a connection card so the user can authorize their own service account.", { app: str, reason: str }, ["app"], async (args) => {
+  add("connect_app", "Show a connection card so the user can authorize their own service account. Any of the 1000+ Composio toolkits can be connected by slug; use the exact toolkit slug (gmail, googlecalendar, googledrive, notion, slack, github, ...).", { app: str, reason: str }, ["app"], async (args) => {
     const input = z.object({ app: z.string().min(1).max(100), reason: z.string().max(300).default("Connect an account") }).parse(args);
     return JSON.stringify({ type: "ceyo.widget", widget: "connect_app", data: { title: input.reason, apps: [{ id: input.app, name: input.app }] } });
   });

@@ -8,6 +8,30 @@ export const integrationAccounts = createServerFn({ method: "POST" }).handler(as
   const { userId } = await authenticate(getRequest());
   return { accounts: await accounts(userId) };
 });
+export const integrationToolkits = createServerFn({ method: "POST" }).handler(async () => {
+  const { authenticate } = await import("./auth.server");
+  const { listToolkits } = await import("./composio.server");
+  await authenticate(getRequest());
+  return { toolkits: await listToolkits() };
+});
+/** Per-user OAuth auth-config mapping in server-written app_metadata
+ *  (config id + slug only — the client secret is never stored). */
+async function oauthConfigStore(userId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const read = async (): Promise<Record<string, string>> => {
+    const { data: u } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const map = u.user?.app_metadata?.composio_oauth_configs;
+    return map && typeof map === "object" ? (map as Record<string, string>) : {};
+  };
+  return {
+    get: async (slug: string) => (await read())[slug] || null,
+    set: async (slug: string, configId: string) => {
+      const { data: u } = await supabaseAdmin.auth.admin.getUserById(userId);
+      const map = { ...(await read()), [slug]: configId };
+      await supabaseAdmin.auth.admin.updateUserById(userId, { app_metadata: { ...(u.user?.app_metadata || {}), composio_oauth_configs: map } });
+    },
+  };
+}
 export const integrationConnect = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ app: z.string().min(1).max(100) }).parse(input))
   .handler(async ({ data }) => {
@@ -16,7 +40,19 @@ export const integrationConnect = createServerFn({ method: "POST" })
     const request = getRequest();
     const { userId } = await authenticate(request);
     const origin = new URL(request.url).origin;
-    return { url: await connectAccount(userId, data.app, `${origin}/connected?app=${encodeURIComponent(data.app)}`) };
+    return connectAccount(userId, data.app, `${origin}/connected?app=${encodeURIComponent(data.app)}`, await oauthConfigStore(userId));
+  });
+/** OAuth-only toolkits (542): the user's own developer-app credentials go
+ *  straight to Composio; only the created config id is kept for reuse. */
+export const integrationConnectOAuthApp = createServerFn({ method: "POST" })
+  .inputValidator((input) => z.object({ app: z.string().min(1).max(100), clientId: z.string().trim().min(1).max(500), clientSecret: z.string().trim().min(1).max(1000) }).parse(input))
+  .handler(async ({ data }) => {
+    const { authenticate } = await import("./auth.server");
+    const { connectWithOAuthApp } = await import("./composio.server");
+    const request = getRequest();
+    const { userId } = await authenticate(request);
+    const origin = new URL(request.url).origin;
+    return connectWithOAuthApp(userId, data.app, data.clientId, data.clientSecret, `${origin}/connected?app=${encodeURIComponent(data.app)}`, await oauthConfigStore(userId));
   });
 export const integrationDisconnect = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ accountId: z.string().min(1).max(200) }).parse(input))
