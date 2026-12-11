@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Search, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { integrations as CATALOG, type Integration } from "@/lib/integrationsData";
-import { disconnectIntegration, loadIntegrationConnections, startIntegrationConnection, waitForConnectionRefresh, integrationSlug, type IntegrationAccount } from "@/lib/integrationBackend";
+import { disconnectIntegration, loadIntegrationConnections, loadToolkitCatalog, startIntegrationConnection, startOAuthAppConnection, waitForConnectionRefresh, integrationSlug, type IntegrationAccount, type NeedsOAuthApp } from "@/lib/integrationBackend";
 import { IntegrationLogo } from "@/components/chat/integrations/IntegrationRow";
 import { getAuthState, subscribeAuthState } from "@/lib/authStore";
 import { backToPrevious } from "@/hooks/useSmartBack";
@@ -26,19 +26,37 @@ function Apps({ nav, appId }: { nav: Nav; appId?: string }) {
   const [busy, setBusy] = useState("");
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(24);
+  const [oauthNeeds, setOauthNeeds] = useState<NeedsOAuthApp | null>(null);
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
   const moreRef = useRef<HTMLDivElement>(null);
+  // Full live Composio catalog (1000+ toolkits); static catalogue is the
+  // instant first paint and the fallback if the provider is unavailable.
+  const [catalog, setCatalog] = useState<Integration[]>(CATALOG);
+  const catalogRef = useRef(catalog);
+  catalogRef.current = catalog;
+  useEffect(() => {
+    let live = true;
+    loadToolkitCatalog(CATALOG).then((items) => { if (live && items.length) { setCatalog(items); void refresh(); } }).catch(() => { /* keep static catalogue */ });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const refresh = async (): Promise<boolean> => {
-    try { const state = await loadIntegrationConnections(CATALOG); setConnected(state.connectedApps); setAccounts(state.accounts); setError(""); return true; } catch (e) { setError(e instanceof Error ? e.message : "Could not load accounts"); return false; }
+    try { const state = await loadIntegrationConnections(catalogRef.current); setConnected(state.connectedApps); setAccounts(state.accounts); setError(state.providerWarning || ""); return !state.providerWarning; } catch (e) { setError(e instanceof Error ? e.message : "Could not load accounts"); return false; }
   };
   useEffect(() => {
     if (!appsCache || Date.now() - appsCache.updatedAt > 30_000) void refresh();
     const unsubscribe = subscribeAuthState((state) => { if (state.userId !== ownerId) appsCache = null; });
     return () => { unsubscribe(); };
   }, [ownerId]);
-  const cats = useMemo(() => ["All", ...Array.from(new Set(CATALOG.map((item) => item.category)))], []);
+  const cats = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of catalog) counts.set(item.category, (counts.get(item.category) || 0) + 1);
+    return ["All", ...[...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([name]) => name)];
+  }, [catalog]);
   useEffect(() => { const saved = readPageState(ownerId, "/settings/apps"); if (saved?.category && cats.includes(saved.category)) setCat(saved.category); }, [ownerId, cats]);
   const chooseCategory = (category: string) => { setCat(category); writePageState(ownerId, "/settings/apps", { ...readPageState(ownerId, "/settings/apps"), category }); };
-  const filtered = CATALOG.filter((item) => (cat === "All" || cat === "Suggested" || item.category === cat) && (!query || `${item.name} ${item.description}`.toLowerCase().includes(query.toLowerCase())));
+  const filtered = catalog.filter((item) => (cat === "All" || cat === "Suggested" || item.category === cat) && (!query || `${item.name} ${item.description} ${item.app} ${item.category}`.toLowerCase().includes(query.toLowerCase())));
   const visible = filtered.slice(0, visibleCount);
   useEffect(() => { setVisibleCount(24); }, [cat, query]);
   useEffect(() => {
@@ -50,23 +68,36 @@ function Apps({ nav, appId }: { nav: Nav; appId?: string }) {
     observer.observe(marker);
     return () => observer.disconnect();
   }, [visibleCount, filtered.length, appId]);
+  const finishConnect = async (item: Integration, popup: Window | null, before: number) => {
+    if (popup) await waitForConnectionRefresh(async () => {
+      const state = await loadIntegrationConnections(catalogRef.current);
+      setConnected(state.connectedApps); setAccounts(state.accounts);
+      return state.accounts.filter((a) => a.app === integrationSlug(item.app) && a.status === "ACTIVE").length > before;
+    }, popup);
+    toast.success(`${item.name} connected`);
+    await refresh();
+  };
   const toggle = async (item: Integration) => {
     setBusy(item.app);
     try {
-      {
-        const before = accounts.filter((a) => a.app === integrationSlug(item.app) && a.status === "ACTIVE").length;
-        const result = await startIntegrationConnection(item);
-        if ("popup" in result && result.popup) await waitForConnectionRefresh(async () => {
-          const state = await loadIntegrationConnections(CATALOG);
-          setConnected(state.connectedApps); setAccounts(state.accounts);
-          return state.accounts.filter((a) => a.app === integrationSlug(item.app) && a.status === "ACTIVE").length > before;
-        }, result.popup);
-        toast.success(`${item.name} connected`);
-      }
-      await refresh();
+      const before = accounts.filter((a) => a.app === integrationSlug(item.app) && a.status === "ACTIVE").length;
+      const result = await startIntegrationConnection(item);
+      if (result.mode === "needs_oauth_app") { setOauthNeeds(result.needsOAuthApp); return; }
+      await finishConnect(item, result.popup, before);
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect"); } finally { setBusy(""); }
   };
-  const label = (item: Integration) => connected[item.app] ? "Add account" : "Connect";
+  const submitOAuthApp = async (item: Integration) => {
+    if (!clientId.trim() || !clientSecret.trim()) { toast.error("Enter both the Client ID and Client Secret"); return; }
+    setBusy(item.app);
+    try {
+      const before = accounts.filter((a) => a.app === integrationSlug(item.app) && a.status === "ACTIVE").length;
+      const result = await startOAuthAppConnection(item, clientId.trim(), clientSecret.trim());
+      setClientSecret("");
+      setOauthNeeds(null);
+      await finishConnect(item, result.popup, before);
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not connect"); } finally { setBusy(""); }
+  };
+  const label = (item: Integration) => item.available === false ? "Unavailable" : connected[item.app] ? "Add account" : "Connect";
   const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   // (b)+(d) Logo tile: a light background so dark marks (e.g. GitHub) stay
   // visible, with an initials tile behind the logo that shows through when
@@ -77,8 +108,8 @@ function Apps({ nav, appId }: { nav: Nav; appId?: string }) {
       <IntegrationLogo item={item} size={size} />
     </span>
   );
-  const button = (item: Integration, big = false) => <Button variant={big ? "neutral" : "ghost"} type="button" className={big ? "gx-connect-big" : "gx-pill"} disabled={busy === item.app} onClick={(event) => { event.stopPropagation(); void toggle(item); }}>{busy === item.app ? "…" : label(item)}</Button>;
-  const detail = appId ? CATALOG.find((item) => item.app === appId) : undefined;
+  const button = (item: Integration, big = false) => <Button variant={big ? "neutral" : "ghost"} type="button" className={big ? "gx-connect-big" : "gx-pill"} disabled={busy === item.app || item.available === false} onClick={(event) => { event.stopPropagation(); void toggle(item); }}>{busy === item.app ? "…" : label(item)}</Button>;
+  const detail = appId ? catalog.find((item) => item.app === appId) : undefined;
   const accountRow = (account: IntegrationAccount, item: Integration) => <article key={account.id} className="gx-account-row">
     <CatalogLogo item={item} size={30} className="gx-account-logo" style={{ borderRadius: 10, overflow: "hidden" }} />
     <div className="gx-account-copy"><strong dir="auto" style={{ overflowWrap: "break-word", wordBreak: "normal" }}>{account.label || item.name}</strong><span><span className="gx-account-service">{item.name}</span><span className="gx-account-status" data-active={account.status === "ACTIVE"}>{account.status === "ACTIVE" && <Check size={12} />}{account.status === "ACTIVE" ? "Connected" : account.status}</span></span></div>
@@ -89,7 +120,16 @@ function Apps({ nav, appId }: { nav: Nav; appId?: string }) {
     <div className="gx-detail"><CatalogLogo item={detail} size={64} className="gx-logo gx-logo-lg" /><h2>{detail.name}</h2><p>{detail.description}</p></div>
     {error && <p className="text-destructive p-4" role="alert">{error}</p>}
     <section className="gx-connected-accounts" aria-label="Connected accounts"><h3>Accounts</h3>{accounts.filter((a) => a.app === integrationSlug(detail.app)).map((account) => accountRow(account, detail))}{!accounts.some((a) => a.app === integrationSlug(detail.app)) && <p className="gx-account-empty">No connected accounts</p>}</section>
-    <div className="gx-detail-cta">{button(detail, true)}</div>
+    {detail.available === false && <p className="gx-account-empty">This app can't be connected yet.</p>}
+    {detail.available !== false && detail.authType === "own_credentials" && <p className="gx-account-empty">You'll enter your own API key on the secure connect page.</p>}
+    {detail.available !== false && (detail.authType === "oauth_app" || oauthNeeds?.slug === integrationSlug(detail.app)) ? <>
+      <p className="gx-account-empty">{detail.name} connects through your own developer app. Create an app in {detail.name}'s developer settings, then paste its Client ID and Client Secret here. They are sent only to the connection service and never stored by Ceyo.{(oauthNeeds?.docsUrl || detail.docsUrl) && <> <a href={oauthNeeds?.docsUrl || detail.docsUrl} target="_blank" rel="noreferrer">How to create the app</a></>}</p>
+      <div className="gx-oauth-form" style={{ display: "grid", gap: 10, padding: "0 16px 12px" }}>
+        <input aria-label="Client ID" placeholder="Client ID" autoComplete="off" value={clientId} onChange={(event) => setClientId(event.target.value)} />
+        <input aria-label="Client Secret" placeholder="Client Secret" type="password" autoComplete="off" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} />
+      </div>
+      <div className="gx-detail-cta"><Button variant="neutral" type="button" className="gx-connect-big" disabled={busy === detail.app} onClick={() => void submitOAuthApp(detail)}>{busy === detail.app ? "…" : label(detail)}</Button></div>
+    </> : <div className="gx-detail-cta">{button(detail, true)}</div>}
   </div>;
   // (a) The whole card is one button that opens the detail page — the old
   // nested Connect button swallowed clicks meant for the card. Connecting
@@ -105,7 +145,7 @@ function Apps({ nav, appId }: { nav: Nav; appId?: string }) {
     <div className="gx-chips">{cats.map((category) => <Button variant="ghost" key={category} data-active={cat === category || (category === "All" && cat === "Suggested")} onClick={() => chooseCategory(category)}>{category}</Button>)}</div>
     <div className="gx-apps-scroll">
       {error && <p className="text-destructive p-4" role="alert">{error}</p>}
-      {!query && cat === "All" && accounts.length > 0 && <section className="gx-connected-accounts" aria-label="Connected accounts"><h3>Your accounts</h3>{accounts.map((account) => { const item = CATALOG.find((entry) => integrationSlug(entry.app) === account.app); return item ? accountRow(account, item) : null; })}</section>}
+      {!query && cat === "All" && accounts.length > 0 && <section className="gx-connected-accounts" aria-label="Connected accounts"><h3>Your accounts</h3>{accounts.map((account) => { const item = catalog.find((entry) => integrationSlug(entry.app) === account.app); return item ? accountRow(account, item) : null; })}</section>}
       {cat === "All" || cat === "Suggested" ? <>
         {!query && <><h3 className="gx-sec">For You <ChevronRight size={18} /></h3>{visible.slice(0, 4).map(row)}<h3 className="gx-sec">Featured plugins <ChevronRight size={18} /></h3></>}
         {(query ? visible : visible.slice(4)).map(row)}
