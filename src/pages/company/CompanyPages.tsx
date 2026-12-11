@@ -4,6 +4,7 @@
  *  no token numbers, no invented people, benchmarks or investors. */
 import type { ReactNode } from "react";
 import TornSky from "./TornSky";
+import { MetalWord } from "@/components/brand/MetalWord";
 import "@/styles/company-pages.css";
 import "@/styles/company-presence.css";
 
@@ -27,7 +28,7 @@ function Shell({ slug, kicker, heading, lede, children }: { slug: CompanySlug; k
       <header className="cp-top">
         <a className="cp-brand" href="/" aria-label="Ceyo home">
           <img src="/brand/ceyo-ghost-light-192.png" alt="" width={34} height={34} />
-          <span>Ceyo</span>
+          <MetalWord size={27} weight={600} color="#16181d" theme="light">Ceyo</MetalWord>
         </a>
         <nav className="cp-nav" aria-label="Company">
           {NAV.map(([key, label]) => (
