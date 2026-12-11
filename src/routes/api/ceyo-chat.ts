@@ -198,7 +198,7 @@ export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
         // Always leave a final reply that says what went wrong (a user-pressed stop leaves nothing to explain).
         const userStopped = runSignal.aborted && !timedOut;
         // Raw provider/technical errors never reach the user; only known plain messages pass.
-        if (error instanceof Error) console.error("[ceyo-chat] reply failed:", error.message.slice(0, 300));
+        if (error instanceof Error) console.error("[ceyo-chat] reply failed:", error.name, error.message.slice(0, 500), "events:", events.length, "tools:", events.filter((e) => e.type === "agent.tool_result").length, (error.stack || "").split("\n").slice(0, 4).join(" | "));
         const plain = error instanceof Error && /^(I\'m a bit overloaded|The connection dropped|Something went wrong and I couldn\'t finish|No answer was completed)/.test(error.message) ? error.message : null;
         const reason = timedOut ? "The task hit the time limit (about 45 minutes) before finishing." : plain ?? "Something went wrong and I couldn\'t finish.";
         const note = `${reason} Progress is saved — say "continue" and I'll pick up where I stopped.`;
@@ -206,7 +206,7 @@ export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
         else {
           const final = { id: `${rid}-incomplete`, type: "agent.message", parts: [{ type: "text", text: (events.some((e) => e.type === "agent.message") ? "\n\n" : "") + note, stream_id: `${rid}-incomplete` }] };
           if (!userStopped) { try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(final)}\n\n`)); } catch { /* closed */ } }
-          await db.from("messages").upsert({ id: rid, conversation_id: conv.id, user_id: userId, bot_id: conv.bot_id, role: "assistant", content: note, metadata: { incomplete: true, error: reason, transcript: [...events, final] } as never }, { onConflict: "id" });
+          await db.from("messages").upsert({ id: rid, conversation_id: conv.id, user_id: userId, bot_id: conv.bot_id, role: "assistant", content: note, metadata: { incomplete: true, error: reason, error_detail: error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 500) : String(error).slice(0, 500), transcript: [...events, final] } as never }, { onConflict: "id" });
         }
         if (!runSignal.aborted) emit({ id: `${rid}-error`, type: "session.error", message: error instanceof Error ? (/^(fetch failed|network|terminated)/i.test(error.message) ? "The connection dropped for a moment. Send it again and I'll pick up where I left off." : /[a-z]{4}/i.test(error.message) ? "Something went wrong and I couldn't finish. Please send it again." : error.message) : "I couldn't finish. Please send it again." });
       }
