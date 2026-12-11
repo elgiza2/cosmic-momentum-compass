@@ -145,7 +145,7 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
   const followUp = () => {
     if (followedUp.current) return;
     followedUp.current = true;
-    void sendCallFollowup(call, turns.current, choice.language).catch(() => toast.error(ar ? "تعذّر إرسال رسالة بعد المكالمة" : "Could not send the call follow-up"));
+    void sendCallFollowup(call, turns.current, choice.language).catch(() => toast.error(ar ? "تعذّر إرسال رسالة بعد المكالمة" : "Could not send the call follow-up", { id: "call-followup-error" }));
   };
 
   // A call tap must never be a silent no-op: every failure also toasts,
@@ -156,7 +156,7 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
     const message = error || choice.error;
     if (!message || toasted.current === message) return;
     toasted.current = message;
-    toast.error(userErrorText(message));
+    toast.error(userErrorText(message), { id: "voice-call-error" });
   }, [error, choice.error]);
 
   useEffect(() => {
@@ -292,7 +292,7 @@ function VideoCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
   const followUp = () => {
     if (followedUp.current) return;
     followedUp.current = true;
-    void sendCallFollowup(call, turns.current, ar ? "ar" : "en").catch(() => toast.error(ar ? "تعذّر إرسال رسالة بعد المكالمة" : "Could not send the call follow-up"));
+    void sendCallFollowup(call, turns.current, ar ? "ar" : "en").catch(() => toast.error(ar ? "تعذّر إرسال رسالة بعد المكالمة" : "Could not send the call follow-up", { id: "call-followup-error" }));
   };
 
   const replace = useCallback((next: MediaStream | null, src: Source) => {
