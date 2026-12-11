@@ -351,9 +351,9 @@ export async function setUserLang(
       } = await supabase.auth.getUser();
       if (user?.id) {
         await supabase
-          .from("user_chat_settings")
+          .from("user_settings")
           .upsert(
-            { user_id: user.id, preferred_language: lang, updated_at: new Date().toISOString() },
+            { user_id: user.id, language: lang, updated_at: new Date().toISOString() },
             { onConflict: "user_id" },
           );
       }

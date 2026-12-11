@@ -1,9 +1,9 @@
 // Active workspace selection — tiny synchronous helpers + a change event so
 // every subscriber (sidebar, pages) can refilter when the user switches.
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 
-// In-memory cache only — persisted source of truth is profiles.active_workspace_id.
+// In-memory cache only. (profiles has no active_workspace_id column in the
+// current schema; querying it errored on every boot.)
 // We DO NOT use localStorage for app state (only for design/theme).
 let _activeId: string | null = null;
 let _hydrated = false;
@@ -37,29 +37,9 @@ export function setActiveWorkspaceId(id: string | null) {
 
 // Hydrate from DB once per session.
 export async function hydrateActiveWorkspaceFromDB(): Promise<string | null> {
-  if (_hydrated) return _activeId;
+  // No persisted workspace column exists yet; the selection is session-local.
   _hydrated = true;
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return null;
-    const { data } = await supabase
-      .from("profiles")
-      .select("active_workspace_id")
-      .eq("id", user.id)
-      .maybeSingle();
-    const id = (data as any)?.active_workspace_id ?? null;
-    if (id !== _activeId) {
-      _activeId = id;
-      try {
-        window.dispatchEvent(new CustomEvent(WORKSPACE_CHANGED_EVENT, { detail: { id } }));
-      } catch {}
-    }
-    return id;
-  } catch {
-    return null;
-  }
+  return _activeId;
 }
 
 // Reset hydration on sign-out / sign-in.

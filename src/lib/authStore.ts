@@ -50,6 +50,10 @@ export const bootstrapAuth = () => {
   supabase.auth.onAuthStateChange((event, session) => publish(event, session));
   void supabase.auth.getSession().then(({ data: { session } }) => {
     if (!state.resolved) publish("INITIAL", session);
+  }).catch(() => {
+    // A failed session read must still resolve auth, otherwise every
+    // protected route sits on the loading skeleton forever.
+    if (!state.resolved) publish("INITIAL", null);
   });
 };
 
