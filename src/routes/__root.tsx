@@ -11,11 +11,8 @@ import { useEffect, type ReactNode } from "react";
 
 import "../styles/app.css";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { AndroidSplash } from "@/components/native/AndroidSplash";
 
-// First-paint colours match the stored theme. The boot splash is just the
-// fur-ball logo centred on pure black, no text; it fades out as soon as the
-// app paints and never blocks input.
+// First-paint colours match the stored theme. No splash screen.
 const BOOT_STYLE = `
 :root { color-scheme: dark; }
 html, body { background-color: #000000; margin: 0; }
@@ -25,12 +22,8 @@ html[data-theme="dark"], html[data-theme="dark"] body { background-color: #00000
 html[data-theme="dark"] #root { background-color: #000000; }
 html[data-theme="light"] { color-scheme: light; }
 html[data-theme="light"], html[data-theme="light"] body, html[data-theme="light"] #root { background-color: #fff; }
-#ceyo-boot-splash { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: #000; pointer-events: none; opacity: 1; transition: opacity .35s ease; }
-#ceyo-boot-splash img { width: min(46vw, 200px); height: auto; display: block; }
-#ceyo-boot-splash.is-leaving { opacity: 0; }
 `;
 
-const BOOT_SPLASH_SCRIPT = `(function(){var s=document.getElementById("ceyo-boot-splash");if(!s)return;var done=false;function leave(){if(done)return;done=true;s.classList.add("is-leaving");setTimeout(function(){s.remove()},400)}var root=document.getElementById("root");function painted(){return root&&root.childElementCount>0}if(painted()){leave();return}var mo=new MutationObserver(function(){if(painted()){mo.disconnect();leave()}});if(root)mo.observe(root,{childList:true});addEventListener("load",function(){setTimeout(leave,150)},{once:true});setTimeout(leave,6000)})();`;
 
 const THEME_BOOT_SCRIPT = `
 (function(){try{
@@ -448,11 +441,7 @@ function RootShell({ children }: { children: ReactNode }) {
             </filter>
           </defs>
         </svg>
-        <div id="ceyo-boot-splash" aria-hidden="true">
-          <img src="/app-icon-192.png" srcSet="/app-icon-192.png 1x, /app-icon-512.png 2x" alt="" />
-        </div>
         <div id="root">{children}</div>
-        <script dangerouslySetInnerHTML={{ __html: BOOT_SPLASH_SCRIPT }} />
         {/* Private app navigation uses cached route chunks, not whole-page prerenders. */}
         <script dangerouslySetInnerHTML={{ __html: ADROLL_SCRIPT }} />
         <Scripts />
@@ -463,5 +452,5 @@ function RootShell({ children }: { children: ReactNode }) {
 
 export function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  return <QueryClientProvider client={queryClient}><AndroidSplash /><Outlet /></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><Outlet /></QueryClientProvider>;
 }
