@@ -1,6 +1,7 @@
 /** @doc BrandLogo — Ceyo fur-ball logo, shown in its own colours. */
 import { useBrandLogo } from "@/hooks/useBrandLogo";
 import { cn } from "@/lib/utils";
+import { MetalWord } from "./MetalWord";
 import type { HTMLAttributes, ImgHTMLAttributes } from "react";
 
 export interface BrandLogoProps extends ImgHTMLAttributes<HTMLImageElement> {}
@@ -26,7 +27,21 @@ export function BrandLogo({ className, style, alt = "Ceyo", ...props }: BrandLog
   );
 }
 
-export function BrandWord({ className, children = "Ceyo", ...props }: HTMLAttributes<HTMLSpanElement>) {
+export function BrandWord({
+  className,
+  children = "Ceyo",
+  size = 19,
+  ...props
+}: HTMLAttributes<HTMLSpanElement> & { size?: number }) {
+  if (typeof children === "string") {
+    return (
+      <span {...props}>
+        <MetalWord size={size} className={className}>
+          {children}
+        </MetalWord>
+      </span>
+    );
+  }
   return (
     <span className={cn("brand-word", className)} {...props}>
       {children}
