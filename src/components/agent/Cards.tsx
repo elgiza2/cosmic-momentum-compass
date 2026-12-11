@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText, Film, Lock, Check, ListTodo, ShieldCheck, Sparkles, Loader2 } from "lucide-react";
 import { agentApi, mediaStatus, AgentApiError, type AgentRequest, type MediaModelInfo } from "@/lib/agentsky/client";
 import type { MediaPayload, VideoProposal } from "@/lib/agentsky/transcript";
+import { ImageGeneratingPlaceholder, RevealImage } from "@/components/chat/RevealImage";
 
 type Lang = "en" | "ar";
 const tr = (lang: Lang, en: string, ar: string) => (lang === "ar" ? ar : en);
@@ -90,10 +91,14 @@ export function MediaCard({ media, lang, aspect }: { media: MediaPayload; lang: 
         </div>
       ) : pending || !urls.length ? (
         <div className="ag-media overflow-hidden" style={{ aspectRatio: ratio(aspect) }}>
+          {/* img-fx pixels-organic mosaic while the image generates;
+              video keeps the shimmer skeleton. */}
+          {!isVideo && <ImageGeneratingPlaceholder aspectRatio={ratio(aspect)} borderRadius={0} />}
+          {isVideo && <>
           <div className="ag-media__glow ag-gradient" />
           <div className="ag-media__shine" />
-          {/* Skeleton shimmer + staged progress while the run executes */}
           <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-white/10 via-transparent to-black/20" />
+          </>}
           <div className="relative flex w-full max-w-[280px] flex-col items-center gap-3 px-6 text-sm font-medium">
             <span className="grid h-11 w-11 place-items-center rounded-2xl bg-black/45 text-white backdrop-blur">
               {isVideo ? <Film size={20} /> : <Sparkles size={20} />}
@@ -119,7 +124,7 @@ export function MediaCard({ media, lang, aspect }: { media: MediaPayload; lang: 
         <div className={`grid ${cols} gap-[2px]`}>
           {urls.map((u, i) => (
             <div key={`${u}:${retryNonce}`} className="ag-media group" style={{ aspectRatio: ratio(aspect) }}>
-              {isVideo ? <video src={u} controls playsInline loop /> : <img src={u} alt={media.prompt} loading="lazy" onError={() => onImgError(u)} />}
+              {isVideo ? <video src={u} controls playsInline loop /> : <RevealImage fill borderRadius={0} src={u} alt={media.prompt} onError={() => onImgError(u)} />}
               <a
                 href={u}
                 download={`megsy-${media.runId}-${i}.${isVideo ? "mp4" : "png"}`}
