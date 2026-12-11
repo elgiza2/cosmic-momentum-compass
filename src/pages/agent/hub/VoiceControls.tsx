@@ -15,22 +15,23 @@ export function useVoiceChoice(defaultLanguage: string, agentId: string, agentId
   const [voices, setVoices] = useState<Voice[]>([]);
   const [userLanguage, setUserLanguage] = useState(defaultLanguage);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [retry, setRetry] = useState(0);
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   useEffect(() => {
     const read = () => { try { setUserLanguage(localStorage.getItem("ceyo_language")?.replace(/^system$/, "") || navigator.language || defaultLanguage); } catch { setUserLanguage(defaultLanguage); } };
     read(); window.addEventListener("ceyo:language", read);
     let active = true;
-    setError("");
+    setError(""); setLoaded(false);
     getVoices().then(async (list) => {
-      if (active) setVoices(list);
+      if (active) { setVoices(list); setLoaded(true); }
       if (!assignmentPromise) assignmentPromise = agentApi.ensureVoiceAssignments(list).finally(() => { assignmentPromise = undefined; });
       const saved = await assignmentPromise;
       if (active) { setAssignments(saved); setError(""); }
     }).catch((e) => { if (active) setError(e.message); });
     return () => { active = false; window.removeEventListener("ceyo:language", read); };
   }, [defaultLanguage, retry, agentId]);
-  return { voices, ...resolveVoice(voices, agentId, agentIds, { ...settings, autoVoiceId: assignments[agentId] || settings.autoVoiceId }, userLanguage), error, reload: () => setRetry((n) => n + 1) };
+  return { voices, loaded, ...resolveVoice(voices, agentId, agentIds, { ...settings, autoVoiceId: assignments[agentId] || settings.autoVoiceId }, userLanguage), error, reload: () => setRetry((n) => n + 1) };
 }
 
 export function VoiceSettingsFields({ value, onChange }: { value: AgentVoiceSettings; onChange: (value: AgentVoiceSettings) => void }) {
