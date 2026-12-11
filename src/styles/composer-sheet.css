@@ -45,11 +45,18 @@
 .cx-sheet-head button{color:#5a9cff;font-size:15px}
 .cx-sheet-note{margin:6px 0 14px;color:#8d8d8d;font-size:14px}
 .cx-sheet-contacts{max-height:46vh;overflow-y:auto}
-.cx-plus-pop{position:absolute;bottom:calc(100% + 10px);inset-inline-start:0;z-index:300;width:288px;padding:6px;border-radius:18px;background:#1f1f21;border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 40px rgba(0,0,0,.45);animation:cxFade .14s ease}
-.cx-pop-row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:11px;background:transparent;color:#ececee;font-size:14px;text-align:start;cursor:pointer}
-.cx-pop-row i{display:grid;place-items:center;width:20px;color:#c7c7cc;font-style:normal}
+.cx-plus-pop{position:absolute;bottom:calc(100% + 10px);inset-inline-start:0;z-index:300;width:min(300px,calc(100vw - 24px));padding:8px;border-radius:24px;background:#232325;border:1px solid rgba(255,255,255,.07);box-shadow:0 16px 48px rgba(0,0,0,.5);animation:cxFade .14s ease}
+.cx-pop-row{display:flex;align-items:center;gap:14px;width:100%;padding:13px 12px;border:0;border-radius:14px;background:transparent;color:#f0efec;font-size:16px;text-align:start;cursor:pointer}
+.cx-pop-row i{display:grid;place-items:center;width:24px;color:#d8d6d0;font-style:normal}
 .cx-pop-row:hover,.cx-pop-row:focus-visible,.cx-pop-thumbs button:focus-visible{background:rgba(255,255,255,.08);outline:none}
 .cx-pop-thumbs{display:flex;gap:6px;padding:4px 4px 8px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.08);overflow-x:auto}
 .cx-pop-thumbs button{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#2a2a2c;cursor:pointer}
 .cx-pop-thumbs img{width:100%;height:100%;object-fit:cover}
 .cx-plus-pop .cx-sheet-note{padding:8px 10px;margin:0;font-size:13px;color:#98989d}
+
+.cx-pop-recent{margin:6px 0 0;padding:10px 4px 2px;border-top:1px solid rgba(255,255,255,.08);border-bottom:0}
+html[data-theme="light"] .cx-plus-pop{background:#f4f3f0;border-color:rgba(0,0,0,.07);box-shadow:0 16px 48px rgba(0,0,0,.16)}
+html[data-theme="light"] .cx-pop-row{color:#26241f}
+html[data-theme="light"] .cx-pop-row i{color:#5c594f}
+html[data-theme="light"] .cx-pop-row:hover,html[data-theme="light"] .cx-pop-row:focus-visible{background:rgba(0,0,0,.05)}
+html[data-theme="light"] .cx-pop-recent{border-top-color:rgba(0,0,0,.08)}

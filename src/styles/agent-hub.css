@@ -146,10 +146,10 @@
 .hub-suggestions button:hover { background: var(--hub-surface-raised); }
 .hub-start-status { margin-top: 20px; color: var(--hub-danger); font-size: 12px; }
 .hub-message-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--hub-line-strong) transparent; }
-.hub-message-column { display: flex; width: 100%; max-width: 800px; min-height: 100%; flex-direction: column; gap: 18px; margin: 0 auto; padding: 24px 20px 35px; }
-.hub-user-message { align-self: flex-end; max-width: min(82%, 590px); padding: 11px 15px; border-radius: 19px 19px 6px 19px; background: var(--hub-surface-raised); color: var(--hub-ink); font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; animation: hub-message-in .2s ease both; }
+.hub-message-column { display: flex; width: 100%; max-width: 880px; min-height: 100%; flex-direction: column; gap: 18px; margin: 0 auto; padding: 24px 10px 35px; }
+.hub-user-message { align-self: flex-end; max-width: min(93%, 720px); padding: 11px 15px; border-radius: 19px 19px 6px 19px; background: var(--hub-surface-raised); color: var(--hub-ink); font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; animation: hub-message-in .2s ease both; }
 [dir="rtl"] .hub-user-message { border-radius: 19px 19px 19px 6px; }
-.hub-agent-message { display: flex; align-items: flex-start; gap: 10px; max-width: 94%; animation: hub-message-in .25s ease both; }
+.hub-agent-message { display: flex; align-items: flex-start; gap: 10px; max-width: 100%; animation: hub-message-in .25s ease both; }
 @keyframes hub-message-in { from { opacity: 0; transform: translateY(5px); } }
 .hub-agent-message-avatar { display: grid; width: 31px; flex: none; place-items: center; padding-top: 3px; }
 .hub-agent-message-avatar .hub-group-avatar { transform: scale(.62); transform-origin: top left; }
@@ -305,8 +305,8 @@
   .hub-home-header { padding-inline: 17px; }
   .hub-chat-header { min-height: 62px; padding-inline: 8px; }
   .hub-chat-header .hub-icon-button { width: 35px; height: 35px; }
-  .hub-message-column { padding: 19px 12px 28px; }
-  .hub-agent-message { max-width: 98%; gap: 7px; }
+  .hub-message-column { padding: 19px 8px 28px; }
+  .hub-agent-message { max-width: 100%; gap: 7px; }
   .hub-agent-message-body { padding: 10px 12px; }
   .hub-composer-wrap { padding-inline: 9px; }
   .hub-composer-voice { gap: 0; }

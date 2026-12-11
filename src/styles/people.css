@@ -27,8 +27,8 @@
 .pp-chat-title strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp-chat-title small { color: var(--hub-muted); font-size: 12px; }
 .pp-drawer { padding: 10px 14px; border-bottom: 1px solid var(--hub-line); max-height: 40vh; overflow-y: auto; }
-.pp-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 14px; }
-.pp-msg { display: flex; align-items: flex-end; gap: 8px; max-width: 82%; }
+.pp-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 14px 8px; }
+.pp-msg { display: flex; align-items: flex-end; gap: 8px; max-width: 94%; }
 .pp-msg[data-mine="true"] { align-self: flex-end; flex-direction: row-reverse; }
 .pp-bubble { padding: 9px 13px; border-radius: 18px; background: var(--hub-surface); color: var(--hub-ink); font-size: 15px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pp-msg[data-mine="true"] .pp-bubble { background: var(--hub-ink); color: var(--hub-bg); }
