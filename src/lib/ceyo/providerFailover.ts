@@ -1,7 +1,10 @@
 export type ProviderFailure = "invalid_key" | "exhausted" | "rate_limit" | "temporary" | "request_error";
 /** Never substitute another key to bypass a provider's rate/account limit. */
 export function classifyProviderFailure(status: number, exhausted = false): ProviderFailure {
-  if (status === 401) return "invalid_key";
+  // 403 is how several providers report a revoked/forbidden key or a model
+  // the account may not use; treating it as a request error meant one such
+  // key killed the whole reply and was never rotated or cooled down.
+  if (status === 401 || status === 403) return "invalid_key";
   if (status === 402 || exhausted) return "exhausted";
   if (status === 429) return "rate_limit";
   if (status >= 500) return "temporary";

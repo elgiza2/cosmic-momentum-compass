@@ -7,16 +7,21 @@ const functionCall = z.object({
   id: z.string(),
   type: z.literal("function"),
   function: z.object({ name: z.string(), arguments: z.string() }),
+  // Gemini 3 tool calls carry a thought signature here that must be echoed
+  // back on the next turn or the provider rejects the tool result.
+  extra_content: z.record(z.string(), z.unknown()).optional(),
 });
 const message = z.discriminatedUnion("role", [
   z.object({ role: z.literal("system"), content: z.string() }),
-  z.object({ role: z.literal("user"), content: z.union([z.string(), z.array(z.record(z.string(), z.unknown())).max(8)]) }),
+  // No part cap: a user attaching many photos must not fail zod parsing and
+  // kill the reply before any provider is tried.
+  z.object({ role: z.literal("user"), content: z.union([z.string(), z.array(z.record(z.string(), z.unknown()))]) }),
   z.object({
     role: z.literal("assistant"),
-    content: z.string().nullable().optional(),
+    content: z.union([z.string(), z.array(z.record(z.string(), z.unknown()))]).nullable().optional(),
     tool_calls: z.array(functionCall).optional(),
   }),
-  z.object({ role: z.literal("tool"), content: z.string(), tool_call_id: z.string() }),
+  z.object({ role: z.literal("tool"), content: z.string(), tool_call_id: z.string(), name: z.string().optional() }),
 ]);
 const tool = z.object({
   type: z.literal("function"),
@@ -44,6 +49,7 @@ export async function chatModelResponse(
           role: "tool" as const,
           content: m.content ?? "",
           tool_call_id: m.tool_call_id ?? "",
+          ...(m.name ? { name: m.name } : {}),
         };
       if (m.role === "assistant")
         return {
@@ -53,6 +59,7 @@ export async function chatModelResponse(
             id: c.id ?? "",
             type: "function" as const,
             function: { name: c.function?.name ?? "", arguments: c.function?.arguments ?? "{}" },
+            ...(c.extra_content ? { extra_content: c.extra_content } : {}),
           })),
         };
       if (m.role === "user") return { role: "user" as const, content: m.content ?? "" };
@@ -65,8 +72,9 @@ export async function chatModelResponse(
       type: "function" as const,
       function: {
         name: t.function?.name ?? "",
-        description: t.function?.description,
-        parameters: t.function?.parameters,
+        description: t.function?.description ?? "",
+        // Several providers 400 on a function tool with no parameters schema.
+        parameters: t.function?.parameters ?? { type: "object", properties: {} },
       },
     }));
   return requestCerebrasChatCompletion(

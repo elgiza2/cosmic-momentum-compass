@@ -25,8 +25,9 @@ describe("free provider failover", () => {
     expect(fetcher.mock.calls[2][1].headers.Authorization).toBe("Bearer q");
   });
   it("skips a provider whose key is rejected", async () => {
+    // A rejected key fails every model on that provider, so it moves straight
+    // to the next provider instead of retrying the same key per model.
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(new Response("bad key", { status: 401 }))
       .mockResolvedValueOnce(new Response("bad key", { status: 401 }))
       .mockResolvedValueOnce(new Response("ok", { status: 200 }));
     vi.stubGlobal("fetch", fetcher);

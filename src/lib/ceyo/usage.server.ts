@@ -5,10 +5,10 @@ export type UsageStatus = { plan: string; isPaid: boolean; hasAccess: boolean; t
 /** Owner-scoped read used by usage gates and entitlement-specific features. */
 export async function getUsageStatus(db: SupabaseClient): Promise<UsageStatus> {
   const { data, error } = await db.rpc("agent_usage_status");
-  if (error || !data || typeof data.isPaid !== "boolean" || typeof data.remainingUsd !== "number" || typeof data.stepUsd !== "number") throw new Error("Could not check usage. Please try again later.");
+  if (error || !data || typeof data.isPaid !== "boolean" || !Number.isFinite(data.remainingUsd) || !Number.isFinite(data.stepUsd)) throw new Error("Could not check usage. Please try again later.");
   const trialActive = data.trialActive === true;
   const plan = typeof data.plan === "string" && data.plan ? data.plan : "free";
-  const tokensToday = typeof data.tokensToday === "number" ? data.tokensToday : 0;
+  const tokensToday = Number.isFinite(data.tokensToday) && data.tokensToday > 0 ? data.tokensToday : 0;
   const tokenLimit = typeof data.tokenLimit === "number" && data.tokenLimit > 0 ? data.tokenLimit : dailyTokenLimitForPlan(plan);
   // Access is decided by the database, never the browser. An active 7-day Plus
   // trial carries full Plus entitlements, so it counts as paid for gating even
@@ -43,7 +43,12 @@ export async function chargeUsage(userId: string, operationKey: string): Promise
   if (!data || typeof data !== "object" || Array.isArray(data) || !("ok" in data)) throw new Error("Could not check usage. Please try again later.");
   if (data.ok !== true) {
     const code = (data as { code?: string }).code;
-    throw new Error(code === "daily_limit" ? DAILY_LIMIT_MESSAGE : code === "trial_ended" ? TRIAL_ENDED_MESSAGE : NO_ACCESS_MESSAGE);
+    if (code === "daily_limit") throw new Error(DAILY_LIMIT_MESSAGE);
+    if (code === "trial_ended") throw new Error(TRIAL_ENDED_MESSAGE);
+    if (code === "balance_exhausted" || code === "trial_not_started" || code === "no_access") throw new Error(NO_ACCESS_MESSAGE);
+    // An unrecognised refusal is an operational failure, not proof the user
+    // has no access — surface it as unavailable (503), not exhausted (402).
+    throw new Error("Could not check usage. Please try again later.");
   }
 }
 /** Count a model step's tokens toward the plan's daily limit. The RPC name is
@@ -51,5 +56,10 @@ export async function chargeUsage(userId: string, operationKey: string): Promise
 export async function recordDailyTokens(userId: string, tokens: number): Promise<void> {
   if (!Number.isFinite(tokens) || tokens <= 0) return;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  await supabaseAdmin.rpc("record_trial_tokens", { p_user: userId, p_tokens: Math.ceil(tokens) });
+  // Cap one step at a sane ceiling so a bogus provider usage figure cannot
+  // wipe out a user's whole day in one record.
+  const { error } = await supabaseAdmin.rpc("record_trial_tokens", { p_user: userId, p_tokens: Math.min(Math.ceil(tokens), 2_000_000) });
+  // Supabase returns errors instead of throwing; ignoring this silently
+  // undercounted the daily limit whenever the RPC failed.
+  if (error) throw new Error("Could not record usage.");
 }
