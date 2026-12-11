@@ -154,11 +154,14 @@ export async function startLivekitCall(opts: LiveCallOptions): Promise<RealtimeC
   }, 150);
 
   const level = () => {
-    if (!meter || !agentTrack) return 0;
+    // Whoever is speaking drives the glow: the agent's analysed track or the
+    // local mic's LiveKit audio level, whichever is louder right now.
+    const mic = Math.min(1, Math.max(0, room.localParticipant.audioLevel || 0));
+    if (!meter || !agentTrack) return mic;
     meter.getByteTimeDomainData(meterData);
     let sum = 0;
     for (const v of meterData) { const d = (v - 128) / 128; sum += d * d; }
-    return Math.min(1, Math.sqrt(sum / meterData.length) * 4);
+    return Math.max(mic, Math.min(1, Math.sqrt(sum / meterData.length) * 4));
   };
 
   const end = () => {
