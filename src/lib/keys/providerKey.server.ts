@@ -4,7 +4,7 @@
  *  switches to another key automatically. Env vars are the last fallback. */
 import { createClient } from "@supabase/supabase-js";
 
-export type KeyProvider = "apify" | "cerebras" | "browserbase" | "browser_use" | "hyperbrowser" | "composio" | "anam" | "telnyx" | "kashier_merchant_id" | "kashier_api_key" | "e2b" | "pexels" | "pixabay" | "nimble";
+export type KeyProvider = "apify" | "cerebras" | "browserbase" | "browser_use" | "hyperbrowser" | "composio" | "anam" | "telnyx" | "kashier_merchant_id" | "kashier_api_key" | "e2b" | "pexels" | "pixabay" | "nimble" | "livekit";
 
 const ENV: Record<KeyProvider, string> = {
   apify: "APIFY_API_KEY",
@@ -21,10 +21,11 @@ const ENV: Record<KeyProvider, string> = {
   pexels: "PEXELS_API_KEY",
   pixabay: "PIXABAY_API_KEY",
   nimble: "NIMBLE_API_KEY",
+  livekit: "LIVEKIT_POOL_JSON",
 };
 
 function adminDb() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "https://kcrssdgsefhpzoidlhhm.supabase.co";
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return url && service ? createClient(url, service, { auth: { persistSession: false } }) : null;
 }
@@ -44,10 +45,15 @@ export async function getProviderKeyChoice(provider: KeyProvider, exclude: strin
       .eq("provider", provider)
       .eq("status", "active")
       .order("last_used_at", { ascending: true, nullsFirst: true })
-      .limit(10);
-    const usable = (data ?? []).filter(
-      (r) => r.api_key && !exclude.includes(r.api_key) && (!r.cooldown_until || new Date(r.cooldown_until).getTime() < Date.now()),
-    );
+      // Wide window: filtering cooldown/excluded after a limit(10) hid every
+      // ready key beyond the first ten least-recently-used rows.
+      .limit(100);
+    const excluded = new Set(exclude.map((k) => k.trim()));
+    const usable = (data ?? [])
+      .map((r) => ({ ...r, api_key: typeof r.api_key === "string" ? r.api_key.trim() : r.api_key }))
+      .filter(
+        (r) => r.api_key && !excluded.has(r.api_key) && (!r.cooldown_until || new Date(r.cooldown_until).getTime() <= Date.now()),
+      );
     const pool = usable.slice(0, 3);
     const row = usable.find((r) => preferredIds.includes(r.id)) ?? pool[Math.floor(Math.random() * pool.length)];
     if (row?.api_key) {
@@ -55,16 +61,24 @@ export async function getProviderKeyChoice(provider: KeyProvider, exclude: strin
       return { id: row.id, key: row.api_key };
     }
   }
-  const env = process.env[ENV[provider]]?.trim() || null;
-  return env && !exclude.includes(env) ? { id: "env", key: env } : null;
+  // Env vars may hold several keys, comma separated; never send "k1,k2" as
+  // one. (livekit's env value is a JSON document, commas and all.)
+  const envParts = provider === "livekit"
+    ? [(process.env[ENV[provider]] || "").trim()].filter(Boolean)
+    : (process.env[ENV[provider]] || "").split(",").map((k) => k.trim()).filter(Boolean);
+  const env = envParts
+    .find((k) => !exclude.map((e) => e.trim()).includes(k)) || null;
+  return env ? { id: "env", key: env } : null;
 }
 
 export async function getProviderKeyById(provider: KeyProvider, id: string): Promise<string | null> {
-  if (id === "env") return process.env[ENV[provider]]?.trim() || null;
+  if (id === "env") return provider === "livekit"
+    ? (process.env[ENV[provider]] || "").trim() || null
+    : (process.env[ENV[provider]] || "").split(",").map((k) => k.trim()).filter(Boolean)[0] || null;
   const db = adminDb();
   if (!db) return null;
   const { data } = await db.from("provider_api_keys").select("api_key").eq("id", id).eq("provider", provider).eq("status", "active").maybeSingle();
-  return data?.api_key || null;
+  return typeof data?.api_key === "string" ? data.api_key.trim() || null : null;
 }
 
 /** 401/403 = key disabled after 3 strikes; 402/429/5xx = short cooldown. */
@@ -78,7 +92,8 @@ export async function markProviderKeyFailed(provider: KeyProvider, key: string, 
   const minutes = status === 402 ? 60 : auth ? 30 : 2;
   await db.from("provider_api_keys").update({
     failure_count: failures,
-    last_error: `${status} ${error}`.slice(0, 300),
+    // Provider error text can echo the credential back; never persist it.
+    last_error: `${status} ${key ? error.split(key).join("[redacted]") : error}`.slice(0, 300),
     cooldown_until: new Date(Date.now() + minutes * 60_000).toISOString(),
     ...(auth && failures >= 3 ? { status: "disabled" } : {}),
   }).eq("id", data.id);
