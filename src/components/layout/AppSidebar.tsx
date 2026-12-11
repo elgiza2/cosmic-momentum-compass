@@ -324,34 +324,21 @@ const AppSidebar = ({
         ? ["chat", "research", "slides"]
         : [modeFilter];
 
-    const { data: memberRows } = await supabase
-      .from("conversation_members")
-      .select("conversation_id")
-      .eq("user_id", user.id);
-    const memberConvIds = (memberRows || []).map((r: any) => r.conversation_id);
-
-    let query = supabase
+    // Current schema: conversations(id,title,updated_at,is_hidden,user_id,...)
+    // — the legacy mode/is_pinned/workspace_id columns and the
+    // conversation_members table do not exist, and selecting them made
+    // PostgREST fail the whole query so the sidebar history was always empty.
+    void modesToFetch;
+    void activeWs;
+    const { data } = await supabase
       .from("conversations")
-      .select("id, title, updated_at, mode, is_pinned")
-      .in("mode", modesToFetch);
-    if (memberConvIds.length > 0) {
-      query = query.or(`user_id.eq.${user.id},id.in.(${memberConvIds.join(",")})`);
-    } else {
-      query = query.eq("user_id", user.id);
-    }
-    // Filter by active workspace: a workspace shows only its conversations,
-    // "personal" mode (no workspace) shows only conversations not tied to any workspace.
-    if (activeWs) {
-      query = query.eq("workspace_id", activeWs);
-    } else {
-      query = query.is("workspace_id", null);
-    }
-    const { data } = await query
-      .order("is_pinned", { ascending: false })
+      .select("id, title, updated_at")
+      .eq("user_id", user.id)
+      .eq("is_hidden", false)
       .order("updated_at", { ascending: false })
       .limit(50);
     if (data) {
-      setConversations(data);
+      setConversations(data.map((c: any) => ({ ...c, mode: "chat" })));
       try {
         localStorage.setItem(cacheKey(modeFilter, user.id, activeWs), JSON.stringify(data));
       } catch {}
