@@ -44,16 +44,19 @@ export default function OnboardingPage() {
         if (error) throw error;
         if (!data.user) return nav("/auth?mode=signup", { replace: true });
         const { data: p, error: profileError } = await supabase.from("profiles").select("display_name,avatar_url,onboarding_completed,username").eq("id", data.user.id).maybeSingle();
-        if (profileError || !p) throw new Error("Profile unavailable");
+        if (profileError) throw new Error("Profile unavailable");
+        // A missing profile row (no signup trigger fired) must not dead-end
+        // setup on an error screen retry can never fix: run first-run setup
+        // with blank fields and let complete_onboarding create/finish it.
         if (!alive) return;
-        if (p.onboarding_completed) return nav("/", { replace: true });
+        if (p?.onboarding_completed) return nav("/", { replace: true });
         const { count } = await supabase.from("bots").select("id", { count: "exact", head: true }).eq("owner_id", data.user.id);
         if (!alive) return;
         if ((count ?? 0) > 0) return nav("/", { replace: true });
         setUid(data.user.id);
-        if (p.display_name) setName(p.display_name);
-        if (p.avatar_url) setAvatar(p.avatar_url);
-        if (p.username) { setUsername(p.username); setHadUsername(true); }
+        if (p?.display_name) setName(p.display_name);
+        if (p?.avatar_url) setAvatar(p.avatar_url);
+        if (p?.username) { setUsername(p.username); setHadUsername(true); }
       } catch { if (alive) setLoadError("Couldn't load your account. Try again."); }
       finally { if (alive) setLoading(false); }
     })();
