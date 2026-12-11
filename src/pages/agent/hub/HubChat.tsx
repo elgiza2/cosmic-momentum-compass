@@ -286,7 +286,7 @@ export function HubChat({
   const nav = useNavigate();
   const [starting, setStarting] = useState(false);
   const [firstMessage, setFirstMessage] = useState<{ id: string; text: string; images: string[]; at: string; sessionId: string | null; voiceOrigin?: "recording"; recordingId?: string } | null>(null);
-  const [toast, setToast] = useState<{ title: string; body?: string; tone?: "error" } | null>(null);
+  const [toast, setToast] = useState<{ title: string; body?: string; tone?: "error"; id?: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
@@ -311,7 +311,7 @@ export function HubChat({
   useEffect(() => { setReactions(readReactions()); }, []);
   useEffect(() => {
     if (!toast) return;
-    const options = toast.body ? { description: toast.body } : {};
+    const options = { ...(toast.body ? { description: toast.body } : {}), ...(toast.id ? { id: toast.id } : {}) };
     if (toast.tone === "error") notify.error(toast.title, options);
     else notify(toast.title, options);
     setToast(null);
@@ -396,11 +396,18 @@ export function HubChat({
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [demo, sessionId, s.running]);
+  // One notification per failure: lastAgent.error and s.error describe the
+  // same event and can land in separate renders, so dedupe by turn+message
+  // and give the toast a stable id (sonner replaces instead of stacking).
+  const errorToasted = useRef("");
   useEffect(() => {
     const err = lastAgent?.error || s.error;
-    if (err && !isUsageExhausted(err)) setToast({ title: ar ? "الوكيل مقدرش يرد" : "No reply received", body: userErrorText(err, ar ? "حصلت مشكلة ومقدرتش أكمل. ابعتها تاني." : "Something went wrong and I couldn't finish. Please send it again."), tone: "error" });
-    else if (isUsageExhausted(err)) setToast(null);
-  }, [lastAgent?.error, s.error, ar]);
+    if (!err || isUsageExhausted(err)) return;
+    const key = `${lastAgent?.id || sessionId || ""}:${err}`;
+    if (errorToasted.current === key) return;
+    errorToasted.current = key;
+    setToast({ title: ar ? "الوكيل مقدرش يرد" : "No reply received", body: userErrorText(err, ar ? "حصلت مشكلة ومقدرتش أكمل. ابعتها تاني." : "Something went wrong and I couldn't finish. Please send it again."), tone: "error", id: `chat-error-${sessionId || "chat"}` });
+  }, [lastAgent?.error, lastAgent?.id, s.error, ar, sessionId]);
 
   /** Opens the app's sign-in right away, watches for the new account and tells the bot to carry on. */
   const connectInline = async (app: { id?: string; name: string }) => {
@@ -623,7 +630,7 @@ export function HubChat({
         onUnpin={(key) => { const bubble = bubbles.find((item) => item.key === key); if (bubble) void togglePin(bubble); }}
       />
 
-      {s.error && <div className="cx-chat-error" role="alert"><CircleAlert size={18} /><span className="min-w-0 flex-1">{isUsageExhausted(s.error) ? usageMessageText(s.error, ar) : s.error}</span>{isUsageExhausted(s.error) && <Button className="shrink-0 whitespace-nowrap" variant="secondary" size="sm" onClick={() => nav("/settings/plans")}>{ar ? "اشترك" : "Subscribe"}</Button>}</div>}
+      {s.error && isUsageExhausted(s.error) && <div className="cx-chat-error" role="alert"><CircleAlert size={18} /><span className="min-w-0 flex-1">{isUsageExhausted(s.error) ? usageMessageText(s.error, ar) : s.error}</span>{isUsageExhausted(s.error) && <Button className="shrink-0 whitespace-nowrap" variant="secondary" size="sm" onClick={() => nav("/settings/plans")}>{ar ? "اشترك" : "Subscribe"}</Button>}</div>}
 
       <div
         className="cx-scroll"

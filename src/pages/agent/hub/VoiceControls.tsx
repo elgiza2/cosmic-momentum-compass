@@ -38,7 +38,7 @@ export function VoiceSettingsFields({ value, onChange }: { value: AgentVoiceSett
   const [voices, setVoices] = useState<Voice[]>([]);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  useEffect(() => { let active = true; setError(""); getVoices().then((v) => { if (active) { setVoices(v); setError(""); if (!v.length) toast("Voice preview isn't set up yet — no voices are available."); } }).catch((e) => { if (active) { setError(e.message); toast.error("Voice preview isn't configured right now.", { description: "Voices couldn't be loaded. Try again later." }); } }); return () => { active = false; }; }, [retry]);
+  useEffect(() => { let active = true; setError(""); getVoices().then((v) => { if (active) { setVoices(v); setError(""); if (!v.length) toast("Voice preview isn't set up yet — no voices are available.", { id: "voice-preview-empty" }); } }).catch((e) => { if (active) { setError(e.message); toast.error("Voice preview isn't configured right now.", { id: "voice-preview-error", description: "Voices couldn't be loaded. Try again later." }); } }); return () => { active = false; }; }, [retry]);
   const languages = [...new Set(["ar", "en", ...voices.map((v) => v.language)])].sort();
   const ar = false; // English-only interface
   const language = resolveLanguage(value.language, typeof navigator !== "undefined" ? localStorage.getItem("ceyo_language") || navigator.language : "en");
