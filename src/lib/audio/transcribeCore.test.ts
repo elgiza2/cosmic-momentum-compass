@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/livekit/credentials.server", () => ({
-  getLivekitCredentials: () => ({ url: "wss://test.livekit.cloud", apiKey: "test-key", apiSecret: "test-secret" }),
+  getLivekitCredentialsAsync: async () => ({ url: "wss://test.livekit.cloud", apiKey: "test-key", apiSecret: "test-secret" }),
   LIVEKIT_NOT_CONFIGURED: "LiveKit voice is not connected",
 }));
 import { encodeWav } from "@/lib/livekit/speech.server";

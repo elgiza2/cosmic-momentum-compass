@@ -46,8 +46,8 @@ export function wavFile(pcm: Uint8Array, rate = SAMPLE_RATE) {
 
 export async function synthesizeVoiceover(raw: unknown, deps?: import("@/lib/livekit/speech.server").SpeechDeps) {
   const a = voiceoverInput.parse(raw);
-  const { getLivekitCredentials } = await import("@/lib/livekit/credentials.server");
-  const creds = getLivekitCredentials();
+  const { getLivekitCredentialsAsync } = await import("@/lib/livekit/credentials.server");
+  const creds = await getLivekitCredentialsAsync();
   if (!creds) throw new Error("Voiceover is not configured (LiveKit key missing).");
   const { CURATED_VOICES } = await import("@/lib/livekit/catalogue");
   const { LIVEKIT_DEFAULT_VOICE_ID } = await import("@/lib/livekit/session");

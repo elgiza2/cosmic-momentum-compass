@@ -1,5 +1,5 @@
 /** Server-only speech-to-text through LiveKit Inference (no Deepgram provider). */
-import { getLivekitCredentials, LIVEKIT_NOT_CONFIGURED } from "@/lib/livekit/credentials.server";
+import { getLivekitCredentialsAsync, LIVEKIT_NOT_CONFIGURED } from "@/lib/livekit/credentials.server";
 import { decodeWav, transcribePcm, type SpeechDeps } from "@/lib/livekit/speech.server";
 
 export interface TranscribeResult {
@@ -23,7 +23,7 @@ export async function transcribeAudio(
   }
   void opts;
 
-  const creds = getLivekitCredentials();
+  const creds = await getLivekitCredentialsAsync();
   if (!creds) return { status: 503, body: { text: "", error: "Speech-to-text is not configured" } };
   // Original speech language is detected (language=multi); interface locale must not translate it.
   let parsed;
