@@ -28,8 +28,8 @@ const MAX_WAV_BYTES = 60 * 16000 * 2 + 44;
 /** Real per-word timings from LiveKit Inference STT (multilingual), never estimated. */
 export async function transcribeWords(raw: unknown, computer: Computer) {
   const a = input.parse(raw);
-  const { getLivekitCredentials } = await import("@/lib/livekit/credentials.server");
-  const creds = getLivekitCredentials();
+  const { getLivekitCredentialsAsync } = await import("@/lib/livekit/credentials.server");
+  const creds = await getLivekitCredentialsAsync();
   if (!creds) throw new Error("Speech timing is not configured (LiveKit key missing).");
   const script = [
     "import base64, subprocess, urllib.request",
