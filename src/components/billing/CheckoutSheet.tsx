@@ -75,11 +75,15 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
     return () => {document.body.style.overflow = previous;document.removeEventListener("keydown",onKey);document.removeEventListener("keydown",onTab);if (previousFocus instanceof HTMLElement) previousFocus.focus();};
   }, [onClose]);
 
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
   useEffect(() => {
     if (androidBilling) return;
+    let live = true;
     billing<Quote>({ action: "quote", tier, interval, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "", gift })
-      .then(setQuote).catch((e) => setError(userErrorText(e)));
-  }, [tier, interval, androidBilling, gift]);
+      .then((q) => { if (live) { setQuote(q); setError(""); } })
+      .catch((e) => { if (live) setError(userErrorText(e)); });
+    return () => { live = false; };
+  }, [tier, interval, androidBilling, gift, quoteAttempt]);
 
   const done = () => {
     if (!gift) {
@@ -222,6 +226,7 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
     <section className="cbox-screen" dir="ltr" role="dialog" aria-modal="true" aria-label="Checkout" tabIndex={-1} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="cbox-wrap">
         <Button variant="ghost" type="button" className="cbox-close" aria-label="Close" title="Close" onClick={onClose}><X /></Button>
+        {!quote && error && state === "idle" && <div className="cbox" role="alert"><p className="cbox-error">{userErrorText(error)}</p><Button variant="ghost" type="button" className="cbox-cta" onClick={() => { setError(""); setQuoteAttempt((v) => v + 1); }}>Try again</Button></div>}
         <CheckoutBox name={`Ceyo ${name}`} subtitle={interval === "yearly" ? "Yearly subscription" : "Monthly subscription"} total={total}
           kashier={androidBilling ? false : quote ? kashier : null} busy={busy} error={error} heading={heading}
           onBack={state === "paid" || androidBilling ? undefined : reset}
