@@ -71,10 +71,6 @@ const TwoFactorPage = () => {
       if (chErr) throw chErr;
       const { error: vErr } = await supabase.auth.mfa.verify({ factorId, challengeId: ch.id, code: otp });
       if (vErr) throw vErr;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.rpc("update_profile_safe", { p_user_id: user.id, p_two_factor_enabled: true });
-      }
       toast.success("Two-factor authentication enabled");
       setOtp(""); setFactorId(null); setQr(""); setSecret("");
       await loadFactors();
@@ -90,10 +86,6 @@ const TwoFactorPage = () => {
       const { data: list } = await supabase.auth.mfa.listFactors();
       const all = [...(list?.totp || []), ...((list as any)?.phone || [])];
       for (const f of all) await supabase.auth.mfa.unenroll({ factorId: f.id });
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase.rpc("update_profile_safe", { p_user_id: user.id, p_two_factor_enabled: false });
-      }
       toast.success("Two-factor authentication disabled");
       await loadFactors();
     } catch (e: any) {
