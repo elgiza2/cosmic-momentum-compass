@@ -532,6 +532,7 @@ const AppSidebar = ({
               decoding="async"
             />
             <BrandWord
+              size={18}
               className="text-[18px] tracking-tight truncate"
               style={{ fontWeight: 900, letterSpacing: "-0.02em" }}
             >
