@@ -5,8 +5,20 @@ import type { Integration } from "@/lib/integrationsData";
 /** Ordered logo sources. The service's own domain is tried first because it
  *  always resolves; Simple Icons only has a subset of brands and every miss
  *  costs a visible 404 + logo flicker. */
+/** Toolkits whose Composio logo is a tiny/placeholder/broken image (verified
+ *  live Dec 11, 2026, ~/workspace/composio-verify/summary.md): skip it so the
+ *  Simple Icons / favicon fallbacks win instead of a placeholder that loads. */
+const PLACEHOLDER_LOGO_SLUGS = new Set([
+  "fraudlabs_pro", "test_app", "humanitix", "stripe", "productboard", "addresszen", "aha", "ambee",
+  "drop_to_cdn", "ebay", "etincel_mcp", "filetopdf", "genderize", "genter", "get_transcribe",
+  "glide_mcp", "goodapi_plant_trees", "ignav_flights", "ignav_flights_mcp", "moonclerk", "open_table",
+  "outbound_dev", "ploid", "productboard_mcp", "productnow_mcp", "recraft_mcp", "shorten_rest",
+  "spider", "spider_mcp", "stripe_mcp", "supermemory", "tiingo", "vibe_prospecting_mcp",
+]);
+
 function logoSources(item: Integration): string[] {
   const out: string[] = [];
+  if (item.logoUrl && !PLACEHOLDER_LOGO_SLUGS.has((item.app || item.id || "").toLowerCase())) out.push(item.logoUrl);
   const slug = (item.pipedreamSlug || item.app || item.id)
     .toLowerCase()
     .replace(/[_\s]+/g, "")
