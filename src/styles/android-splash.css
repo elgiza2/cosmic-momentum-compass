@@ -1,0 +1,20 @@
+/* Android app boot splash: the fur-ball logo alone, centred on pure black, no text.
+   Black is fixed on purpose: it must match the native window colour, not the app theme. */
+.android-splash {
+  position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
+  background: #000; opacity: 1; transition: opacity .4s cubic-bezier(.2, .8, .2, 1);
+  contain: strict; user-select: none;
+}
+.android-splash.is-leaving { opacity: 0; pointer-events: none; }
+.as-logo {
+  width: min(46vw, 200px); height: auto; display: block;
+  transition: transform .4s cubic-bezier(.2, .8, .2, 1);
+}
+.android-splash.is-leaving .as-logo { transform: scale(1.06); }
+.android-splash-error { position: absolute; top: calc(50% + 130px); width: min(320px, 90%); text-align: center; color: #fff; }
+.android-splash-error p { margin-bottom: 12px; }
+
+/* Android app: behave like a native app, not a web page. Inputs and chat text stay selectable. */
+html.ceyo-native body { user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html.ceyo-native :is(input, textarea, [contenteditable="true"], pre, code, .cx-msg-text, .markdown, .prose) { user-select: text; -webkit-touch-callout: default; }
+html.ceyo-native img { -webkit-user-drag: none; }
