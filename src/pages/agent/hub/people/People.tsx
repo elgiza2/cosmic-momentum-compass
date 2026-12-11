@@ -1,4 +1,5 @@
 import { userErrorText } from "@/lib/errors";
+import { RevealImage } from "@/components/chat/RevealImage";
 /** Person-to-person messaging inside the hub: username setup, chat list, new chat/group forms and the chat view. */
 import { Button } from "@/components/ui/button";
 import { GroupDetails, PendingGroupInvitation } from "./GroupDetails";
@@ -616,7 +617,7 @@ function ReplyBody({ content }: { content: string }) {
 
 function Attachment({ file }: { file: PeopleAttachment }) {
   const url = useAttachmentUrl(file.path);
-  if (file.type.startsWith("image/")) return <a className="pp-photo" href={url || undefined} target="_blank" rel="noopener noreferrer">{url ? <img src={url} alt={file.name} loading="lazy" /> : <span className="pp-photo-wait" />}</a>;
+  if (file.type.startsWith("image/")) return <a className="pp-photo" href={url || undefined} target="_blank" rel="noopener noreferrer">{url ? <RevealImage fill src={url} alt={file.name} borderRadius={12} /> : <span className="pp-photo-wait" />}</a>;
   if (file.type.startsWith("video/")) return url ? <video className="pp-video" src={url} controls preload="metadata" /> : <span className="pp-photo-wait" />;
   return <a className="pp-file" href={url || undefined} download={file.name} target="_blank" rel="noopener noreferrer"><FileText size={18} /><span dir="auto">{file.name}</span></a>;
 }
@@ -645,7 +646,7 @@ function PersonProfileSheet({ person, messages, onClose }: { person: PersonInfo;
       <div className="pp-profile-head"><PersonAvatar person={person} size={84} /><strong dir="auto">{person.username ? `@${person.username}` : personLabel(person)}</strong></div>
       <h3 className="pp-sub">Shared in this chat</h3>
       {!shared.length && <p className="pp-muted">Nothing shared yet. Photos and links sent here will show up.</p>}
-      {images.length > 0 && <div className="pp-shared-grid">{images.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer"><img src={s.url} alt="" loading="lazy" /></a>)}</div>}
+      {images.length > 0 && <div className="pp-shared-grid">{images.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer"><RevealImage fill src={s.url} alt="" borderRadius={10} /></a>)}</div>}
       {links.length > 0 && <div className="pp-results">{links.map((s) => <a key={s.url} className="pp-result" href={s.url} target="_blank" rel="noopener noreferrer"><Link2 size={16} /><span><strong dir="ltr">{s.url.replace(/^https?:\/\//, "").slice(0, 60)}</strong><small dir="ltr">{new Date(s.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</small></span></a>)}</div>}
     </div>
   </>;
