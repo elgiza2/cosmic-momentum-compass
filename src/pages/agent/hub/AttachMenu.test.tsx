@@ -11,14 +11,15 @@ vi.mock("@/lib/chat/recentPhotos", () => ({
 beforeEach(() => { vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-it("keeps only camera, gallery and file actions and closes after choosing a file", async () => {
+it("shows Camera, Photos, Videos, Files menu and closes after choosing", async () => {
   render(<AttachMenu ar={false} onFiles={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "More" }));
-  expect(await screen.findByRole("button", { name: "Camera" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Gallery" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Add file/ })).toBeInTheDocument();
+  expect(await screen.findByRole("menuitem", { name: "Camera" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Photos" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Videos" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Files" })).toBeInTheDocument();
   expect(screen.queryByText("Share location")).not.toBeInTheDocument();
   expect(screen.queryByText("Share contact")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Add file/ }));
-  await waitFor(() => expect(screen.queryByText("Actions")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("menuitem", { name: "Files" }));
+  await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Camera" })).not.toBeInTheDocument());
 });
