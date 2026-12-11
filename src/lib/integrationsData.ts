@@ -14,6 +14,10 @@ export interface Integration {
   type: IntegrationType;
   pipedreamSlug?: string;
   domain?: string; // e.g. "notion.so" — used to fetch real logo
+  logoUrl?: string; // provider-hosted logo (Composio catalog)
+  available?: boolean; // false = listed but not connectable yet
+  authType?: "managed" | "no_auth" | "own_credentials" | "oauth_app"; // own_credentials = own API key on hosted page; oauth_app = own developer app client id/secret
+  docsUrl?: string; // provider docs for creating a developer app (oauth_app)
 }
 
 export const INTEGRATION_CATEGORIES = [
