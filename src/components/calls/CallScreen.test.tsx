@@ -2,15 +2,22 @@ import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 const sdk = vi.hoisted(() => ({ clients: [] as any[], create: vi.fn(), session: vi.fn() }));
+const voice = vi.hoisted(() => ({
+  choice: { voiceId: "voice-1", language: "en" } as { voiceId?: string; language: string; error?: string; reload?: () => void },
+  start: vi.fn(),
+}));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { getSession: sdk.session } } }));
 vi.mock("@/pages/agent/hub/HubParts", () => ({ BotAvatar: () => null }));
-vi.mock("@/pages/agent/hub/VoiceControls", () => ({ useVoiceChoice: () => ({}) }));
+vi.mock("@/pages/agent/hub/VoiceControls", () => ({ useVoiceChoice: () => voice.choice }));
+vi.mock("@/lib/livekit/livekitCall", () => ({ startLivekitCall: (...args: unknown[]) => voice.start(...args) }));
 vi.mock("@anam-ai/js-sdk", () => ({ createClient: sdk.create, AnamEvent: { VIDEO_STREAM_STARTED: "video", AUDIO_STREAM_STARTED: "audio", VIDEO_PLAY_STARTED: "play", CONNECTION_CLOSED: "close", MIC_PERMISSION_DENIED: "denied", MESSAGE_HISTORY_UPDATED: "history" } }));
+const beam = vi.hoisted(() => ({ props: [] as any[] }));
+vi.mock("voice-glow", () => ({ VoiceBeam: (props: any) => { beam.props.push(props); return <div data-testid="voice-beam" data-type={props.type} className={props.className}>{props.children}</div>; } }));
 import { ActiveCallScreen } from "./CallScreen";
 import { calls } from "@/lib/calls/callStore";
 import type { AgentInfo } from "@/lib/agentsky/client";
 
-afterEach(() => { cleanup(); calls.end(); vi.unstubAllGlobals(); vi.restoreAllMocks(); sdk.clients = []; sdk.create.mockReset(); });
+afterEach(() => { cleanup(); calls.end(); vi.unstubAllGlobals(); vi.restoreAllMocks(); sdk.clients = []; sdk.create.mockReset(); voice.start.mockReset(); voice.choice = { voiceId: "voice-1", language: "en" }; });
 describe("video call recovery", () => {
   it("starts once under StrictMode, attaches remote audio, and disposes before retry", async () => {
     sdk.session.mockResolvedValue({ data: { session: { access_token: "test-session" } } });
@@ -63,5 +70,58 @@ describe("video call recovery", () => {
     act(() => { c.listeners.audio({ getTracks: () => [] }); c.listeners.history([{ role: "persona", content: "Hi" }]); });
     await waitFor(() => expect(screen.container.querySelector(".ig-call-remote")?.hasAttribute("data-live")).toBe(true));
     expect(c.stopStreaming).not.toHaveBeenCalled();
+  });
+});
+
+describe("voice call mute", () => {
+  const fakeCall = () => ({
+    setMuted: vi.fn(),
+    resumeAudio: vi.fn().mockResolvedValue(true),
+    level: () => 0,
+    end: vi.fn(),
+    interrupt: vi.fn(),
+  });
+  const startVoice = () => {
+    calls.start({ kind: "voice", agent: { id: "bot", name: "Bot" } as AgentInfo, agentIds: ["bot"] });
+    return render(<ActiveCallScreen />);
+  };
+
+  it("toggles the live call mute through the floating bubble button", async () => {
+    const call = fakeCall();
+    voice.start.mockResolvedValue(call);
+    const screen = startVoice();
+    await waitFor(() => expect(call.resumeAudio).toHaveBeenCalled());
+    const mute = screen.getByRole("button", { name: "Mute" });
+    fireEvent.click(mute);
+    expect(call.setMuted).toHaveBeenCalledWith(true);
+    expect(call.setMuted).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    expect(call.setMuted).toHaveBeenCalledWith(false);
+    expect(screen.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("wraps the call in the mobile VoiceBeam fed by the live speaking level", async () => {
+    const call = { ...fakeCall(), level: () => 0.6 };
+    voice.start.mockResolvedValue(call);
+    const screen = startVoice();
+    const wrap = await screen.findByTestId("voice-beam");
+    expect(wrap).toHaveAttribute("data-type", "mobile");
+    expect(wrap.querySelector(".ig-float-call")).not.toBeNull();
+    const props = beam.props[beam.props.length - 1];
+    expect(typeof props.level).toBe("function");
+    expect(props.level()).toBeCloseTo(0.6);
+  });
+
+  it("applies a mute tapped before connect once the call handle exists", async () => {
+    const call = fakeCall();
+    let resolveStart!: (value: unknown) => void;
+    voice.start.mockImplementation(() => new Promise((resolve) => { resolveStart = resolve; }));
+    const screen = startVoice();
+    fireEvent.click(await screen.findByRole("button", { name: "Mute" }));
+    expect(call.setMuted).not.toHaveBeenCalled();
+    resolveStart(call);
+    await waitFor(() => expect(call.setMuted).toHaveBeenCalledWith(true));
+    expect(screen.getByRole("button", { name: "Unmute" })).toHaveAttribute("aria-pressed", "true");
   });
 });

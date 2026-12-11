@@ -1,6 +1,6 @@
 import { userErrorText } from "@/lib/errors";
 /** Instagram-style voice and video call screens with a draggable minimized bubble. Calls never write to the chat. */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, PhoneOff, ChevronDown, Hand, Video, VideoOff, Volume2, SwitchCamera, ScreenShare, ScreenShareOff } from "lucide-react";
 import { BotAvatar } from "@/pages/agent/hub/HubParts";
 import { useVoiceChoice } from "@/pages/agent/hub/VoiceControls";
@@ -16,6 +16,11 @@ import { Button } from "@/components/ui/button";
 import "@/styles/agent.css";
 import "@/styles/agent-hub.css";
 import "@/styles/calls.css";
+
+// Sound-reactive glow along the bottom edge during voice calls (voice-glow).
+// Lazy so it never rides along with the tap-critical call chunk; the call
+// bubble renders immediately and the beam fades in when its chunk arrives.
+const VoiceBeam = lazy(() => import("voice-glow").then((m) => ({ default: m.VoiceBeam })));
 
 // The app interface is English-only; calls still speak the user's language.
 const isAr = () => false;
@@ -228,7 +233,10 @@ function FloatingVoice({ call, phase, level, muted, onToggleMute, onEnd, childre
     return () => cancelAnimationFrame(raf);
   }, [level]);
   const clamp = (x: number, y: number) => ({ x: Math.max(6, Math.min(window.innerWidth - 156, x)), y: Math.max(6, Math.min(window.innerHeight - 76, y)) });
-  return <div className="ig-float-call" role="dialog" aria-label={ar ? "مكالمة صوتية" : "Voice call"} data-phase={phase} style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}
+  // The beam is a full-screen glow layer (mobile preset: bottom of a phone
+  // screen) driven by the real speaking level — agent or mic, whoever is
+  // louder. The wrapper ignores pointers; the bubble re-enables them.
+  const bubble = <div className="ig-float-call" role="dialog" aria-label={ar ? "مكالمة صوتية" : "Voice call"} data-phase={phase} style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}
     onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }; }}
     onPointerMove={(e) => { const d = drag.current; if (d) setPos(clamp(e.clientX - d.dx, e.clientY - d.dy)); }}
     onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
@@ -237,6 +245,7 @@ function FloatingVoice({ call, phase, level, muted, onToggleMute, onEnd, childre
     <button type="button" className="ig-float-end" aria-label={ar ? "إنهاء" : "End call"} onClick={onEnd}><PhoneOff size={20} /></button>
     {children && <div className="ig-float-notes">{children}</div>}
   </div>;
+  return <Suspense fallback={bubble}><VoiceBeam type="mobile" className="ig-voice-beam" style={{ width: "100vw", height: "100dvh" }} level={() => Math.min(1, Math.max(0, level()))}>{bubble}</VoiceBeam></Suspense>;
 }
 
 // ---------- video ----------
