@@ -200,3 +200,66 @@ html:root .cx-chat :is(.cx-composer,.cx-title-pill,.cx-head .cx-circle,.cx-head 
 @supports not (backdrop-filter:blur(1px)) {
   html:root .cx-chat :is(.cx-composer,.cx-title-pill,.cx-head .cx-circle,.cx-head .cx-glass,.cx-head .cx-hcall) { background:var(--glass-solid) !important; }
 }
+
+/* Main Settings: compact, clean list (owner order 2026-12-11) — smaller
+   rows, tighter spacing, same design/colours, no functionality change. */
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-group { margin-bottom: 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-group h2 { margin: 0 0 5px 12px; font-size: 11.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-group > div { padding: 4px; border-radius: 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-row { min-height: 44px; padding: 8px 10px; gap: 10px; border-radius: 12px; font-size: 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-row + .ceyo-row { margin-top: 2px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-row-label strong { font-size: 14px; line-height: 1.3; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-row-label small { margin-top: 1px; font-size: 11.5px; line-height: 1.35; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-row-value { font-size: 13px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-me { padding: 8px 10px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-avatar { width: 32px; height: 32px; font-size: 13px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-switch { width: 42px; height: 25px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-switch i { top: 3px; width: 19px; height: 19px; }
+html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-switch[data-on="true"] i { transform: translateX(17px); }
+
+/* Composer button colours (owner orders 2026-12-11/12): clean, easy on
+   the eyes — warm soft grays, no bright blue, no pure white/black glare.
+   Dark: gentle off-white send + dark-gray arrow, muted sage-gray voice,
+   transparent attach/mic with soft gray icons. Light mirrors it softly. */
+.cx-composer .cx-send {
+  background: #e9e6df !important; color: #3c3b37 !important;
+  -webkit-text-fill-color: #3c3b37 !important; border: 0 !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,.18) !important;
+}
+.cx-composer .cx-send svg { color: #3c3b37 !important; stroke: currentColor; }
+.cx-composer .cx-voice-call {
+  background: #3b423b !important; color: #d6ddce !important;
+  -webkit-text-fill-color: #d6ddce !important; border: 0 !important;
+  box-shadow: none !important;
+}
+.cx-composer .cx-voice-call svg { color: #d6ddce !important; stroke: currentColor; }
+.cx-composer .cx-circle:not(.cx-send):not(.cx-voice-call):not([data-active="true"]) {
+  background: transparent !important; color: #b9b6b0 !important;
+  -webkit-text-fill-color: #b9b6b0 !important; box-shadow: none !important;
+}
+.cx-composer :is(.cx-send, .cx-voice-call, .cx-circle):disabled { opacity: .4; }
+html[data-theme="light"] .cx-composer .cx-send {
+  background: #3f3e3a !important; color: #f2efe8 !important;
+  -webkit-text-fill-color: #f2efe8 !important; box-shadow: 0 2px 8px rgba(60,58,52,.18) !important;
+}
+html[data-theme="light"] .cx-composer .cx-send svg { color: #f2efe8 !important; }
+html[data-theme="light"] .cx-composer .cx-voice-call {
+  background: #e3e6dd !important; color: #55604f !important;
+  -webkit-text-fill-color: #55604f !important; box-shadow: none !important;
+}
+html[data-theme="light"] .cx-composer .cx-voice-call svg { color: #55604f !important; }
+html[data-theme="light"] .cx-composer .cx-circle:not(.cx-send):not(.cx-voice-call):not([data-active="true"]) {
+  background: transparent !important; color: #7a776f !important;
+  -webkit-text-fill-color: #7a776f !important;
+}
+.cx-composer .cx-mic:not([data-active="true"]) {
+  background: transparent !important; color: #b9b6b0 !important;
+  -webkit-text-fill-color: #b9b6b0 !important; box-shadow: none !important;
+}
+html[data-theme="light"] .cx-composer .cx-mic:not([data-active="true"]) {
+  background: transparent !important; color: #7a776f !important;
+  -webkit-text-fill-color: #7a776f !important;
+}
+/* Accent themes must not recolour the composer send button. */
+html[data-accent] .cx-composer .cx-send:not(:disabled) { background: #e9e6df !important; color: #3c3b37 !important; }
+html[data-theme="light"][data-accent] .cx-composer .cx-send:not(:disabled) { background: #3f3e3a !important; color: #f2efe8 !important; }
