@@ -1,60 +1,42 @@
-/* Premium animated bot characters: owl / panda / astronaut (pure SVG). */
+/* Premium plush bot mascots v3: Nova / Boba / Sprout (pure SVG). */
 .bc-character { display: block; flex: none; overflow: visible; }
-.bc-character .bc-stop-light { stop-color: color-mix(in oklab, var(--bc, #14b8a6) 45%, white); }
-.bc-character .bc-stop-main { stop-color: var(--bc, #14b8a6); }
-.bc-character .bc-stop-deep { stop-color: color-mix(in oklab, var(--bc, #14b8a6) 68%, #10131f); }
-.bc-character .bc-stop-dark-light { stop-color: color-mix(in oklab, var(--bc, #333) 55%, #3a3f4d); }
-.bc-character .bc-stop-dark { stop-color: color-mix(in oklab, var(--bc, #333) 38%, #14161c); }
-.bc-character .bc-cream { fill: #fdf6e9; }
-.bc-character .bc-belly-soft { fill: color-mix(in oklab, var(--bc, #888) 14%, #fdf6e9); }
-.bc-character .bc-scallop { stroke: color-mix(in oklab, var(--bc, #14b8a6) 45%, #c9b896); opacity: .8; }
-.bc-character .bc-shine { fill: #fff; opacity: .28; }
-.bc-character .bc-shadow { fill: #000; opacity: .22; }
-.bc-character .bc-eyewhite { fill: #fff; }
-.bc-character .bc-iris { fill: color-mix(in oklab, var(--bc, #14b8a6) 55%, #17171c); }
-.bc-character .bc-pupil { fill: #17171c; }
+.bc-character .bc-stop-light { stop-color: color-mix(in oklab, var(--bc, #8a55ff) 42%, white); }
+.bc-character .bc-stop-main { stop-color: var(--bc, #8a55ff); }
+.bc-character .bc-stop-deep { stop-color: color-mix(in oklab, var(--bc, #8a55ff) 66%, #14101f); }
+.bc-character .bc-face, .bc-character .bc-belly { fill: #fdf6e9; }
+.bc-character .bc-inner-ear { fill: #f7ddba; }
+.bc-character .bc-arm, .bc-character .bc-foot {
+  fill: color-mix(in oklab, var(--bc, #8a55ff) 78%, #14101f);
+}
+.bc-character .bc-shine { fill: #fff; opacity: .18; }
+.bc-character .bc-pupil { fill: #211a26; }
 .bc-character .bc-spark { fill: #fff; }
-.bc-character .bc-beak { fill: #ffb020; stroke: #ffb020; }
-.bc-character .bc-inner-ear { fill: color-mix(in oklab, var(--bc, #888) 35%, #e8e2d5); }
-.bc-character .bc-paw { fill: #fdf6e9; opacity: .9; }
-.bc-character .bc-nose-dark { fill: #26262e; }
-.bc-character .bc-mouth { stroke: #26262e; }
-.bc-character .bc-suit { fill: #f4f1ea; }
-.bc-character .bc-chest { fill: color-mix(in oklab, var(--bc, #1484ff) 22%, #e9e6dd); }
-.bc-character .bc-chest-line { stroke: color-mix(in oklab, var(--bc, #1484ff) 60%, #8a8f9c); }
-.bc-character .bc-belt { stroke: var(--bc, #1484ff); opacity: .85; }
-.bc-character .bc-pack-light { fill: #ffd60a; }
-.bc-character .bc-pack-light2 { fill: #30d158; }
-.bc-character .bc-glass { fill: #fff; opacity: .38; }
-.bc-character .bc-antenna-line { stroke: #9aa1b1; }
-.bc-character .bc-star { fill: #ffd60a; }
+.bc-character .bc-spark-soft { opacity: .85; }
+.bc-character .bc-cheek { fill: #ff7d9c; opacity: .75; }
+.bc-character .bc-mouth { stroke: #3a2b33; }
+.bc-character .bc-nose { fill: #4a2f22; }
+.bc-character .bc-antenna { stroke: color-mix(in oklab, var(--bc, #8a55ff) 82%, #14101f); }
+.bc-character .bc-orb-ball { fill: #ffd60a; }
+.bc-character .bc-leaf-dark { fill: #2fbf8f; }
+.bc-character .bc-leaf-light { fill: #57d9ab; }
 
 .bc-character .bc-bob { animation: bc-bob 2.8s ease-in-out infinite; }
-.bc-character .bc-float { animation: bc-float 3.4s ease-in-out infinite; }
 .bc-character .bc-eyes { transform-box: fill-box; transform-origin: center; animation: bc-blink 4.6s infinite; }
-.bc-character .bc-ear, .bc-character .bc-tuft { transform-box: fill-box; transform-origin: bottom center; }
-.bc-character .bc-ear-l, .bc-character .bc-tuft-l { animation: bc-ear 4s ease-in-out infinite; }
-.bc-character .bc-ear-r, .bc-character .bc-tuft-r { animation: bc-ear 4s ease-in-out .6s infinite reverse; }
-.bc-character .bc-wing-l { transform-box: fill-box; transform-origin: top right; animation: bc-flap 2.8s ease-in-out infinite; }
-.bc-character .bc-wing-wave, .bc-character .bc-wave { transform-box: fill-box; transform-origin: bottom left; animation: bc-wave 2.8s ease-in-out infinite; }
-.bc-character .bc-star { transform-box: fill-box; transform-origin: center; animation: bc-pulse 2s ease-in-out infinite; }
-.bc-character .bc-pack-light { animation: bc-glow 1.8s ease-in-out infinite; }
-.bc-character .bc-pack-light2 { animation: bc-glow 1.8s ease-in-out .9s infinite; }
+.bc-character .bc-ear, .bc-character .bc-leaf { transform-box: fill-box; transform-origin: bottom center; }
+.bc-character .bc-ear-l, .bc-character .bc-leaf-l { animation: bc-ear 4s ease-in-out infinite; }
+.bc-character .bc-ear-r, .bc-character .bc-leaf-r { animation: bc-ear 4s ease-in-out .6s infinite reverse; }
+.bc-character .bc-wave { transform-box: fill-box; transform-origin: bottom left; animation: bc-wave 2.8s ease-in-out infinite; }
+.bc-character .bc-orb { transform-box: fill-box; transform-origin: center; animation: bc-pulse 2.2s ease-in-out infinite; }
 .bc-character[data-state="talking"] .bc-mouth { transform-box: fill-box; transform-origin: center; animation: bc-talk .45s ease-in-out infinite alternate; }
-.bc-character[data-state="thinking"] .bc-bob,
-.bc-character[data-state="thinking"] .bc-float { animation-duration: 1.5s; }
+.bc-character[data-state="thinking"] .bc-bob { animation-duration: 1.5s; }
 .bc-character[data-state="sleeping"] .bc-eyes { animation: none; transform: scaleY(.12); }
-.bc-character[data-state="sleeping"] .bc-bob,
-.bc-character[data-state="sleeping"] .bc-float { animation-duration: 5.5s; }
+.bc-character[data-state="sleeping"] .bc-bob { animation-duration: 5.5s; }
 
 @keyframes bc-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.4px); } }
-@keyframes bc-float { 0%,100% { transform: translateY(1.6px); } 50% { transform: translateY(-3.6px); } }
 @keyframes bc-blink { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
 @keyframes bc-ear { 0%,88%,100% { transform: rotate(0); } 92% { transform: rotate(-6deg); } 96% { transform: rotate(3.5deg); } }
-@keyframes bc-flap { 0%,100% { transform: rotate(0); } 50% { transform: rotate(7deg); } }
 @keyframes bc-wave { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-12deg); } }
-@keyframes bc-pulse { 0%,100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.18) rotate(10deg); } }
-@keyframes bc-glow { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes bc-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.16); } }
 @keyframes bc-talk { from { transform: scaleY(.6); } to { transform: scaleY(1.2); } }
 
 @media (prefers-reduced-motion: reduce) {
