@@ -57,6 +57,14 @@ import { applyPerfTier } from "@/lib/deviceCapability";
 // uses the cheap variant on low-end hardware (no visible downgrade flash).
 applyPerfTier();
 
+// Freeze CSS animations while the tab/app is hidden (smooth.css pauses on
+// html[data-hidden]); they otherwise keep the GPU busy in the background.
+try {
+  const syncHidden = () => { document.documentElement.dataset.hidden = String(document.hidden); };
+  document.addEventListener("visibilitychange", syncHidden);
+  syncHidden();
+} catch {}
+
 // All fonts are loaded via Google Fonts <link> in index.html (Space Grotesk,
 // DM Sans, Work Sans, Inter, Instrument Serif, Noto Serif Arabic, Cairo,
 // Tajawal, Readex Pro). @fontsource imports were duplicating those payloads
