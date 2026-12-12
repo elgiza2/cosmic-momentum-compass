@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { AgentInfo } from "@/lib/agentsky/client";
 
 export type CallKind = "voice" | "video";
-export type ActiveCall = { key: string; kind: CallKind; agent: AgentInfo; agentIds: string[]; reason?: string; callId?: string; conversationId?: string | null };
+export type ActiveCall = { key: string; kind: CallKind; agent: AgentInfo; agentIds: string[]; reason?: string; callId?: string; conversationId?: string | null; groupId?: string | null };
 export type IncomingCall = { callId: string; kind: CallKind; agent: AgentInfo; reason: string; conversationId?: string | null };
 
 type State = { active: ActiveCall | null; incoming: IncomingCall | null; minimized: boolean; mountedKey: string | null };
