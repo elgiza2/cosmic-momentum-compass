@@ -114,7 +114,7 @@ export function DesktopSettingsLayout({
   if (shell.active && shell.mainEl) {
     return createPortal(
       <>
-        <div className="mx-auto max-w-6xl px-10 py-10 xl:px-12">
+        <div className="mx-auto max-w-6xl px-8 py-6 xl:px-10">
           <div className="settings-desktop-content pb-24 text-foreground">{children}</div>
         </div>
       </>,
@@ -156,7 +156,7 @@ export function DesktopSettingsLayout({
 
           {/* Main */}
           <div className="min-h-0 flex-1 overflow-y-auto bg-transparent">
-            <div className="mx-auto max-w-6xl px-10 py-10 xl:px-12">
+            <div className="mx-auto max-w-6xl px-8 py-6 xl:px-10">
               <div className="settings-desktop-content pb-24 text-foreground">{children}</div>
             </div>
           </div>
@@ -178,10 +178,10 @@ function SettingsHeader({
   if (!title && !subtitle && !action) return null;
   return (
     <div className="border-b border-border/50 bg-card/25 backdrop-blur-xl">
-      <div className="mx-auto max-w-6xl px-10 py-8 xl:px-12 flex items-start justify-between gap-6">
+      <div className="mx-auto max-w-6xl px-8 py-5 xl:px-10 flex items-start justify-between gap-6">
         <div className="min-w-0">
           {title && (
-            <h1 className="text-[30px] leading-tight font-semibold text-foreground">
+            <h1 className="text-[24px] leading-tight font-semibold text-foreground">
               {title}
             </h1>
           )}
