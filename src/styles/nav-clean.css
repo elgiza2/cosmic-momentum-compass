@@ -1,0 +1,55 @@
+/* Clean navigation layer (Dec 12, 2026 — Hamza: التنقل بين الصفحات لازم
+   يكون نظيف جدا). Imported in app.css before glass-controls.css.
+   The swap itself is already flash-free (DeferredRoutes keeps the previous
+   page painted, PageTransition slides the new one in directionally);
+   this sheet removes the remaining dirt:
+   - nav progress bar was purple (old section-accent default) and flashed
+     even on instant swaps -> healthy pink, appears only after 140ms.
+   - scrollbar appearing/disappearing shifted layout sideways on desktop.
+   - active tab/link state was grey/white -> clear healthy pink.
+   - overscroll chaining showed the page behind / white rubber-band. */
+
+/* Progress bar: pink, delayed so instant navigation never flashes it. */
+html[data-nav-pending="true"]::after {
+  background: linear-gradient(90deg, transparent, #ec4899, transparent);
+  opacity: 0;
+  animation:
+    ng-nav-progress 900ms cubic-bezier(0.4, 0, 0.2, 1) infinite,
+    nav-bar-appear 1ms linear 140ms forwards;
+}
+@keyframes nav-bar-appear { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-nav-pending="true"]::after { animation: none; opacity: 0.7; }
+}
+
+/* No sideways layout jump when a page gains/loses its scrollbar. */
+html { scrollbar-gutter: stable; }
+
+/* No rubber-band reveal of what's behind the app; inner scrollers keep
+   their own contained overscroll (smooth.css). */
+html, body { overscroll-behavior-y: none; }
+
+/* Theme-matched canvas behind every page: never a white flash in dark,
+   never a black flash in light, while chunks swap. */
+html[data-theme="dark"] body { background-color: #000000; }
+html[data-theme="light"] body { background-color: #ffffff; }
+
+/* Active destination is unmistakable: healthy pink, with a soft settle. */
+:where(a, button)[aria-current="page"],
+:where(a, button)[data-active="true"] {
+  transition: color 160ms ease-out, background-color 160ms ease-out;
+}
+.hub-home-bottom :where(a, button)[data-active="true"],
+.hub-home-bottom :where(a, button)[aria-current="page"] {
+  color: #f472b6 !important;
+}
+html[data-theme="light"] .hub-home-bottom :where(a, button)[data-active="true"],
+html[data-theme="light"] .hub-home-bottom :where(a, button)[aria-current="page"] {
+  color: #db2777 !important;
+}
+
+/* Sticky headers stay put during the page slide: own compositor layer,
+   no repaint of the blur strip on every frame of the transition. */
+.hub-home-header, .hub-chat-header, .cx-head {
+  transform: translateZ(0);
+}
