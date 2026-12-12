@@ -1,12 +1,12 @@
 /* Connectors pages (Dec 12 2026): clean grouped dark cards, eye-comfort.
    Original layout inspired by common connector-directory patterns. */
 .cn-page{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:#131314;color:#f4f2ee;padding:calc(env(safe-area-inset-top) + 14px) 0 0;font-family:inherit}
-.cn-scroll{flex:1;overflow-y:auto;padding:0 18px 48px;max-width:640px;width:100%;margin:0 auto;box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
+.cn-scroll{flex:1;min-height:0;overflow-y:auto;padding:0 18px 48px;max-width:640px;width:100%;margin:0 auto;box-sizing:border-box;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
 .cn-scroll::-webkit-scrollbar{display:none}
 /* No content-visibility: estimated section heights caused scroll jumps
    and late paint on the phone (owner lag report Dec 12 02:47). Home only
    mounts ~48 memoised rows, which paints fine without it. */
-.cn-head{display:flex;align-items:center;gap:12px;padding:0 16px 10px;max-width:640px;width:100%;margin:0 auto;box-sizing:border-box}
+.cn-head{flex:none;display:flex;align-items:center;gap:12px;padding:0 16px 10px;max-width:640px;width:100%;margin:0 auto;box-sizing:border-box}
 .cn-head h1{flex:1;font-size:19px;font-weight:600;letter-spacing:-.01em;margin:0;text-align:center}
 .cn-round{width:40px;height:40px;border-radius:50%;background:#242426;color:#f2f0ec;display:grid;place-items:center;border:0;cursor:pointer;flex:none}
 .cn-search{display:flex;align-items:center;gap:10px;background:#242426;border-radius:999px;padding:13px 18px;color:#9d9a94;margin:8px 0 14px}
@@ -33,19 +33,19 @@
 .cn-row-copy{flex:1;min-width:0}
 .cn-row-copy strong{display:block;font-size:16px;font-weight:500;letter-spacing:-.005em;overflow-wrap:break-word}
 .cn-row-copy small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#9d9a94;font-size:13.5px;line-height:1.4;margin-top:3px}
-.cn-link{color:#5b9cf5;font-size:15px;flex:none}
+.cn-link{color:#f472b6;font-size:15px;flex:none}
 .cn-logo{display:grid;place-items:center;flex:none;line-height:0}
 
 .cn-featured .cn-row{align-items:center;min-height:82px;padding:16px 18px}
 .cn-featured .cn-logo{order:2}
-.cn-detail-hero{text-align:center;padding:18px 0 6px}
+.cn-detail-hero{text-align:center;padding:22px 0 6px}
 .cn-detail-hero .cn-logo{margin:0 auto}
 .cn-detail-hero h2{font-size:26px;margin:14px 0 6px}
 .cn-detail-hero p{color:#a8a49c;margin:0 auto;max-width:420px;line-height:1.45}
 .cn-label{color:#a8a49c;font-size:14px;margin:22px 4px 8px}
 .cn-avatar{width:40px;height:40px;border-radius:50%;background:#171717;color:#f2f0ec;display:grid;place-items:center;font-weight:600;flex:none}
 .cn-dots{border:0;background:transparent;color:#c9c5bd;cursor:pointer;padding:8px;font-size:18px;letter-spacing:2px}
-.cn-add{color:#5b9cf5}
+.cn-add{color:#f472b6}
 .cn-perm-row{display:flex;align-items:center;gap:12px;padding:16px 18px}
 .cn-perm-copy{flex:1;min-width:0}
 .cn-perm-copy strong{display:block;font-size:16px;font-weight:500}
@@ -61,7 +61,7 @@
 .cn-oauth{display:grid;gap:10px;margin-top:14px}
 .cn-oauth input{background:#262628;border:1px solid #363638;border-radius:14px;color:#f2f0ec;padding:13px 15px;font-size:15px;outline:0}
 .cn-note{color:#a8a49c;font-size:14px;line-height:1.5;margin:14px 4px}
-.cn-note a{color:#5b9cf5}
+.cn-note a{color:#f472b6}
 .cn-empty{color:#8f8b84;text-align:center;padding:28px 12px}
 html[data-theme="light"] .cn-page{background:#f4f3f0;color:#232220}
 html[data-theme="light"] .cn-round,html[data-theme="light"] .cn-search{background:#e9e7e2;color:#6d6a63}
@@ -97,3 +97,5 @@ html[data-theme="light"] .cn-select-btn{color:#55524c}
 .cn-row-featured .cn-logo{order:2}
 .cn-row-featured .cn-connected-check{order:3}
 html[data-theme="light"] .cn-row-chevron{color:#b8b4ac}
+
+html[data-theme="light"] .cn-link,html[data-theme="light"] .cn-add,html[data-theme="light"] .cn-note a{color:#db2777}
