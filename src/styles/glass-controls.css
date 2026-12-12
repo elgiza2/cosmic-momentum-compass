@@ -288,3 +288,51 @@ html[data-theme="light"]:root .cx-chat .cx-composer {
 html[data-theme="light"]:root .cx-chat .cx-composer textarea::placeholder { color: #9a978f !important; }
 html[data-theme="light"]:root .cx-chat .cx-composer .cx-voice-call { color: #6b6963 !important; -webkit-text-fill-color: #6b6963 !important; }
 html[data-theme="light"]:root .cx-chat .cx-composer .cx-voice-call svg { color: #6b6963 !important; }
+
+/* Composer buttons FINAL (owner Dec 12 08:32: "الأزرار مع خلفية مزعجة"):
+   every composer button is a plain ghost icon — no background, border,
+   shadow or blur in ANY state (hover/active/focus/expanded/disabled,
+   incl. the shadcn ghost hover:bg-accent). ONLY Send keeps a background:
+   a healthy-pink circle with a white arrow. This block is last in the
+   last composer sheet so older glass/beige layers cannot re-add fills. */
+html:root .cx-composer :is(.cx-circle, .cx-plus, .cx-plus-bare, .cx-mic, .cx-voice-call):not(.cx-send):not(.cx-wa-send),
+html:root .cx-composer :is(.cx-circle, .cx-plus, .cx-plus-bare, .cx-mic, .cx-voice-call):not(.cx-send):not(.cx-wa-send):is(:hover, :active, :focus, :focus-visible, :disabled, [aria-expanded="true"], [data-active="true"]) {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-tap-highlight-color: transparent;
+  width: 44px !important;
+  height: 44px !important;
+  flex: none;
+}
+html:root .cx-composer :is(.cx-circle, .cx-plus-bare, .cx-mic, .cx-voice-call):not(.cx-send):not(.cx-wa-send):active { opacity: .55; }
+html:root .cx-composer :is(.cx-circle, .cx-plus-bare, .cx-mic, .cx-voice-call):not(.cx-send):not(.cx-wa-send):focus-visible {
+  outline: 2px solid #ec4899; outline-offset: -2px;
+}
+html:root .cx-composer .cx-mic[data-active="true"]:not(.cx-wa-send),
+html:root .cx-composer .cx-mic[data-active="true"]:not(.cx-wa-send) svg {
+  color: #ff453a !important; -webkit-text-fill-color: #ff453a !important; stroke: #ff453a;
+}
+/* Send: the one filled button — pink circle, white arrow, 44px. */
+html:root .cx-composer :is(.cx-send, .cx-wa-send),
+html[data-accent]:root .cx-composer :is(.cx-send, .cx-wa-send):not(:disabled),
+html[data-theme="light"]:root .cx-composer :is(.cx-send, .cx-wa-send),
+html[data-theme="light"][data-accent]:root .cx-composer :is(.cx-send, .cx-wa-send):not(:disabled) {
+  background: #ec4899 !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  width: 44px !important;
+  height: 44px !important;
+  flex: none;
+}
+html:root .cx-composer :is(.cx-send, .cx-wa-send):is(:hover, :focus-visible) { background: #db2777 !important; }
+html:root .cx-composer :is(.cx-send, .cx-wa-send):active { background: #db2777 !important; opacity: .85; }
+html:root .cx-composer :is(.cx-send, .cx-wa-send):disabled { opacity: .35; }
+html:root .cx-composer :is(.cx-send, .cx-wa-send) svg { color: #fff !important; stroke: #fff; width: 20px; height: 20px; stroke-width: 2.6; }

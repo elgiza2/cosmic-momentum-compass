@@ -58,11 +58,12 @@ html:root .cx-chat .cx-composer .cx-send {
 html:root .cx-composer .cx-plus-wrap { align-self: flex-end; display: flex; }
 
 /* Composer buttons: plain ghost icons — no background, no border/edges,
-   no shadow (owner Dec 12). Send is a pink arrow icon only. */
-html:root .cx-composer .cx-circle,
+   no shadow in any state (owner Dec 12 08:32). ONLY Send is filled:
+   pink circle, white arrow. Mirrors the final block in glass-controls.css
+   so load order cannot bring the annoying fills back. */
+html:root .cx-composer .cx-circle:not(.cx-send):not(.cx-wa-send),
 html:root .cx-composer .cx-plus-wrap > .cx-circle,
-html:root .cx-composer .cx-send,
-html:root .cx-composer .cx-mic,
+html:root .cx-composer .cx-mic:not(.cx-wa-send),
 html:root .cx-composer .cx-voice-call,
 html:root .cx-composer .cx-plus-bare {
   background: transparent !important;
@@ -73,17 +74,23 @@ html:root .cx-composer .cx-plus-bare {
   color: #fff !important;
   -webkit-text-fill-color: #fff !important;
 }
-html:root .cx-composer .cx-circle svg,
+html:root .cx-composer .cx-circle:not(.cx-send):not(.cx-wa-send) svg,
 html:root .cx-composer .cx-mic svg,
 html:root .cx-composer .cx-voice-call svg,
 html:root .cx-composer .cx-plus-bare svg { color: #fff; stroke: #fff; }
-html:root .cx-composer .cx-circle:active { background: transparent !important; opacity: .55; }
-html:root .cx-composer .cx-send,
-html[data-accent]:root .cx-composer .cx-send:not(:disabled) {
-  background: transparent !important; border: 0 !important; box-shadow: none !important;
-  color: #ec4899 !important; -webkit-text-fill-color: #ec4899 !important;
+html:root .cx-composer .cx-circle:not(.cx-send):not(.cx-wa-send):is(:hover, :active, :focus, :focus-visible, [aria-expanded="true"]) {
+  background: transparent !important; background-image: none !important;
+  border: 0 !important; box-shadow: none !important;
 }
-html:root .cx-composer .cx-send svg { color: #ec4899; stroke: #ec4899; width: 22px; height: 22px; stroke-width: 2.6; }
+html:root .cx-composer .cx-circle:not(.cx-send):not(.cx-wa-send):active { opacity: .55; }
+html:root .cx-composer :is(.cx-send, .cx-wa-send),
+html[data-accent]:root .cx-composer :is(.cx-send, .cx-wa-send):not(:disabled) {
+  background: #ec4899 !important; background-image: none !important;
+  border: 0 !important; border-radius: 50% !important; box-shadow: none !important;
+  color: #fff !important; -webkit-text-fill-color: #fff !important;
+}
+html:root .cx-composer :is(.cx-send, .cx-wa-send):is(:hover, :active, :focus-visible) { background: #db2777 !important; }
+html:root .cx-composer :is(.cx-send, .cx-wa-send) svg { color: #fff; stroke: #fff; width: 20px; height: 20px; stroke-width: 2.6; }
 html:root .cx-composer .cx-send:disabled { opacity: .35; }
 html:root .cx-composer .cx-mic[data-active="true"] { color: #ff453a !important; -webkit-text-fill-color: #ff453a !important; animation: none; }
 html:root .cx-composer .cx-mic[data-active="true"] svg { color: #ff453a; stroke: #ff453a; }
@@ -93,16 +100,16 @@ html[data-theme="light"]:root .cx-composer .cx-voice-call,
 html[data-theme="light"]:root .cx-composer .cx-plus-bare {
   color: #3a3a3c !important; -webkit-text-fill-color: #3a3a3c !important;
 }
-html[data-theme="light"]:root .cx-composer .cx-circle svg,
+html[data-theme="light"]:root .cx-composer .cx-circle:not(.cx-send):not(.cx-wa-send) svg,
 html[data-theme="light"]:root .cx-composer .cx-mic svg,
 html[data-theme="light"]:root .cx-composer .cx-voice-call svg,
 html[data-theme="light"]:root .cx-composer .cx-plus-bare svg { color: #3a3a3c; stroke: #3a3a3c; }
-html[data-theme="light"]:root .cx-composer .cx-send,
-html[data-theme="light"][data-accent]:root .cx-composer .cx-send:not(:disabled) {
-  background: transparent !important; border: 0 !important; box-shadow: none !important;
-  color: #db2777 !important; -webkit-text-fill-color: #db2777 !important;
+html[data-theme="light"]:root .cx-composer :is(.cx-send, .cx-wa-send),
+html[data-theme="light"][data-accent]:root .cx-composer :is(.cx-send, .cx-wa-send):not(:disabled) {
+  background: #ec4899 !important; border: 0 !important; border-radius: 50% !important; box-shadow: none !important;
+  color: #fff !important; -webkit-text-fill-color: #fff !important;
 }
-html[data-theme="light"]:root .cx-composer .cx-send svg { color: #db2777; stroke: #db2777; }
+html[data-theme="light"]:root .cx-composer :is(.cx-send, .cx-wa-send) svg { color: #fff; stroke: #fff; }
 
 /* Small in-chat controls: bigger hit areas, same look. */
 html:root .cx-chat .cx-msg-more { width: 44px; height: 44px; margin-bottom: 0; }
