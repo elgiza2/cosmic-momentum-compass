@@ -370,8 +370,8 @@
 .hub-primary-button:hover .hub-primary-character{transform:none}
 .hub-primary-character>i.hub-primary-star{position:absolute;inset:auto -2px 2px auto;top:auto;left:auto;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:#f5b400;color:#fff;border:3px solid var(--hub-bg)}
 .hub-primary-button>strong{display:flex;align-items:center;gap:7px}
-.hub-unread-dot{width:9px;height:9px;border-radius:50%;background:#2f7bf6;display:inline-block}
-.hub-list-row-main[data-unread="true"] .hub-row-title strong::after{content:"";display:inline-block;width:8px;height:8px;margin-inline-start:7px;border-radius:50%;background:#2f7bf6;vertical-align:middle}
+.hub-unread-dot{width:9px;height:9px;border-radius:50%;background:#ec4899;display:inline-block}
+.hub-list-row-main[data-unread="true"] .hub-row-title strong::after{content:"";display:inline-block;width:8px;height:8px;margin-inline-start:7px;border-radius:50%;background:#ec4899;vertical-align:middle}
 .hub-pin{display:inline;margin-inline-end:5px;color:var(--hub-muted);vertical-align:-1px}
 .hub-list-row-main{-webkit-touch-callout:none;user-select:none}
 .hub-backdrop{position:fixed;inset:0;z-index:60;background:transparent}
@@ -469,14 +469,14 @@ html[data-theme="light"] .agent-hub {
 .hub-apps-menu button+button{margin-top:0}
 .hub-apps-menu .hub-menu-glyph{flex:0 0 auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
 .hub-apps-menu button .hub-menu-glyph svg{color:inherit}
-.hub-menu-glyph[data-tone="blue"]{background:linear-gradient(160deg,#5eb2ff,#2f6bff)}
+.hub-menu-glyph[data-tone="blue"]{background:linear-gradient(160deg,#f472b6,#db2777)}
 .hub-menu-glyph[data-tone="lime"]{background:linear-gradient(160deg,#e2ff5c,#9fd400);color:#151515!important}
 .hub-menu-glyph[data-tone="pink"]{background:linear-gradient(160deg,#ff8ac2,#f43f8e)}
 .hub-apps-menu .hub-menu-label{flex:1}
 .hub-apps-menu .hub-menu-soon{font-size:11.5px;font-weight:500;color:rgba(235,235,245,.5);padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.07)}
 /* Three-dot menu: bare icons, no tiles */
 .hub-apps-menu .hub-menu-glyph{background:transparent!important;box-shadow:none!important;width:24px;color:currentColor!important}
-.hub-apps-menu .hub-menu-glyph[data-tone="blue"]{color:#5eb2ff!important}
+.hub-apps-menu .hub-menu-glyph[data-tone="blue"]{color:#f472b6!important}
 .hub-apps-menu .hub-menu-glyph[data-tone="lime"]{color:#c6f24e!important}
 .hub-apps-menu .hub-menu-glyph[data-tone="pink"]{color:#ff5fa8!important}
 .hub-menu-glyph[data-tone="violet"]{background:linear-gradient(160deg,#b79bff,#6d3df5)}

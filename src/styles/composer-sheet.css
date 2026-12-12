@@ -36,13 +36,13 @@
 .cx-strip-tile:active{background:#2e2e30}
 .cx-strip-tile small{font-size:11.5px;line-height:1.2;color:#9a9a9c}
 .cx-strip-photo{flex:none;width:84px;height:84px;padding:0;border:1px solid #2e2e30;border-radius:18px;background:#1a1a1a;overflow:hidden;cursor:pointer}
-.cx-strip-photo:active{border-color:#5a9cff}
+.cx-strip-photo:active{border-color:#f472b6}
 .cx-strip-photo img{display:block;width:100%;height:100%;object-fit:cover}
 
 /* Action rows with coloured rounded icons. */
 .cx-sheet-row{min-height:56px}
 .cx-sheet-row[data-tone=file] i{background:transparent;color:var(--hub-muted,#a8a8aa)}
-.cx-sheet-head button{color:#5a9cff;font-size:15px}
+.cx-sheet-head button{color:#f472b6;font-size:15px}
 .cx-sheet-note{margin:6px 0 14px;color:#8d8d8d;font-size:14px}
 .cx-sheet-contacts{max-height:46vh;overflow-y:auto}
 .cx-plus-pop{position:absolute;bottom:calc(100% + 10px);inset-inline-start:0;z-index:300;width:min(300px,calc(100vw - 24px));padding:8px;border-radius:24px;background:#232325;border:1px solid rgba(255,255,255,.07);box-shadow:0 16px 48px rgba(0,0,0,.5);animation:cxFade .14s ease}

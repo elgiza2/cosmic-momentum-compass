@@ -1,6 +1,6 @@
 /* Plans paywall: bold block wordmark + one bright colour per plan. Scoped to .ceyo-paywall. */
 .ceyo-paywall{
-  --pw-plus:#8fd3ff;--pw-pro:#dcff7a;--pw-ultra:#ff2e6e;
+  --pw-plus:#f9a8d4;--pw-pro:#dcff7a;--pw-ultra:#ff2e6e;
   --pw-on-tier:#0a0a0a;--pw-on-tier-soft:rgb(10 10 10 / 72%);--pw-on-tier-line:rgb(10 10 10 / 14%);
   --pw-tier:var(--pw-pro);
   --pw-display:"Dela Gothic One","Readex Pro",system-ui,sans-serif;

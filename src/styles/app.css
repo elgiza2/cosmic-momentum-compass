@@ -38,5 +38,7 @@
 @import "./app-interactions.css";
 @import "./ceyo-light.css";
 
+@import "./accent-pink.css";
 @import "./glass-controls.css";
 @import "./chat-polish.css";
+@import "./toasts.css";

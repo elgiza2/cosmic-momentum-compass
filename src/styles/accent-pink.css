@@ -1,0 +1,36 @@
+/* Healthy pink accent (Hamza, Dec 12: "مش عايز ازرق خليه بينك صحي").
+   Loaded last in app.css. Same pink family as the send button (#ec4899).
+   Semantic colors stay: green success/online, red danger, brand app icons.
+   Public company pages keep their own blue (company-*.css untouched). */
+:root {
+  --ceyo-accent: #ec4899;
+  --ceyo-accent-bright: #f472b6;
+  --ceyo-accent-deep: #db2777;
+  --ceyo-accent-soft: rgba(236, 72, 153, .14);
+  --megsy-blue: #ec4899;
+}
+html[data-theme="light"] { --ceyo-accent-bright: #db2777; }
+
+/* Connectors links (connectors.css itself is owned by the favicon pass) */
+html:root .cn-link, html:root .cn-add, html:root .cn-note a { color: var(--ceyo-accent-bright); }
+
+/* Toggles on = pink */
+html:root .ceyo-switch[data-on="true"],
+html:root .ceyo-switch[aria-checked="true"],
+html:root .bb-switch[data-on="true"],
+html:root .pp-control-row i[data-on="true"] { background: var(--ceyo-accent) !important; }
+
+/* Focus rings */
+html:root :focus-visible { outline-color: var(--ceyo-accent); }
+
+/* Tailwind blue utilities anywhere in the app UI */
+html:root [class*="text-blue-"] { color: var(--ceyo-accent-bright) !important; }
+html:root [class*="bg-blue-"] { background-color: var(--ceyo-accent) !important; }
+html:root [class*="border-blue-"] { border-color: var(--ceyo-accent) !important; }
+html:root [class*="ring-blue-"] { --tw-ring-color: var(--ceyo-accent) !important; }
+html:root [class*="accent-blue-"] { accent-color: var(--ceyo-accent) !important; }
+html:root input[type="checkbox"], html:root input[type="radio"] { accent-color: var(--ceyo-accent); }
+
+/* Selected plan / price accent */
+html:root .ceyo-plans-prices button[data-on="true"] { border-color: var(--ceyo-accent); background: rgba(236, 72, 153, .10); }
+html:root .ceyo-plans-prices em { color: var(--ceyo-accent-bright); }

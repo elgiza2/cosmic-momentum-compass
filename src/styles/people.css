@@ -73,7 +73,7 @@
 .pp-head-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp-head-copy small { max-width: 52vw; color: var(--cx-mute, #9a9a9a); font-size: 11.5px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp-seen { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin: 3px 2px 0; color: var(--cx-mute, #9a9a9a); font-size: 11.5px; }
-.pp-seen[data-read="true"] svg { color: #53bdeb; }
+.pp-seen[data-read="true"] svg { color: #f472b6; }
 .pp-seen .cx-stack > * + * { margin-inline-start: -5px; }
 .pp-reactions { position: absolute; bottom: -12px; inset-inline-end: 8px; display: inline-flex; gap: 2px; padding: 1px 6px; border-radius: 999px; background: var(--cx-card2, #2e2e30); box-shadow: 0 0 0 2px var(--cx-bg, #111); font-size: 13px; line-height: 20px; }
 .pp-reactions small { margin-inline-start: 2px; font-size: 11px; opacity: .75; }

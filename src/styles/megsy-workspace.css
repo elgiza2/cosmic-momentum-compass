@@ -14,9 +14,9 @@
   --mb-ink: #f7f7f5;
   --mb-ink-soft: #b7b7b0;
   --mb-ink-mute: #7a7a74;
-  --mb-violet: #2f65f5;
-  --mb-violet-hover: #2557df;
-  --mb-violet-glow: 0 0 20px rgba(47, 101, 245, 0.25);
+  --mb-violet: #ec4899;
+  --mb-violet-hover: #db2777;
+  --mb-violet-glow: 0 0 20px rgba(236, 72, 153, 0.25);
 
   --paper: #f4f4f5;
   --paper-2: #111111;
@@ -95,11 +95,11 @@
 }
 .mb-pill-tab[data-active="true"],
 .mb-pill-icon[data-active="true"] {
-  background: rgba(47, 101, 245, 0.24);
-  color: #8fb0ff;
+  background: rgba(236, 72, 153, 0.24);
+  color: #f9a8d4;
   box-shadow:
-    0 0 0 1px rgba(47, 101, 245, 0.55),
-    0 0 16px rgba(47, 101, 245, 0.22);
+    0 0 0 1px rgba(236, 72, 153, 0.55),
+    0 0 16px rgba(236, 72, 153, 0.22);
 }
 
 .mb-pill-sep {
@@ -145,7 +145,7 @@
     box-shadow 120ms ease;
   box-shadow:
     0 1px 0 var(--overlay-white-18) inset,
-    0 8px 24px rgba(47, 101, 245, 0.35);
+    0 8px 24px rgba(236, 72, 153, 0.35);
 }
 
 .mb-publish:hover:not(:disabled) {
@@ -674,7 +674,7 @@
   color: #fcd34d;
 }
 .mb-console-line[data-level="info"] {
-  color: #93c5fd;
+  color: #f9a8d4;
 }
 
 /* URL pill (center of header, like browser address bar) ------------------ */
@@ -805,8 +805,8 @@
   color: var(--mb-ink);
 }
 .mb-urlbar-routes-item[data-active="true"] {
-  background: rgba(47, 101, 245, 0.18);
-  color: #b9cdff;
+  background: rgba(236, 72, 153, 0.18);
+  color: #fbcfe8;
 }
 .mb-urlbar-routes-empty {
   padding: 8px;
@@ -861,7 +861,7 @@
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  background: #2563eb;
+  background: #ec4899;
   color: var(--ink-1);
   display: inline-flex;
   align-items: center;
