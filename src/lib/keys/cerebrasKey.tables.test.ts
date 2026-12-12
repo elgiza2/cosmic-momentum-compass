@@ -67,7 +67,9 @@ beforeEach(() => {
     "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "TOGETHER_API_KEY",
     "FIREWORKS_API_KEY", "SAMBANOVA_API_KEY", "NVIDIA_API_KEY", "HUGGINGFACE_API_KEY",
     "CEYO_COMPAT_PROVIDERS", "MODEL_API_KEY",
-    "META_MODELS", "GEMINI_MODELS", "GROQ_MODELS", "OPENROUTER_MODELS", "MISTRAL_MODELS", "GITHUB_MODELS",
+    "CLOUDFLARE_API_TOKEN", "CEYO_CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_KEY",
+    "CEYO_CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_URL",
+    "META_MODELS", "GEMINI_MODELS", "GROQ_MODELS", "OPENROUTER_MODELS", "MISTRAL_MODELS", "GITHUB_MODELS", "CLOUDFLARE_MODELS",
   ]) vi.stubEnv(name, "");
 });
 afterEach(() => {
@@ -92,6 +94,7 @@ describe("constants", () => {
       "openrouter",
       "mistral",
       "github",
+      "cloudflare",
       // Code-supported fallbacks: a pool row / env key activates them.
       "deepseek",
       "openai",
@@ -110,6 +113,7 @@ describe("constants", () => {
     ["openrouter", "OPENROUTER_API_KEY", ["openrouter/free"]],
     ["mistral", "MISTRAL_API_KEY", ["mistral-medium-latest", "mistral-small-latest"]],
     ["github", "GITHUB_MODELS_TOKEN", ["openai/gpt-4.1", "openai/gpt-4.1-mini"]],
+    ["cloudflare", "CLOUDFLARE_API_TOKEN", ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast"]],
   ])("FREE_PROVIDERS %s uses %s with default models %s", (name, env, models) => {
     const p = FREE_PROVIDERS.find((x) => x.name === name)!;
     expect(p.env).toBe(env);
@@ -374,6 +378,48 @@ describe("more fallback sources", () => {
     const keys = await getFreeProviderKeys();
     expect(keys.map((k) => k.name)).toEqual(["myhost"]);
     expect(keys[0]).toMatchObject({ url: "https://myhost.example/v1/chat/completions", models: ["host-model"] });
+  });
+
+  it("Cloudflare Workers AI: account id fills the endpoint, pool token joins", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://db.example");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    vi.stubEnv("CEYO_CLOUDFLARE_ACCOUNT_ID", "acct123");
+    fixture.rows = [
+      { id: "cf1", api_key: "db-cloudflare", provider: "cloudflare", status: "active", cooldown_until: null, failure_count: 0 },
+    ];
+    const keys = await getFreeProviderKeys();
+    expect(keys.map((k) => k.name)).toEqual(["cloudflare"]);
+    expect(keys[0]).toMatchObject({
+      id: "cf1",
+      table: "provider_api_keys",
+      provider: "compat",
+      url: "https://api.cloudflare.com/client/v4/accounts/acct123/ai/v1/chat/completions",
+      models: ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast"],
+    });
+    expect(SUPPORTED_PROVIDER_NAMES).toContain("cloudflare");
+  });
+
+  it("Cloudflare without an account id is skipped cleanly, others still serve", async () => {
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "cf-token");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    const keys = await getFreeProviderKeys(null);
+    expect(keys.map((k) => k.name)).toEqual(["gemini"]);
+    // A malformed account id is treated as missing, never interpolated.
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "bad/id?x=1");
+    expect((await getFreeProviderKeys(null)).map((k) => k.name)).toEqual(["gemini"]);
+  });
+
+  it("Cloudflare env token + CLOUDFLARE_MODELS override", async () => {
+    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "acct456");
+    vi.stubEnv("CLOUDFLARE_API_KEY", "cf-env-token");
+    vi.stubEnv("CLOUDFLARE_MODELS", "@cf/meta/llama-3.1-8b-instruct-fast");
+    const keys = await getFreeProviderKeys(null);
+    expect(keys.map((k) => k.name)).toEqual(["cloudflare"]);
+    expect(keys[0]).toMatchObject({
+      id: "env-cloudflare",
+      url: "https://api.cloudflare.com/client/v4/accounts/acct456/ai/v1/chat/completions",
+      models: ["@cf/meta/llama-3.1-8b-instruct-fast"],
+    });
   });
 
   it("invalid CEYO_COMPAT_PROVIDERS is ignored, never fatal", () => {

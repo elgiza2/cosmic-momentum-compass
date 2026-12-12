@@ -4,8 +4,11 @@
  *  are only a fallback so a deploy can be brought up before rows exist.
  *  Adding a key is a data change, never a code change: insert a pool row
  *  with a known provider name (meta, coarena, cerebras, gemini, groq,
- *  openrouter, mistral, github, deepseek, openai, xai, together,
+ *  openrouter, mistral, github, cloudflare, deepseek, openai, xai, together,
  *  fireworks, sambanova, nvidia, huggingface) and it joins the rotation.
+ *  Cloudflare Workers AI also needs the account id in
+ *  CEYO_CLOUDFLARE_ACCOUNT_ID (or CLOUDFLARE_ACCOUNT_ID); without it the
+ *  provider is skipped cleanly and never blocks the others.
  *  A brand-new OpenAI-compatible source needs no code either: describe it
  *  in CEYO_COMPAT_PROVIDERS (JSON array of {name,url,models,env?}) and
  *  add pool rows (or the named env var) under that name.
@@ -65,6 +68,11 @@ export const FREE_PROVIDERS = [
   { name: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", env: "OPENROUTER_API_KEY", models: ["openrouter/free"] },
   { name: "mistral", url: "https://api.mistral.ai/v1/chat/completions", env: "MISTRAL_API_KEY", models: ["mistral-medium-latest", "mistral-small-latest"] },
   { name: "github", url: "https://models.github.ai/inference/chat/completions", env: "GITHUB_MODELS_TOKEN", models: ["openai/gpt-4.1", "openai/gpt-4.1-mini"] },
+  // Workers AI: daily-renewing free neurons. The {account_id} placeholder is
+  // filled from CEYO_CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_ACCOUNT_ID at request
+  // time (providerUrl); token from pool rows provider="cloudflare" or
+  // CLOUDFLARE_API_TOKEN. No account id = provider skipped, never an error.
+  { name: "cloudflare", url: "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions", env: "CLOUDFLARE_API_TOKEN", models: ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast"] },
   { name: "deepseek", url: "https://api.deepseek.com/chat/completions", env: "DEEPSEEK_API_KEY", models: ["deepseek-chat"] },
   { name: "openai", url: "https://api.openai.com/v1/chat/completions", env: "OPENAI_API_KEY", models: ["gpt-4o-mini"] },
   { name: "xai", url: "https://api.x.ai/v1/chat/completions", env: "XAI_API_KEY", models: ["grok-3-mini"] },
@@ -141,10 +149,33 @@ function providerModels(p: CompatProviderDef): string[] {
   return override.length ? override : [...p.models];
 }
 
+/** Cloudflare account id for Workers AI (not a secret, but env-only config). */
+export function cloudflareAccountId(): string {
+  const id = (process.env.CEYO_CLOUDFLARE_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+  return /^[A-Za-z0-9_-]+$/.test(id) ? id : "";
+}
+
+/**
+ * Resolved endpoint for a provider, or "" when it cannot serve right now
+ * (Cloudflare without an account id) — callers skip "" cleanly so a
+ * half-configured provider never breaks the rotation. A <NAME>_URL
+ * override still wins, including for Cloudflare.
+ */
 function providerUrl(p: CompatProviderDef): string {
   const override = (process.env[`${p.name.toUpperCase()}_URL`] || "").trim();
-  return override.startsWith("https://") ? override : p.url;
+  if (override.startsWith("https://")) return override;
+  if (p.name === "cloudflare") {
+    const accountId = cloudflareAccountId();
+    return accountId ? p.url.replace("{account_id}", accountId) : "";
+  }
+  return p.url;
 }
+
+/** Extra env vars accepted for a provider's token, beyond its primary env. */
+const EXTRA_TOKEN_ENVS: Record<string, string[]> = {
+  meta: ["MODEL_API_KEY"],
+  cloudflare: ["CEYO_CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_KEY"],
+};
 
 /**
  * Breaker state for env-only keys (no pool row to persist to). Without
@@ -219,7 +250,9 @@ export async function getFreeProviderKeys(
     rows = (data ?? []) as PoolRow[];
   }
   for (const p of providers) {
-    const base = { provider: "compat" as const, url: providerUrl(p), models: providerModels(p), name: p.name };
+    const url = providerUrl(p);
+    if (!url) continue; // e.g. Cloudflare without an account id: skip, never fatal
+    const base = { provider: "compat" as const, url, models: providerModels(p), name: p.name };
     const seen = new Set<string>();
     for (const r of rows.filter((row) => row.provider === p.name)) {
       const key = rowKey(r, base);
@@ -230,7 +263,7 @@ export async function getFreeProviderKeys(
     // Env keys are the last fallback for this provider: they are reached when
     // every pool key failed (or is cooling down), instead of never being
     // tried because a pool row exists.
-    [...new Set([...envKeys(p.env), ...(p.name === "meta" ? envKeys("MODEL_API_KEY") : [])])].forEach((api_key, i) => {
+    [...new Set([...envKeys(p.env), ...(EXTRA_TOKEN_ENVS[p.name] ?? []).flatMap((name) => envKeys(name))])].forEach((api_key, i) => {
       if (seen.has(api_key)) return;
       const id = i ? `env-${p.name}-${i + 1}` : `env-${p.name}`;
       out.push({ id, table: "env", api_key, failure_count: 0, ...base, ...envKeyHealth(id) });
