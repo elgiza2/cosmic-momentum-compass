@@ -7,7 +7,13 @@ import { getSkill, type SkillEntry } from "./index";
  * the agent loop (server) uses it, so the 2.6 MB of playbook text never
  * reaches the browser bundle.
  */
-const LOADERS = import.meta.glob<{ default: string }>("./content/*.md", { query: "?raw", import: "default" });
+// The LiveKit worker runs this graph under plain bun, where Vite's
+// import.meta.glob does not exist — calling it crashed every voice turn
+// into the fallback LLM. No glob = no playbooks in the worker (fine).
+const LOADERS: Record<string, () => Promise<{ default: string }>> =
+  typeof import.meta.glob === "function"
+    ? import.meta.glob<{ default: string }>("./content/*.md", { query: "?raw", import: "default" })
+    : {};
 
 /** Full playbook text for one skill id, or null when the id is not in the library. */
 export async function loadSkillContent(id: string): Promise<string | null> {
