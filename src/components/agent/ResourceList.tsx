@@ -23,7 +23,11 @@ export function ResourceList({ kind, query = "", botId, primary = false }: { kin
   const table = kind === "files" ? "agent_documents" : "agent_routines";
   const refresh = async () => {
     const db = supabase as any;
-    let request = db.from(table).select("*").order("created_at", { ascending: false }).limit(100);
+    // List columns only: select("*") pulled every file's full content (and every
+    // routine's last_result history) just to render names — the library list
+    // was megabytes on a phone. Content is fetched on download/preview.
+    const cols = kind === "files" ? "id,name,mime,created_at,bot_id" : "id,title,goal,active,next_run_at,lease_until,interval_minutes,interval_hours,schedule_anchor_at,time_zone,last_error,last_result,created_at,conversation_id";
+    let request = db.from(table).select(cols).order("created_at", { ascending: false }).limit(100);
     // A bot's library holds only its own files; the primary bot also keeps files saved before libraries were per bot.
     const ownFiles = (q: any) => !botId ? q : primary ? q.or(`bot_id.eq.${botId},bot_id.is.null`) : q.eq("bot_id", botId);
     if (kind === "files") request = ownFiles(request);
@@ -71,7 +75,9 @@ export function ResourceList({ kind, query = "", botId, primary = false }: { kin
     if (error) toast.error(error.message); else await refresh();
   };
   const download = async (row: any) => {
-    let blob = new Blob([row.content || ""], { type: row.mime || "text/plain" });
+    let content = row.content;
+    if (!row.artifact && content == null) { const found = await (supabase as any).from("agent_documents").select("content").eq("id", row.id).single(); if (found.error) { toast.error(found.error.message); return; } content = found.data?.content || ""; }
+    let blob = new Blob([content || ""], { type: row.mime || "text/plain" });
     if (row.artifact) { try { const artifact = await loadArtifact(row.id); if (!artifact) throw new Error("File unavailable"); blob = artifact.blob; } catch { toast.error("Could not download this file"); return; } }
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a"); link.href = url; link.download = row.name; link.click();
