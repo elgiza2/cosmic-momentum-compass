@@ -16,7 +16,7 @@ GET: async ({ request }) => {
   const { chargeDueCards } = await import("@/lib/payments/kashier.server");
   const { runSchedulerTasks } = await import("@/lib/ceyo/schedulerRunner");
   const origin = new URL(request.url).origin;
-  const output = await runSchedulerTasks({ results: runDueRoutines, jobs: () => runStaleJobs(origin), phone: syncPhoneCalls, x: pollXMessages, cards: () => chargeDueCards(origin), trials: async () => { const { runTrialNotifications } = await import("@/lib/payments/trialNotifications.server"); return runTrialNotifications(origin); } });
+  const output = await runSchedulerTasks({ results: runDueRoutines, jobs: () => runStaleJobs(origin), phone: syncPhoneCalls, x: pollXMessages, cards: () => chargeDueCards(origin), trials: async () => { const { runTrialNotifications } = await import("@/lib/payments/trialNotifications.server"); return runTrialNotifications(origin); }, morning: async () => { const { runDueMorningRecords } = await import("@/lib/ceyo/morningRecord.server"); return runDueMorningRecords(); } });
   if (!output.ok) console.error("Scheduler services failed:", output.failed.join(", "));
   // A 503 records failure for operators; callers must not blindly replay this tick.
   return Response.json(output, { status: output.ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
