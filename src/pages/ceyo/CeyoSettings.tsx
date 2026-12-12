@@ -905,6 +905,32 @@ function callTime(iso: string) {
 
 function Computer({ nav }: { nav: Nav }) {
   const ar = useUserLang().startsWith("ar");
+  const [desk, setDesk] = useState<import("@/lib/ceyo/desktopBridge").DesktopStatus | null>(null);
+  const [perms, setPerms] = useState<import("@/lib/ceyo/desktopBridge").DesktopPermissions | null>(null);
+  const loadDesk = useCallback(async () => {
+    const { desktopBridge } = await import("@/lib/ceyo/desktopBridge");
+    const b = desktopBridge(); if (!b) return;
+    try { setDesk(await b.status()); setPerms(await b.permissions()); } catch { /* old app version */ }
+  }, []);
+  useEffect(() => { void loadDesk(); }, [loadDesk]);
+  const autoPair = async () => {
+    const { desktopBridge } = await import("@/lib/ceyo/desktopBridge");
+    const b = desktopBridge(); if (!b || busy) return; setBusy(true);
+    try {
+      const { desktopCreatePairingCode } = await import("@/lib/ceyo/desktop.functions");
+      const { code } = await desktopCreatePairingCode();
+      await b.pair(code); toast.success(ar ? "اتربط الكمبيوتر" : "Computer connected");
+      await loadDesk(); void loadDevices();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Pairing failed"); }
+    finally { setBusy(false); }
+  };
+  const cyclePerm = async (category: string, origin?: string) => {
+    const { desktopBridge, nextPermission, PERMISSION_DEFAULTS } = await import("@/lib/ceyo/desktopBridge");
+    const b = desktopBridge(); if (!b || !perms) return;
+    const cur = (origin ? perms.sites[origin]?.[category] : perms.categories[category]) || PERMISSION_DEFAULTS[category];
+    await b.setPermission(category, nextPermission(cur), origin || null);
+    setPerms(await b.permissions());
+  };
   const [pairCode, setPairCode] = useState<string | null>(null);
   const [devices, setDevices] = useState<Array<{ id: string; name: string; os?: string | null; last_seen_at?: string | null }>>([]);
   const [busy, setBusy] = useState(false);
@@ -953,9 +979,39 @@ function Computer({ nav }: { nav: Nav }) {
               value={ar ? "افصل" : "Disconnect"} onClick={() => revoke(d.id, d.name)} right={<Monitor size={17} />} />
           ))}
       </Group>
+      {desk && (
+        <Group title={ar ? "هذا الكمبيوتر" : "This computer"}>
+          <Row label={desk.deviceName} sub={`Ceyo Desktop ${desk.version} · ${desk.platform}`}
+            value={desk.paired ? (ar ? "متصل" : "Connected") : (ar ? "اربط" : "Connect")}
+            onClick={desk.paired ? undefined : autoPair} right={<Monitor size={17} />} />
+          <Row label={ar ? "يفتح مع الكمبيوتر" : "Start with computer"} value={desk.autoStart ? (ar ? "شغال" : "On") : (ar ? "مقفول" : "Off")}
+            onClick={async () => { const { desktopBridge } = await import("@/lib/ceyo/desktopBridge"); await desktopBridge()?.setAutoStart(!desk.autoStart); void loadDesk(); }} right={<Check size={17} />} />
+        </Group>
+      )}
+      {desk && perms && (
+        <Group title={ar ? "الصلاحيات — دوس للتبديل" : "Permissions — tap to change"}>
+          {([
+            ["computer.read", ar ? "الكمبيوتر — قراءة" : "Computer — read", ar ? "سكرين شوت ومعلومات وملفات" : "Screenshot, info, list files"],
+            ["computer.write", ar ? "الكمبيوتر — تحكم" : "Computer — control", ar ? "برامج وماوس وكيبورد" : "Apps, mouse, keyboard"],
+            ["computer.shell", ar ? "الكمبيوتر — أوامر" : "Computer — commands", "Shell"],
+            ["web.read", ar ? "الويب — قراءة" : "Web — read", ar ? "قراءة الصفحات في متصفح البرنامج" : "Read pages in the app browser"],
+            ["web.write", ar ? "الويب — تحكم" : "Web — control", ar ? "فتح مواقع وضغط وكتابة" : "Open sites, click, type"],
+          ] as const).map(([id, label, sub]) => (
+            <Row key={id} label={label} sub={sub}
+              value={{ allow: ar ? "سماح" : "Allow", ask: ar ? "اسألني" : "Ask", deny: ar ? "منع" : "Deny" }[perms.categories[id] || ({ "computer.read": "allow", "web.read": "allow" } as Record<string, string>)[id] || "ask"]}
+              onClick={() => cyclePerm(id)} right={<Globe size={17} />} />
+          ))}
+          {Object.entries(perms.sites).flatMap(([origin, cats]) =>
+            Object.entries(cats).map(([id, v]) => (
+              <Row key={`${origin}-${id}`} label={origin.replace("https://", "")} sub={id}
+                value={{ allow: ar ? "سماح" : "Allow", ask: ar ? "اسألني" : "Ask", deny: ar ? "منع" : "Deny" }[v]}
+                onClick={() => cyclePerm(id, origin)} right={<Globe size={17} />} />
+            )))}
+        </Group>
+      )}
       <p className="ceyo-note">{ar
-        ? "Ceyo Desktop بيخلي بوتاتك تتحكم في كمبيوترك: تفتح برامج، سكرين شوت، ماوس وكيبورد وأوامر — وكل حركة خطيرة بتطلب موافقتك على الكمبيوتر نفسه الأول."
-        : "Ceyo Desktop lets your bots control your computer: open apps, screenshot, mouse, keyboard and shell — dangerous actions always ask for your approval on the computer first."}</p>
+        ? "Ceyo Desktop بيفتح موقع Ceyo نفسه، وبوتاتك تتحكم في كمبيوترك والويب من جوه البرنامج: برامج، سكرين شوت، ماوس وكيبورد، وفتح مواقع وضغط وكتابة فيها — كل حاجة بصلاحيات سماح/اسألني/منع، وتسجيل دخول المواقع بيتحفظ."
+        : "Ceyo Desktop opens the Ceyo website itself; your bots control your computer and the web inside the app — apps, screenshot, mouse, keyboard, opening sites, clicking and typing — all under Allow/Ask/Deny permissions, with site logins kept."}</p>
     </Shell>
   );
 }
