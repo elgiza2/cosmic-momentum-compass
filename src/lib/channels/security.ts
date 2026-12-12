@@ -1,13 +1,47 @@
 import { z } from "zod";
 
 export const pairingInput = z.object({ platform: z.literal("telegram"), botId: z.string().uuid() });
+const telegramFile = z.object({
+  file_id: z.string().max(512),
+  file_size: z.number().int().nonnegative().optional(),
+  duration: z.number().int().nonnegative().optional(),
+  mime_type: z.string().max(128).optional(),
+});
 export const telegramUpdate = z.object({
   update_id: z.number().int().nonnegative(),
   message: z.object({
     message_id: z.number().int(),
-    from: z.object({ id: z.number().int().positive(), is_bot: z.boolean().optional() }),
+    from: z.object({ id: z.number().int().positive(), is_bot: z.boolean().optional(), first_name: z.string().max(128).optional(), last_name: z.string().max(128).optional(), username: z.string().max(64).optional(), language_code: z.string().max(16).optional() }),
     chat: z.object({ id: z.number().int(), type: z.string().max(32) }),
     text: z.string().max(10000).optional(),
+    caption: z.string().max(10000).optional(),
+    voice: telegramFile.optional(),
+    audio: telegramFile.optional(),
+    successful_payment: z.object({
+      currency: z.string().max(8),
+      total_amount: z.number().int().nonnegative(),
+      invoice_payload: z.string().max(512),
+      telegram_payment_charge_id: z.string().max(256),
+      subscription_expiration_date: z.number().int().optional(),
+      is_recurring: z.boolean().optional(),
+      is_first_recurring: z.boolean().optional(),
+    }).optional(),
+  }).optional(),
+  pre_checkout_query: z.object({
+    id: z.string().max(512),
+    from: z.object({ id: z.number().int().positive(), is_bot: z.boolean().optional() }),
+    currency: z.string().max(8),
+    total_amount: z.number().int().nonnegative(),
+    invoice_payload: z.string().max(512),
+  }).optional(),
+  callback_query: z.object({
+    id: z.string().max(512),
+    from: z.object({ id: z.number().int().positive(), is_bot: z.boolean().optional() }),
+    message: z.object({
+      message_id: z.number().int(),
+      chat: z.object({ id: z.number().int(), type: z.string().max(32) }),
+    }).optional(),
+    data: z.string().max(128).optional(),
   }).optional(),
 });
 export async function pairingHash(value: string) {

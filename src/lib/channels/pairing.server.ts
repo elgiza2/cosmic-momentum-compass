@@ -1,13 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pairingHash } from "./security";
-import { channelCredential } from "./credentials.server";
+import { telegramBotToken } from "./credentials.server";
 import { telegramRequest } from "@/lib/keys/telegram.server";
 
 export async function createTelegramPairing(db: SupabaseClient, userId: string, botId: string) {
   // Ownership must be checked with the caller's RLS client before privileged writes.
   const { data: bot, error } = await db.from("bots").select("id,name").eq("id", botId).eq("owner_id", userId).maybeSingle();
   if (error || !bot) throw new Error("Bot unavailable");
-  const token = await channelCredential("CEYO_TELEGRAM_CHANNEL_TOKEN");
+  const token = await telegramBotToken();
   if (!token) throw new Error("Telegram channel is not configured");
   const me = await telegramRequest(token, "getMe", {});
   const username = me.result?.username;
@@ -32,7 +32,7 @@ export async function createChannelCode(db: SupabaseClient, userId: string, botI
   if (stored.error) throw new Error("Could not create code");
   let handle = platform === "xchat" ? "@Ceyobot" : "";
   if (platform === "telegram") {
-    const token = await channelCredential("CEYO_TELEGRAM_CHANNEL_TOKEN");
+    const token = await telegramBotToken();
     const me = token ? await telegramRequest(token, "getMe", {}).catch(() => null) : null;
     handle = me?.result?.username ? `@${me.result.username}` : "";
   }
