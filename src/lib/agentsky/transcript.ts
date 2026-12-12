@@ -31,11 +31,12 @@ export type Card =
 const DELIVERABLE = /\.(md|txt|csv|tsv|json|html?|xml|ya?ml|py|js|ts|tsx|jsx|css|sql|sh|svg)$/i;
 const MAX_INLINE = 400_000;
 
-export type UserTurn = { type: "user"; id: string; text: string; images: string[]; at?: string; voiceOrigin?: "recording"; recordingId?: string; pinned?: boolean };
+export type UserTurn = { type: "user"; id: string; text: string; images: string[]; at?: string; voiceOrigin?: "recording"; recordingId?: string; pinned?: boolean; delivery?: "sending" | "failed"; edited?: boolean; deleted?: boolean };
 export type AgentTurn = {
   type: "agent";
   id: string;
   messageId?: string;
+  morning?: import("@/lib/ceyo/morningRecord").MorningMessageMeta;
   pinned?: boolean;
   steps: Step[];
   text: string;
@@ -313,12 +314,12 @@ function reasoningTitle(text: string, lang: Lang, done: boolean) {
 /* ---------- builder ---------- */
 
 type Flat =
-  | { k: "user"; id: string; text: string; images: string[]; at?: string; voiceOrigin?: "recording"; recordingId?: string; pinned?: boolean }
+  | { k: "user"; id: string; text: string; images: string[]; at?: string; voiceOrigin?: "recording"; recordingId?: string; pinned?: boolean; delivery?: "sending" | "failed"; edited?: boolean; deleted?: boolean }
   | { k: "text"; id: string; stream: string; text: string }
   | { k: "reasoning"; id: string; stream: string; text: string }
   | { k: "call"; id: string; callId: string; name: string; args: any }
   | { k: "result"; id: string; callId: string; name: string; ok: boolean; result: any }
-  | { k: "run"; messageId?: string; pinned?: boolean }
+  | { k: "run"; messageId?: string; pinned?: boolean; morning?: import("@/lib/ceyo/morningRecord").MorningMessageMeta }
   | { k: "idle"; reason: string }
   | { k: "interrupt" }
   | { k: "error"; message: string };
@@ -360,7 +361,7 @@ function flatten(events: RawEvent[]): Flat[] {
       case "user.message": {
         if (e.internal) break;
         const u = userText(e.content);
-        out.push({ k: "user", id: e.id, text: u.text, images: u.images, at: e.at, voiceOrigin: e.voiceOrigin, recordingId: e.recordingId, pinned: e.pinned });
+        out.push({ k: "user", id: e.id, text: e.deleted ? "" : u.text, images: e.deleted ? [] : u.images, at: e.at, voiceOrigin: e.voiceOrigin, recordingId: e.recordingId, pinned: e.pinned, delivery: e.delivery, edited: e.edited, deleted: e.deleted });
         break;
       }
       case "agent.message":
@@ -372,7 +373,7 @@ function flatten(events: RawEvent[]): Flat[] {
         pushPart(e.part, e.id, 0);
         break;
       case "session.status_running":
-        out.push({ k: "run", messageId: e.messageId, pinned: e.pinned });
+        out.push({ k: "run", messageId: e.messageId, pinned: e.pinned, morning: e.morning });
         break;
       case "session.status_idle":
         out.push({ k: "idle", reason: e.stop_reason?.type || "end_turn" });
@@ -452,7 +453,7 @@ export function buildTranscript(events: RawEvent[], lang: Lang, running: boolean
         // A message sent mid-run steers the same run; keep the agent turn open after it.
         const wasRunning = !!cur;
         if (cur) close();
-        turns.push({ type: "user", id: f.id, text: f.text, images: f.images, at: f.at, voiceOrigin: f.voiceOrigin, recordingId: f.recordingId, pinned: f.pinned });
+        turns.push({ type: "user", id: f.id, text: f.text, images: f.images, at: f.at, voiceOrigin: f.voiceOrigin, recordingId: f.recordingId, pinned: f.pinned, delivery: f.delivery, edited: f.edited, deleted: f.deleted });
         if (wasRunning) {
           cur = null;
           agent();
@@ -463,6 +464,7 @@ export function buildTranscript(events: RawEvent[], lang: Lang, running: boolean
         const t = agent();
         if (f.messageId) t.messageId = f.messageId;
         if (typeof f.pinned === "boolean") t.pinned = f.pinned;
+        if (f.morning) t.morning = f.morning;
         break;
       }
       case "text": {

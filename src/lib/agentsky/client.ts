@@ -1,4 +1,5 @@
 /** @doc Browser client for /api/agent/* — the only way the UI talks to the AgentSky agent. */
+import { morningMetaFromMetadata } from "@/lib/ceyo/morningRecord";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { redactSecrets } from "@/lib/secrets";
@@ -8,6 +9,7 @@ import { readEventStream } from "./readEventStream";
 import { isInternalMessage } from "./internalMessages";
 import { newestTimelineIds } from "./botTimeline";
 import { readSetting } from "@/pages/ceyo/settingsStorage";
+import { fetchWithTimeout, withTimeout } from "@/lib/chat/chatStability";
 
 export type AgentColor = "aurora" | "ocean" | "ember" | "mint" | "sun" | "rose" | "mono";
 
@@ -88,7 +90,7 @@ async function waitForSavedReply(sessionId: string, signal: AbortSignal): Promis
   const since = new Date(Date.now() - 5000).toISOString();
   for (let i = 0; i < 200 && !signal.aborted; i++) {
     await new Promise((r) => setTimeout(r, i < 10 ? 2000 : 4000));
-    const { data } = await db.from("messages").select("id").eq("conversation_id", sessionId).eq("role", "assistant").gt("created_at", since).neq("content", "").limit(1).maybeSingle();
+    const { data } = await withTimeout<any>(db.from("messages").select("id").eq("conversation_id", sessionId).eq("role", "assistant").gt("created_at", since).neq("content", "").limit(1).maybeSingle(), 10_000, "saved-reply check timed out").catch(() => ({ data: null }));
     if (data) return true;
   }
   return false;
@@ -167,13 +169,17 @@ async function startReply(sessionId: string, claimed?: Live) {
   let failed = false;
   const push = (e: RawEvent) => { if (e.type === "session.error") failed = true; live.events.push(e); live.subs.forEach((f) => f(e)); };
   void (async () => {
+    let headerTimedOut = false;
     try {
+      // Headers must arrive promptly; the stream itself is guarded by
+      // readEventStream's stall watchdog (server pings every 15s).
+      const headerTimer = setTimeout(() => { headerTimedOut = true; live.ctl.abort(); }, 30_000);
       const res = await fetch("/api/ceyo-chat", {
         method: "POST",
         signal: live.ctl.signal,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ conversationId: sessionId, timeZone: (() => { try { return readSetting("ceyo_timezone") || Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } })() }),
-      });
+      }).finally(() => clearTimeout(headerTimer));
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         throw new Error(typeof body?.error === "string" ? body.error : `Reply failed (${res.status})`);
@@ -181,8 +187,8 @@ async function startReply(sessionId: string, claimed?: Live) {
       if (!res.body) throw new Error("The agent returned no response stream.");
       await readEventStream(res.body, (e) => { push(e); });
     } catch (e: any) {
-      if (live.ctl.signal.aborted) push({ id: crypto.randomUUID(), type: "session.status_idle", stop_reason: { type: "interrupted" } });
-      else if (await waitForSavedReply(sessionId, live.ctl.signal)) push({ id: crypto.randomUUID(), type: "session.status_idle", stop_reason: { type: "end_turn" } });
+      if (live.ctl.signal.aborted && !headerTimedOut) push({ id: crypto.randomUUID(), type: "session.status_idle", stop_reason: { type: "interrupted" } });
+      else if (await (async () => { push({ id: crypto.randomUUID(), type: "session.reconnecting" }); return waitForSavedReply(sessionId, live.ctl.signal); })()) push({ id: crypto.randomUUID(), type: "session.status_idle", stop_reason: { type: "end_turn" } });
       else push({ id: crypto.randomUUID(), type: "session.error", message: /^(fetch failed|failed to fetch|network|load failed)/i.test(String(e?.message)) ? "The connection dropped for a moment. Send it again and I'll pick up where I left off." : "Something went wrong. Please send it again." } as RawEvent);
     } finally {
       if (running.get(sessionId) === live) running.delete(sessionId);
@@ -195,13 +201,26 @@ async function startReply(sessionId: string, claimed?: Live) {
   })();
 }
 
-async function addUserMessage(sessionId: string, text: string, images: string[] = [], messageId: string = crypto.randomUUID(), origin: RecordingOrigin = {}, internal = false) {
+const sendsInFlight = new Map<string, Promise<RawEvent>>();
+function addUserMessage(sessionId: string, text: string, images: string[] = [], messageId: string = crypto.randomUUID(), origin: RecordingOrigin = {}, internal = false): Promise<RawEvent> {
+  // Double-tap / retry with the same client id joins the same send instead
+  // of inserting a second copy.
+  const existing = sendsInFlight.get(messageId);
+  if (existing) return existing;
+  const work = addUserMessageOnce(sessionId, text, images, messageId, origin, internal)
+    .finally(() => { if (sendsInFlight.get(messageId) === work) sendsInFlight.delete(messageId); });
+  sendsInFlight.set(messageId, work);
+  return work;
+}
+
+async function addUserMessageOnce(sessionId: string, text: string, images: string[] = [], messageId: string = crypto.randomUUID(), origin: RecordingOrigin = {}, internal = false) {
   // Claim the reply slot synchronously: two quick sends must not both start (and abort) a reply.
   const live = running.get(sessionId);
   const claimed = live ? null : newLive();
   if (claimed) running.set(sessionId, claimed);
   let data: { id: string; created_at: string };
   let safeText = text;
+  const sendStartedAt = Date.now();
   try {
     const user = await uid();
     // Secrets must never be persisted: strip passwords, keys, OTPs and card
@@ -218,11 +237,21 @@ async function addUserMessage(sessionId: string, text: string, images: string[] 
         /* ignore */
       }
     }
-    const res = await db.from("messages").insert({ id: messageId, conversation_id: sessionId, user_id: user, role: "user", content: safeText, metadata: { images, ...origin, ...(internal ? { internal: true } : {}), ...(live ? { queued: true } : {}), ...(scanned.redacted ? { secret_redacted: true } : {}) } }).select("id, created_at").single();
-    if (res.error) fail(res.error);
-    data = res.data;
+    const res = await withTimeout<any>(db.from("messages").insert({ id: messageId, conversation_id: sessionId, user_id: user, role: "user", content: safeText, metadata: { images, ...origin, ...(internal ? { internal: true } : {}), ...(live ? { queued: true } : {}), ...(scanned.redacted ? { secret_redacted: true } : {}) } }).select("id, created_at").single(), 20_000, "Sending timed out. Check your connection and tap retry — your message is kept here.");
+    if (res.error) {
+      // Idempotent retry: the first attempt actually landed (its response
+      // was lost), so the same client id is already saved. Reuse that row
+      // instead of failing or duplicating the message/task.
+      if (res.error.code === "23505" || /duplicate key/i.test(res.error.message || "")) {
+        const { data: saved } = await db.from("messages").select("id, created_at").eq("id", messageId).eq("user_id", user).maybeSingle();
+        if (!saved) fail(res.error);
+        data = saved;
+      } else fail(res.error);
+    } else data = res.data;
   } catch (error) {
     if (claimed && running.get(sessionId) === claimed) running.delete(sessionId);
+    // SLO: a failed send is measured (fail-soft; no content stored).
+    void (async () => { try { const user = await uid(); await (db as any).from("slo_events").insert({ user_id: user, event: "send_failed", duration_ms: Math.min(3_600_000, Date.now() - sendStartedAt), ok: false, meta: {} }); } catch { /* metrics never break sending */ } })();
     throw error;
   }
   const e: RawEvent = { id: data.id, type: "user.message", internal, ...origin, at: data.created_at, content: [{ type: "text", text: safeText }, ...images.map((url) => ({ type: "image", source: { type: "url", url } }))] };
@@ -238,17 +267,21 @@ async function addUserMessage(sessionId: string, text: string, images: string[] 
 
 /* Background jobs: check unfinished ones and tell open chats when a result lands. */
 const changeSubs = new Set<(sessionId: string) => void>();
-let jobTimer: ReturnType<typeof setInterval> | undefined;
+let jobTimer: ReturnType<typeof setTimeout> | undefined;
+let jobPollIdleStreak = 0;
 const deliveredJobs = new Set<string>();
 export function onSessionChanged(fn: (sessionId: string) => void) {
   changeSubs.add(fn);
   if (!jobTimer && typeof window !== "undefined") {
     void checkBackgroundJobs();
-    jobTimer = setInterval(() => void checkBackgroundJobs(), 10000);
+    // Adaptive: 10s while jobs are active, backing off to 60s when idle
+    // (checkBackgroundJobs reports activity via jobPollIdleStreak).
+    const tick = () => { if (!changeSubs.size) { jobTimer = undefined; return; } jobTimer = setTimeout(() => { void checkBackgroundJobs().finally(tick); }, Math.min(60_000, 10_000 * 2 ** Math.min(3, jobPollIdleStreak))); };
+    tick();
   }
   return () => {
     changeSubs.delete(fn);
-    if (!changeSubs.size && jobTimer) { clearInterval(jobTimer); jobTimer = undefined; }
+    if (!changeSubs.size && jobTimer) { clearTimeout(jobTimer); jobTimer = undefined; }
   };
 }
 let polling = false;
@@ -259,7 +292,8 @@ async function checkBackgroundJobs() {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) return;
-    const { data: rows } = await db.from("agent_jobs").select("id,status,conversation_id").order("created_at", { ascending: false }).limit(20);
+    const pollUser = data.session?.user?.id; const { data: rows } = pollUser ? await db.from("agent_jobs").select("id,status,conversation_id").eq("user_id", pollUser).order("created_at", { ascending: false }).limit(20) : { data: [] };
+    jobPollIdleStreak = (rows ?? []).some((r: any) => !["completed", "failed", "cancelled"].includes(r.status)) ? 0 : jobPollIdleStreak + 1;
     for (const r of rows ?? []) {
       if (deliveredJobs.has(r.id)) continue;
       if (["completed", "failed", "cancelled"].includes(r.status)) {
@@ -267,7 +301,7 @@ async function checkBackgroundJobs() {
         changeSubs.forEach((f) => f(r.conversation_id));
         continue;
       }
-      const res = await fetch("/api/ceyo-task", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ jobId: r.id }) });
+      const res = await fetchWithTimeout("/api/ceyo-task", { timeoutMs: 15_000, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ jobId: r.id }) });
       if (!res.ok) continue;
       const j = await res.json().catch(() => ({}));
       if (j?.done && j.conversationId) { deliveredJobs.add(r.id); changeSubs.forEach((f) => f(j.conversationId)); }
@@ -286,7 +320,7 @@ async function checkPhoneCalls(token: string) {
   const inboundDue = Boolean(lines?.length) && Date.now() - lastInboundSync > 60_000;
   if (!active?.length && !inboundDue) return;
   if (inboundDue) lastInboundSync = Date.now();
-  const res = await fetch("/api/phone", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: "sync" }) });
+  const res = await fetchWithTimeout("/api/phone", { timeoutMs: 15_000, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: "sync" }) });
   if (!res.ok) return;
   const j = await res.json().catch(() => ({}));
   for (const id of (j?.changed ?? []) as string[]) changeSubs.forEach((f) => f(id));
@@ -297,7 +331,7 @@ const agentInput = (a: { name: string; description: string; prompt: string; colo
 export const agentApi = {
   ensureVoiceAssignments: async (voices: Voice[]) => {
     const user = await uid();
-    const { data: bots, error } = await db.from("bots").select("id,look").eq("owner_id", user).order("created_at");
+    const { data: bots, error } = await db.from("bots").select("id,look").eq("owner_id", user).order("created_at").limit(200);
     if (error) fail(error);
     const existing: Record<string, string> = {};
     for (const bot of bots || []) {
@@ -305,7 +339,12 @@ export const agentApi = {
       const saved = settings?.autoVoiceId || (voices.some((v) => v.id === settings?.voice) ? settings.voice : "");
       if (saved) existing[bot.id] = saved;
     }
-    const assignments = assignAgentVoices(voices, (bots || []).map((b: any) => b.id), existing);
+    // New auto-assignments come only from the en/ar native pool: the
+    // catalogue now spans every product language, and a persisted voice
+    // identity must never be a random other-language voice. Existing
+    // assignments are kept exactly as stored.
+    const pool = voices.filter((v) => v.language === "en" || v.language === "ar");
+    const assignments = assignAgentVoices(pool.length ? pool : voices, (bots || []).map((b: any) => b.id), existing);
     for (const bot of bots || []) {
       if (existing[bot.id] || !assignments[bot.id]) continue;
       const { error: saveError } = await db.from("bots").update({ look: { ...bot.look, voiceSettings: { voice: "Not set", language: "Auto", speed: 1, ...bot.look?.voiceSettings, autoVoiceId: assignments[bot.id] } } }).eq("id", bot.id).eq("owner_id", user);
@@ -316,7 +355,7 @@ export const agentApi = {
   bootstrap: async () => {
     const user = await uid();
     const [{ data: bots, error }, { data: prof }] = await Promise.all([
-      db.from("bots").select("id,name,description,instructions,look,created_at").eq("owner_id", user).order("created_at"),
+      db.from("bots").select("id,name,description,instructions,look,created_at").eq("owner_id", user).order("created_at").limit(200),
       db.from("profiles").select("primary_bot_id").eq("id", user).maybeSingle(),
     ]);
     if (error) fail(error);
@@ -325,7 +364,7 @@ export const agentApi = {
   },
   groups: async () => {
     const user = await uid();
-    const { data, error } = await db.from("bot_groups").select("*,bot_group_members(bot_id,position)").eq("owner_id", user).order("created_at");
+    const { data, error } = await db.from("bot_groups").select("id,name,coordinator_id,category,created_at,bot_group_members(bot_id,position)").eq("owner_id", user).order("created_at").limit(100);
     if (error) fail(error);
     return (data ?? []).filter((g: any) => g.coordinator_id).map((g: any) => ({ id: g.id, name: g.name, coordinatorId: g.coordinator_id, category: g.category, createdAt: g.created_at, memberIds: (g.bot_group_members || []).sort((a: any, b: any) => a.position - b.position).map((m: any) => m.bot_id) }));
   },
@@ -334,8 +373,24 @@ export const agentApi = {
     if (error) fail(error);
     return { ...g, id: data.id, createdAt: data.created_at };
   },
+  deleteGroup: async (groupId: string) => {
+    const user = await uid();
+    const { error } = await db.from("bot_groups").delete().eq("id", groupId).eq("owner_id", user);
+    if (error) fail(error);
+    return {};
+  },
   createAgent: async (a: { name: string; description: string; prompt: string; color: AgentColor; voiceSettings?: AgentVoiceSettings }) => {
     const user = await uid();
+    // Phase 5: atomic guarded creation when the SQL is applied (advisory
+    // lock + free-limit count + insert in one transaction). Fail-soft to
+    // the checked insert below until then; a limit refusal is final.
+    const guarded = await db.rpc("create_bots_guarded", { p_bots: [agentInput(a)] });
+    if (!guarded.error && Array.isArray(guarded.data) && guarded.data[0]) {
+      return { agent: toAgent({ ...guarded.data[0], look: agentInput(a).look, instructions: a.prompt, created_at: new Date().toISOString() }, null) };
+    }
+    if (guarded.error && /BOT_LIMIT|free plan/i.test(guarded.error.message)) {
+      throw new AgentApiError(400, "bot_limit", "The free plan includes one bot. Subscribe to add more bots.");
+    }
     // Free plan includes one bot; paid plans can add more. (The server tools enforce
     // the same rule; this is the direct UI path, which bypasses the agent loop.)
     const [{ getActiveSubscriptionPlan }, { FREE_BOT_LIMIT }] = await Promise.all([import("@/lib/effectivePlan"), import("@/lib/ceyo/usage")]);
@@ -384,7 +439,7 @@ export const agentApi = {
   },
   openBotThread: async (botId: string) => {
     await uid();
-    const { data, error } = await db.rpc("open_bot_thread", { p_bot: botId });
+    const { data, error } = await withTimeout<any>(db.rpc("open_bot_thread", { p_bot: botId }), 20_000, "Opening the chat timed out. Check your connection and try again.");
     if (error) fail(error);
     return { session: toSession(data) };
   },
@@ -419,7 +474,7 @@ export const agentApi = {
     // parallel instead of one round trip after the other.
     const [{ data: current, error: currentError }, { data: channels, error: channelError }] = await Promise.all([
       db.from("conversations").select("id,bot_id,group_id,created_at").eq("id", id).eq("user_id", user).single(),
-      db.from("channel_identities").select("conversation_id").eq("user_id", user),
+      db.from("channel_identities").select("conversation_id").eq("user_id", user).limit(500),
     ]);
     if (currentError) fail(currentError);
     if (channelError) fail(channelError);
@@ -460,18 +515,21 @@ export const agentApi = {
     const events: RawEvent[] = [];
     let inProgress: string | null = null;
     let resumeClaim: { id: string; transcript: RawEvent[]; createdAt: string } | null = null;
-    const embeddedUsers = new Set((data || []).flatMap((m: any) => (m.metadata?.transcript || []).filter((e: RawEvent) => e.type === "user.message").map((e: RawEvent) => e.id)));
+    // An edited/deleted user message must show its current state, not the
+    // copy embedded in an old assistant transcript.
+    const mutatedUsers = new Set((data || []).filter((m: any) => m.role === "user" && (m.metadata?.edited_at || m.metadata?.deleted_at)).map((m: any) => m.id));
+    const embeddedUsers = new Set((data || []).flatMap((m: any) => (m.metadata?.transcript || []).filter((e: RawEvent) => e.type === "user.message" && !mutatedUsers.has(e.id)).map((e: RawEvent) => e.id)));
     for (const m of data ?? []) {
       if (isInternalMessage(m.metadata)) continue;
       if (m.role === "user") {
         if (embeddedUsers.has(m.id)) continue;
         const imgs: string[] = Array.isArray(m.metadata?.images) ? m.metadata.images : [];
-        events.push({ id: m.id, type: "user.message", voiceOrigin: m.metadata?.voiceOrigin, recordingId: m.metadata?.recordingId, pinned: m.metadata?.pinned === true, at: m.created_at, content: [{ type: "text", text: m.content }, ...imgs.map((url) => ({ type: "image", source: { type: "url", url } }))] });
+        events.push({ id: m.id, type: "user.message", voiceOrigin: m.metadata?.voiceOrigin, recordingId: m.metadata?.recordingId, pinned: m.metadata?.pinned === true, edited: Boolean(m.metadata?.edited_at), deleted: Boolean(m.metadata?.deleted_at), at: m.created_at, content: [{ type: "text", text: m.metadata?.deleted_at ? "" : m.content }, ...imgs.map((url) => ({ type: "image", source: { type: "url", url } }))] });
       } else {
         if (m.metadata?.in_progress === true) {
           const transcript = (Array.isArray(m.metadata.transcript) ? m.metadata.transcript : []) as RawEvent[];
           events.push({ id: m.id + "-run", type: "session.status_running", messageId: m.id });
-          events.push(...transcript.filter((event) => event.type !== "session.status_running"));
+          events.push(...transcript.filter((event) => event.type !== "session.status_running" && !(event.type === "user.message" && mutatedUsers.has(event.id))));
           if (isFreshProgress(m.metadata)) { inProgress = m.id; continue; }
           if (m === (data ?? [])[(data ?? []).length - 1] && !running.has(id) && !resumeClaim) { resumeClaim = { id: m.id, transcript, createdAt: m.created_at }; continue; }
           events.push({ id: m.id + "-cut", type: "agent.message", parts: [{ type: "text", text: "The reply was interrupted. Send your message again and I'll continue.", stream_id: m.id + "-cut" }] });
@@ -481,11 +539,12 @@ export const agentApi = {
         if (Array.isArray(m.metadata?.transcript)) {
           const transcript = m.metadata.transcript as RawEvent[];
           if (!transcript.some((event) => event.type === "session.status_running")) events.push({ id: m.id + "-run", type: "session.status_running", messageId: m.id, pinned: m.metadata?.pinned === true });
-          events.push(...transcript.map((event) => event.type === "session.status_running" ? { ...event, messageId: m.id, pinned: m.metadata?.pinned === true } : event));
+          events.push(...transcript.filter((event) => !(event.type === "user.message" && mutatedUsers.has(event.id))).map((event) => event.type === "session.status_running" ? { ...event, messageId: m.id, pinned: m.metadata?.pinned === true } : event));
           events.push({ id: m.id + "-idle", type: "session.status_idle", stop_reason: { type: "end_turn" } });
           continue;
         }
-        events.push({ id: m.id + "-run", type: "session.status_running", messageId: m.id, pinned: m.metadata?.pinned === true });
+        const morning = morningMetaFromMetadata(m.metadata) ?? undefined;
+        events.push({ id: m.id + "-run", type: "session.status_running", messageId: m.id, pinned: m.metadata?.pinned === true, morning });
         for (const e of (m.metadata?.events ?? []) as RawEvent[]) events.push({ ...e, id: m.id + e.id });
         events.push({ id: m.id + "-t", type: "agent.message", parts: [{ type: "text", text: m.content, stream_id: m.id }] });
         events.push({ id: m.id + "-idle", type: "session.status_idle", stop_reason: { type: "end_turn" } });
@@ -520,9 +579,74 @@ export const agentApi = {
   sendInternal: (id: string, text: string) => addUserMessage(id, text, [], crypto.randomUUID(), {}, true),
   interrupt: async (id: string) => {
     // Leaving the chat never stops the reply; only this explicit stop does.
-    await db.from("conversations").update({ stop_requested_at: new Date().toISOString() }).eq("id", id);
-    running.get(id)?.ctl.abort();
+    // The local stream aborts even if the stop flag write hangs or fails.
+    try {
+      const { error } = await withTimeout<any>(db.from("conversations").update({ stop_requested_at: new Date().toISOString() }).eq("id", id), 10_000, "Stop timed out");
+      if (error) throw new Error(error.message || "Could not stop");
+    } finally {
+      running.get(id)?.ctl.abort();
+    }
     return { status: "idle" };
+  },
+  /** Edit the user's OWN message. The Phase 3 RPC enforces sender+role
+   *  server-side; until it is applied we fall back to an owner-scoped update
+   *  restricted to role='user' (fail-soft, same as pinning). The new text is
+   *  what later turns read as context. */
+  editMessage: async (id: string, text: string) => {
+    const user = await uid();
+    const safe = redactSecrets(text).text;
+    const rpc = await withTimeout<any>(db.rpc("edit_own_message", { p_message: id, p_content: safe }), 15_000, "Editing timed out. Try again.").catch((e: any) => ({ error: e }));
+    if (!rpc.error) return { text: safe };
+    if (!/edit_own_message|PGRST202|42883|function/i.test(`${rpc.error.code || ""} ${rpc.error.message || ""}`)) fail(rpc.error);
+    const { data: current, error: readError } = await db.from("messages").select("metadata,role").eq("id", id).eq("user_id", user).single();
+    if (readError) fail(readError);
+    if (current.role !== "user" || current.metadata?.deleted_at) throw new AgentApiError(403, "not_own_message", "Only your own messages can be edited");
+    const metadata = { ...(current.metadata && typeof current.metadata === "object" ? current.metadata : {}), edited_at: new Date().toISOString() };
+    const { data, error } = await withTimeout<any>(db.from("messages").update({ content: safe, metadata }).eq("id", id).eq("user_id", user).eq("role", "user").select("id").maybeSingle(), 15_000, "Editing timed out. Try again.");
+    if (error) fail(error);
+    if (!data) throw new AgentApiError(404, "not_found", "Message not found");
+    return { text: safe };
+  },
+  /** Delete the user's OWN message: content cleared, tombstone kept so the
+   *  thread shape (and later context, which skips tombstones) stays honest. */
+  deleteMessage: async (id: string) => {
+    const user = await uid();
+    const rpc = await withTimeout<any>(db.rpc("delete_own_message", { p_message: id }), 15_000, "Deleting timed out. Try again.").catch((e: any) => ({ error: e }));
+    if (!rpc.error) return {};
+    if (!/delete_own_message|PGRST202|42883|function/i.test(`${rpc.error.code || ""} ${rpc.error.message || ""}`)) fail(rpc.error);
+    const { data: current, error: readError } = await db.from("messages").select("metadata,role").eq("id", id).eq("user_id", user).single();
+    if (readError) fail(readError);
+    if (current.role !== "user") throw new AgentApiError(403, "not_own_message", "Only your own messages can be deleted");
+    if (current.metadata?.deleted_at) return {};
+    const metadata = { ...(current.metadata && typeof current.metadata === "object" ? current.metadata : {}), deleted_at: new Date().toISOString(), images: [] };
+    const { data, error } = await withTimeout<any>(db.from("messages").update({ content: "", metadata }).eq("id", id).eq("user_id", user).eq("role", "user").select("id").maybeSingle(), 15_000, "Deleting timed out. Try again.");
+    if (error) fail(error);
+    if (!data) throw new AgentApiError(404, "not_found", "Message not found");
+    return {};
+  },
+  /** Safe reply retry: never inserts a new user message and never starts a
+   *  second run while one is still alive server-side — it re-attaches to the
+   *  in-progress reply, reclaims a stale one, or only then starts fresh. */
+  retryReply: async (id: string) => {
+    if (running.has(id)) return { status: "running" as const };
+    const { data: rows } = await withTimeout<any>(db.from("messages").select("id,role,content,metadata,created_at").eq("conversation_id", id).order("created_at", { ascending: false }).limit(6), 15_000, "Retry check timed out. Try again.");
+    const list = (rows ?? []) as any[];
+    const inProgress = list.find((m) => m.role === "assistant" && m.metadata?.in_progress === true);
+    if (inProgress && isFreshProgress(inProgress.metadata)) { watchSavedReply(id, inProgress.id); return { status: "running" as const }; }
+    if (inProgress) {
+      const transcript = (Array.isArray(inProgress.metadata.transcript) ? inProgress.metadata.transcript : []) as RawEvent[];
+      const claim = newLive();
+      running.set(id, claim);
+      const ok = await reclaimStaleReply(id, inProgress.id, transcript, inProgress.created_at).catch(() => false);
+      if (ok) { void startReply(id, claim).catch(() => {}); return { status: "running" as const }; }
+      if (running.get(id) === claim) running.delete(id);
+    }
+    const last = list.find((m) => !isInternalMessage(m.metadata) && !m.metadata?.deleted_at);
+    if (last?.role !== "user") return { status: "idle" as const };
+    const claim = newLive();
+    running.set(id, claim);
+    void startReply(id, claim).catch(() => {});
+    return { status: "running" as const };
   },
   requests: async (_id: string) => ({ requests: [] as AgentRequest[], sessions: [] as any[] }),
   tasks: async () => ({ tasks: [] as { id: string; agentId: string; title: string | null; attention: string; statusLine: string | null; openRequests: number; helpers: number; lastActivityAt: string }[] }),
@@ -530,7 +654,7 @@ export const agentApi = {
   media: async (p: { kind: "image" | "video"; prompt: string; aspect?: string; duration?: number; model?: string; idempotencyKey?: string }): Promise<{ runId: string; token: string; model: string; status: string }> => {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw new AgentApiError(401, "unauthorized", "Sign in required");
-    const response = await fetch("/api/agent/media", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify(p) });
+    const response = await fetchWithTimeout("/api/agent/media", { timeoutMs: 30_000, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify(p) });
     const body = await response.json();
     if (!response.ok) throw new AgentApiError(response.status, body.error?.code || "media_failed", body.error?.message || "Media generation failed");
     return body;
@@ -538,7 +662,7 @@ export const agentApi = {
 };
 
 export async function mediaStatus(runId: string, token: string) {
-  const response = await fetch(`/api/public/media-status/${encodeURIComponent(runId)}?t=${encodeURIComponent(token)}`);
+  const response = await fetchWithTimeout(`/api/public/media-status/${encodeURIComponent(runId)}?t=${encodeURIComponent(token)}`, { timeoutMs: 15_000 });
   const body = await response.json();
   if (!response.ok) throw new AgentApiError(response.status, "media_status_failed", body.error || "Could not check media");
   return body as { status: string; urls: string[]; error?: string };
@@ -553,8 +677,13 @@ export type RawEvent = {
   at?: string;
   voiceOrigin?: "recording";
   recordingId?: string;
+  morning?: import("@/lib/ceyo/morningRecord").MorningMessageMeta;
   messageId?: string;
   pinned?: boolean;
+  /** Local send state for optimistic user messages. */
+  delivery?: "sending" | "failed";
+  edited?: boolean;
+  deleted?: boolean;
   parts?: any[];
   part?: any;
   content?: any[];
