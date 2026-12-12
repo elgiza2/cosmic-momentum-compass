@@ -369,20 +369,30 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
   };
   // Drag the whole conversation sideways to peek at every message's time.
   const column = useRef<HTMLDivElement>(null);
-  const peek = useRef<{ x: number; y: number; on: boolean | null } | null>(null);
+  const peek = useRef<{ id: number; x: number; y: number; rtl: boolean; on: boolean | null } | null>(null);
+  const peekEnd = () => {
+    const el = column.current;
+    if (el) { el.style.transition = "transform .3s cubic-bezier(.22,1,.36,1)"; el.style.transform = ""; el.style.willChange = ""; }
+    peek.current = null;
+  };
   const peekProps = {
-    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType !== "mouse") peek.current = { x: e.clientX, y: e.clientY, on: null }; },
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" || peek.current || !column.current) return;
+      peek.current = { id: e.pointerId, x: e.clientX, y: e.clientY, rtl: getComputedStyle(column.current).direction === "rtl", on: null };
+    },
     onPointerMove: (e: React.PointerEvent) => {
-      const p = peek.current; const el = column.current; if (!p || !el) return;
-      const rtl = getComputedStyle(el).direction === "rtl";
-      const dx = (e.clientX - p.x) * (rtl ? 1 : -1); const dy = e.clientY - p.y;
+      const p = peek.current; const el = column.current; if (!p || !el || e.pointerId !== p.id) return;
+      const dx = (e.clientX - p.x) * (p.rtl ? 1 : -1); const dy = e.clientY - p.y;
       if (p.on === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) p.on = dx > 0 && dx > Math.abs(dy) * 1.4;
       if (!p.on) return;
-      const pull = Math.min(76, Math.max(0, dx));
-      el.style.transition = "none"; el.style.transform = `translateX(${rtl ? pull : -pull}px)`;
+      // 1:1 to 56px, then rubber-band — no hard stop at the edge.
+      const raw = Math.max(0, dx);
+      const pull = raw <= 56 ? raw : Math.min(76, 56 + (raw - 56) * 0.3);
+      el.style.transition = "none"; el.style.willChange = "transform";
+      el.style.transform = `translate3d(${p.rtl ? pull : -pull}px,0,0)`;
     },
-    onPointerUp: () => { const el = column.current; if (el) { el.style.transition = ""; el.style.transform = ""; } peek.current = null; },
-    onPointerCancel: () => { const el = column.current; if (el) { el.style.transition = ""; el.style.transform = ""; } peek.current = null; },
+    onPointerUp: peekEnd,
+    onPointerCancel: peekEnd,
   };
 
   const send = async (followUp?: string) => {
