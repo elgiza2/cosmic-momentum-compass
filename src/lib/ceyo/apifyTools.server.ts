@@ -26,7 +26,7 @@ export function apifyTools(ctx: { db: SupabaseClient; userId: string; signal: Ab
   };
   // Signed, persisted owner references cannot be forged through user-editable documents.
   const sign = async (actor: string, run: string, dataset: string) => {
-    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const secret = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY);
     if (!secret) throw new Error("Private run tracking is unavailable.");
     const encoder = new TextEncoder();
     const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);

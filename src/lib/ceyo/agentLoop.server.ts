@@ -336,7 +336,7 @@ function fetchSignal(signal: AbortSignal, ms: number): { signal: AbortSignal; do
  * provider's Retry-After before trying again, so the reply continues instead of failing.
  */
 export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: string, signal: AbortSignal, maxWaitMs = 120_000, authorizedBackup = process.env.CEREBRAS_INDEPENDENT_BACKUP_ALLOWED === "true", coarenaModels: string[] = [COARENA_MODEL]): Promise<Response> {
-  if (!keys.length) throw new Error(`AI is not configured: no provider keys (key pool ${process.env.SUPABASE_SERVICE_ROLE_KEY ? "reachable but empty/all cooling down" : "unreachable — SUPABASE_SERVICE_ROLE_KEY missing in server secrets"}; no CEREBRAS_API_KEY/COARENA_API_KEY env fallback)`);
+  if (!keys.length) throw new Error(`AI is not configured: no provider keys (key pool ${(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY) ? "reachable but empty/all cooling down" : "unreachable — SUPABASE_SERVICE_ROLE_KEY/CEYO_SERVICE_ROLE_KEY missing in server secrets"}; no CEREBRAS_API_KEY/COARENA_API_KEY env fallback)`);
   // Chat templates reject system messages anywhere but first; merge them all up front.
   const body = normalizeProviderBody(rawBody);
   // One provider request — every key/model rotation and rate-limit wait

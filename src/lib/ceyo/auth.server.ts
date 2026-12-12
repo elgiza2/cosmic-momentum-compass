@@ -9,7 +9,7 @@ export async function authenticate(request: Request) {
   // the browser bundle (see supabaseServerConfig), so a host that only set
   // the browser VITE_* vars must not break every /api route (chat, billing,
   // usage, integrations). Server env vars still win when present.
-  const url = process.env.SUPABASE_URL || SUPABASE_URL;
+  const url = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL) || SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY || SUPABASE_PUBLISHABLE_KEY;
   const db = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
