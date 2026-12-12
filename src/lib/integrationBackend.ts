@@ -67,10 +67,17 @@ export async function loadIntegrationConnections(catalog: Integration[]): Promis
   }
   const connectedApps: Record<string, boolean> = {};
   const appMeta: Record<string, IntegrationMeta> = {};
+  // Index accounts once (catalogue is 2,259 rows; per-row filter was O(n·m)).
+  const bySlug = new Map<string, IntegrationAccount[]>();
+  for (const account of accounts) {
+    if (account.status !== "ACTIVE") continue;
+    const list = bySlug.get(account.app) || [];
+    list.push(account); bySlug.set(account.app, list);
+  }
   for (const integration of catalog) {
-    const matches = accounts.filter((a) => a.app === integrationSlug(integration.app) && a.status === "ACTIVE");
+    const matches = bySlug.get(integrationSlug(integration.app)) || [];
     connectedApps[integration.app] = matches.length > 0;
-    appMeta[integration.app] = { accounts: matches, account_name: matches.map((a) => a.label).join(", ") };
+    if (matches.length) appMeta[integration.app] = { accounts: matches, account_name: matches.map((a) => a.label).join(", ") };
   }
   return { connectedApps, appMeta, accounts };
 }
@@ -128,6 +135,6 @@ export async function waitForConnectionRefresh(refresh: () => Promise<boolean>, 
 export type { AppPermissions, IntegrationPermissions, PermissionMode } from "./ceyo/integrationPermissions";
 export { resolvePermissions } from "./ceyo/integrationPermissions";
 export async function loadIntegrationPermissions() { return integrationPermissions(); }
-export async function setIntegrationPermission(app: string, kind: "read" | "write" | "background", mode: "allow" | "ask") {
+export async function setIntegrationPermission(app: string, kind: "read" | "write" | "background", mode: "allow" | "ask" | "deny") {
   await integrationPermissionSet({ data: { app: integrationSlug(app), kind, mode } });
 }
