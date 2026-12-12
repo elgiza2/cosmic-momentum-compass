@@ -21,10 +21,10 @@
 .cn-row-copy strong{display:block;font-size:16px;font-weight:500;overflow-wrap:break-word}
 .cn-row-copy small{display:block;color:#a8a49c;font-size:13.5px;line-height:1.35;margin-top:2px}
 .cn-link{color:#5b9cf5;font-size:15px;flex:none}
-.cn-logo{width:40px;height:40px;border-radius:11px;background:#fff;display:grid;place-items:center;overflow:hidden;flex:none;position:relative}
-.cn-logo-lg{width:76px;height:76px;border-radius:20px}
+.cn-logo{display:grid;place-items:center;flex:none;line-height:0}
+
 .cn-featured .cn-row{align-items:flex-start}
-.cn-featured .cn-logo{order:2;width:52px;height:52px;border-radius:14px}
+.cn-featured .cn-logo{order:2}
 .cn-detail-hero{text-align:center;padding:18px 0 6px}
 .cn-detail-hero .cn-logo{margin:0 auto}
 .cn-detail-hero h2{font-size:26px;margin:14px 0 6px}
