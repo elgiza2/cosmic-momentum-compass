@@ -249,3 +249,39 @@ are unaffected (they run through the agent worker). `livekit-server-sdk`
    Telegram admin (needs a schema change); per-call usage charging via a
    worker→server hook.
 6. **GitHub + Vercel preview (Dec 10, 2026).** Branch `fix/livekit-voice` is pushed (PR #13, open, NOT merged, main untouched). Vercel project `cosmic-momentum-guide` (prj_qs7TBKERgXmtej0sYXwppomlMw8Y) is linked to the repo; pushes to this branch auto-deploy as **preview** deployments (the Vercel API cannot create previews — only git pushes trigger them). Env vars are set on the Vercel project as Preview, branch-scoped to `fix/livekit-voice`: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (rotated pair, values never stored), `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (copied from the Supabase dashboard — Lovable's link to the Supabase project is broken, "project may have been deleted", but the project kcrssdgsefhpzoidlhhm is alive; the link needs relinking in Lovable separately). `vercel.json` CSP `connect-src` allows `https://*.livekit.cloud` + `wss://*.livekit.cloud` (commit eb6abef). Merge through github.com in the browser when Hamza approves — merging syncs to Lovable (production).
+
+## Phase 4 (2026-12-12) — voice linked to chat: worker redeploy
+
+The worker now sends every spoken turn to the app's signed
+`/api/voice-turn` endpoint instead of running its own search-only loop, so
+voice shares the chat brain (bot, memory, tools, cards, approvals) and the
+full call transcript is saved in the same conversation. Redeploy steps for
+the main agent (no values in chat/reports — names only):
+
+1. **App first:** publish the app build containing `/api/voice-turn` and the
+   new `/api/livekit-call` (identity-only dispatch). Apply
+   `docs/sql/20261212-voice-phase4.sql` in the Supabase SQL editor (after the
+   Phase 0/1, 2, 3 files), run its VERIFY probes. Metering is fail-soft
+   until applied; calls work either way.
+2. **Secrets (names only):** the worker signs turns with
+   `CEYO_VOICE_TURN_SECRET` when set on both sides, otherwise a key derived
+   from the existing `LIVEKIT_API_SECRET` (already a worker secret) — so no
+   new secret is required. To use a dedicated one: set
+   `CEYO_VOICE_TURN_SECRET` in the app server env AND
+   `lk agent secret set CEYO_VOICE_TURN_SECRET=<value>` (value never in
+   chat). Optional: `CEYO_APP_ORIGIN` in the app env when the public origin
+   differs from the request origin (the dispatch carries
+   `<origin>/api/voice-turn` to the worker).
+3. **Redeploy the worker:** from the worktree root (livekit.toml present):
+   `lk agent deploy` — this rebuilds `src/lib/livekit/agent-worker.ts`
+   (agent `ceyo-voice-agent`). Confirm the deploy reports the new version
+   running; `lk agent status` should show it active.
+4. **Verify after deploy:** start a voice call from a bot chat; the greeting
+   is spoken immediately in the user's language and appears in chat; ask by
+   voice for a web search — the answer is spoken and the tool card + full
+   transcript appear in the same chat during the call and remain after
+   hanging up; interrupt mid-answer (barge-in) — speech stops at once;
+   a second concurrent call is rejected; Arabic uses the Maryam voice.
+   If the turn endpoint is unreachable the worker falls back to honest
+   Inference-only conversation (no tool claims) — treat that as a deploy
+   fault to fix, not normal operation.
