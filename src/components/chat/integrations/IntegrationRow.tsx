@@ -10,10 +10,18 @@ import type { Integration } from "@/lib/integrationsData";
  *  Simple Icons / favicon fallbacks win instead of a placeholder that loads. */
 const PLACEHOLDER_LOGO_SLUGS = new Set([
   "fraudlabs_pro", "test_app", "humanitix", "stripe", "productboard", "addresszen", "aha", "ambee",
-  "drop_to_cdn", "ebay", "etincel_mcp", "filetopdf", "genderize", "genter", "get_transcribe",
+  "drop_to_cdn", "etincel_mcp", "filetopdf", "genderize", "genter", "get_transcribe",
   "glide_mcp", "goodapi_plant_trees", "ignav_flights", "ignav_flights_mcp", "moonclerk", "open_table",
   "outbound_dev", "ploid", "productboard_mcp", "productnow_mcp", "recraft_mcp", "shorten_rest",
   "spider", "spider_mcp", "stripe_mcp", "supermemory", "tiingo", "vibe_prospecting_mcp",
+  // Visual audit Dec 12 2026: Composio serves its grey fallback-grid
+  // placeholder (azure, lambdatest, zapier, evernote, anthropic + *_mcp
+  // below) or the parent-company logo (jira/confluence = Atlassian "A")
+  // for these — a placeholder "loads" fine, so without skipping it the
+  // real-brand fallbacks never get a chance and the wrong icon sticks.
+  "azure", "lambdatest", "zapier", "evernote", "anthropic", "jira", "confluence", "ebay",
+  "aginera_mcp", "atlier_mcp", "bluemetal_mcp", "buzzsearch_mcp", "cdbx_mcp", "celesto_mcp",
+  "commercializer_mcp", "contentmaschine_mcp", "fabeo_mcp", "krea_mcp", "paragraph_mcp", "salespeak_mcp",
 ]);
 
 /** Simple Icons slug differs from the toolkit slug for these brands. */
@@ -30,7 +38,7 @@ const DOMAIN_OVERRIDES: Record<string, string> = {
   googlesheets: "sheets.google.com", googledocs: "docs.google.com", outlook: "outlook.com",
   slack: "slack.com", notion: "notion.so", microsoft_teams: "teams.microsoft.com", zoom: "zoom.us",
   dropbox: "dropbox.com", github: "github.com", gitlab: "gitlab.com", linear: "linear.app",
-  jira: "atlassian.com", trello: "trello.com", asana: "asana.com", airtable: "airtable.com",
+  jira: "jira.atlassian.com", confluence: "atlassian.com", lambdatest: "lambdatest.com", trello: "trello.com", asana: "asana.com", airtable: "airtable.com",
   figma: "figma.com", canva: "canva.com", instagram: "instagram.com", facebook: "facebook.com",
   twitter: "x.com", linkedin: "linkedin.com", youtube: "youtube.com", whatsapp: "whatsapp.com",
   telegram: "telegram.org", discord: "discord.com", spotify: "spotify.com", salesforce: "salesforce.com",
@@ -63,19 +71,19 @@ const FULL_BLEED_SLUGS = new Set([
   "microsoft_teams", "skype", "viber", "signal", "line", "wechat", "kakao", "vk",
   "eight_sleep", "withings", "fitbit", "strava", "myfitnesspal", "headspace", "calm",
   "uber", "lyft", "airbnb", "booking_com", "expedia", "doordash", "ubereats", "deliveroo",
-  "amazon", "ebay", "etsy", "walmart", "target", "best_buy", "ikea", "nike", "adidas",
+  "amazon", "etsy", "walmart", "target", "best_buy", "ikea", "nike", "adidas",
   "paypal", "venmo", "cash_app", "coinbase", "binance", "robinhood", "revolut", "wise",
   "dropbox", "box", "evernote", "todoist", "trello", "asana", "monday", "clickup", "miro",
   "figma", "canva", "adobe", "photoshop", "illustrator", "premiere_pro", "after_effects",
-  "github", "gitlab", "docker", "kubernetes", "aws", "azure", "google_cloud", "firebase",
+  "github", "gitlab", "docker", "kubernetes", "aws", "google_cloud", "firebase",
   "openai", "anthropic", "perplexityai", "hugging_face", "replicate", "elevenlabs",
   "salesforce", "hubspot", "zendesk", "intercom", "freshdesk", "pipedrive", "zoho",
   "shopify", "wordpress", "webflow", "wix", "squarespace", "mailchimp", "sendgrid", "twilio",
-  "zoom", "calendly", "typeform", "zapier", "make", "airtable", "linear", "jira", "confluence",
+  "zoom", "calendly", "typeform", "zapier", "make", "airtable", "linear",
   "notion", "slack", "outlook", "microsoft_outlook", "onedrive", "sharepoint",
   "open_table", "opentable", "yelp", "tripadvisor", "duolingo", "quizlet", "coursera", "udemy",
   "steam", "epic_games", "playstation", "xbox", "nintendo", "roblox", "minecraft",
-  "meta_ads", "google_ads", "google_analytics", "tiktok_ads", "snapchat_ads",
+  "tiktok_ads", "snapchat_ads",
 ]);
 const appSlugOf = (item: Integration) => (item.app || item.id || "").toLowerCase();
 export const isFullBleedBrand = (item: Integration) => FULL_BLEED_SLUGS.has(appSlugOf(item));
@@ -111,9 +119,9 @@ function logoSources(item: Integration): string[] {
 const logoCache = new Map<string, string>();
 const bleedCache = new Map<string, boolean>();
 try {
-  const saved = JSON.parse(localStorage.getItem("ceyo-logo-cache") || "{}") as Record<string, string>;
+  const saved = JSON.parse(localStorage.getItem("ceyo-logo-cache-v2") || "{}") as Record<string, string>;
   for (const [k, v] of Object.entries(saved)) logoCache.set(k, v);
-  const bleed = JSON.parse(localStorage.getItem("ceyo-logo-bleed") || "{}") as Record<string, boolean>;
+  const bleed = JSON.parse(localStorage.getItem("ceyo-logo-bleed-v2") || "{}") as Record<string, boolean>;
   for (const [k, v] of Object.entries(bleed)) bleedCache.set(k, v);
 } catch { /* private mode */ }
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -122,8 +130,8 @@ function persistLogoCaches() {
   persistTimer = setTimeout(() => {
     persistTimer = null;
     try {
-      localStorage.setItem("ceyo-logo-cache", JSON.stringify(Object.fromEntries([...logoCache].slice(-400))));
-      localStorage.setItem("ceyo-logo-bleed", JSON.stringify(Object.fromEntries([...bleedCache].slice(-400))));
+      localStorage.setItem("ceyo-logo-cache-v2", JSON.stringify(Object.fromEntries([...logoCache].slice(-400))));
+      localStorage.setItem("ceyo-logo-bleed-v2", JSON.stringify(Object.fromEntries([...bleedCache].slice(-400))));
     } catch { /* full */ }
   }, 800);
 }
@@ -176,7 +184,16 @@ export const IntegrationLogo = memo(function IntegrationLogo({ item, size = 40 }
             // Tiny placeholder images "load" fine; reject them so the
             // next fallback (real brand mark) gets its chance.
             const img = e.currentTarget;
-            if (img.naturalWidth > 0 && img.naturalWidth <= 16 && idx < sources.length - 1) { setIdx(idx + 1); return; }
+            // Tiny placeholders "load" fine; so do 16-32px favicons, which
+            // stretch blurry across the full-bleed tile (WhatsApp 23px,
+            // Zoom/GitHub/Dropbox 32px — visual audit Dec 12). Reject both
+            // so the crisp catalogue SVG fallback gets its chance.
+            const tooSmall = img.naturalWidth > 0 && (img.naturalWidth <= 16 || (isFaviconSource(src) && img.naturalWidth <= 32));
+            if (tooSmall && idx < sources.length - 1) {
+              // Skip the other favicon mirrors too — same tiny image.
+              const next = isFaviconSource(src) ? sources.findIndex((x, i) => i > idx && !isFaviconSource(x)) : idx + 1;
+              setIdx(next > idx ? next : idx + 1); return;
+            }
             setLoaded(true); rememberLogo(item.app, src);
             // No runtime corner-probe: it re-downloaded every unknown icon
             // and ran canvas work during scroll (lag). Known full-bleed
