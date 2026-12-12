@@ -7,11 +7,38 @@ export const Route = createFileRoute("/api/call-followup")({ server: { handlers:
     const { authenticate } = await import("@/lib/ceyo/auth.server");
     const auth = await authenticate(request).catch(() => null);
     if (!auth) return new Response("Unauthorized", { status: 401 });
-    const parsed = z.object({ callId: z.string().uuid(), conversationId: z.string().uuid().nullable().optional(), botId: z.string().uuid(), kind: z.enum(["voice", "video"]), language: z.string().max(20), turns: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().min(1).max(4000) })).min(1).max(100) }).safeParse(await request.json().catch(() => null));
+    const parsed = z.object({ callId: z.string().uuid(), conversationId: z.string().uuid().nullable().optional(), botId: z.string().uuid(), kind: z.enum(["voice", "video"]), language: z.string().max(20), savedLive: z.boolean().optional(), durationSeconds: z.number().min(0).max(4 * 3600).optional(), turns: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().min(1).max(4000) })).max(100) }).safeParse(await request.json().catch(() => null));
     if (!parsed.success) return new Response("Invalid call", { status: 400 });
     const input = parsed.data;
-    if (!hasCallConversation(input.turns.map(t => ({ role: t.role === "user" ? "user" : "assistant", text: t.text || "" })))) return new Response(null, { status: 204 });
     const { db, userId } = auth;
+    if (input.savedLive) {
+      // Phase 4 voice: every turn already saved live in the chat by the
+      // signed voice-turn endpoint. Only record duration/metering as a
+      // fallback (the worker's end report wins; insert-ignore keeps it)
+      // and refresh — never a duplicate summary message.
+      const { data: bot } = await db.from("bots").select("id").eq("id", input.botId).eq("owner_id", userId).maybeSingle();
+      if (!bot) return new Response("Not found", { status: 404 });
+      let conversationId = input.conversationId || null;
+      if (conversationId) {
+        const { data: conv } = await db.from("conversations").select("id,group_id").eq("id", conversationId).eq("user_id", userId).maybeSingle();
+        if (!conv) return new Response("Not found", { status: 404 });
+        await db.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId).eq("user_id", userId);
+        try {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { estimateVoiceCostUsd } = await import("@/lib/livekit/session");
+          const duration = Math.round(input.durationSeconds || 0);
+          await (supabaseAdmin as any).from("voice_call_sessions").upsert({
+            id: input.callId, user_id: userId, bot_id: input.botId,
+            conversation_id: conversationId, group_id: conv.group_id,
+            ended_at: new Date().toISOString(), duration_seconds: duration,
+            est_cost_usd: estimateVoiceCostUsd(duration), language: input.language,
+            metadata: { source: "client-followup" },
+          }, { onConflict: "id", ignoreDuplicates: true });
+        } catch { /* metering table pending; call already saved in chat */ }
+      }
+      return Response.json({ conversationId, savedLive: true });
+    }
+    if (!hasCallConversation(input.turns.map(t => ({ role: t.role === "user" ? "user" : "assistant", text: t.text || "" })))) return new Response(null, { status: 204 });
     const { data: bot, error: botError } = await db.from("bots").select("id,name").eq("id", input.botId).eq("owner_id", userId).maybeSingle();
     if (botError || !bot) return new Response("Not found", { status: 404 });
     let conversationId = input.conversationId;

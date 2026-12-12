@@ -11,9 +11,22 @@ export const Route = createFileRoute("/api/ceyo-task")({ server: { handlers: {
     if (!job) return Response.json({ error: "Not found" }, { status: 404 });
     const action = parsed.data.action ?? "status";
     if (action === "cancel" || action === "resume") {
+      // Legacy tracked records (Phase 2 fail-soft) cancel/resume here too,
+      // with the same bot confirmation message in the chat.
+      if (job.status === "tracked" || job.status === "tracked_waiting") {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const registry = await import("@/lib/ceyo/taskRegistry.server");
+        if (action === "cancel") {
+          await supabaseAdmin.from("agent_jobs").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", auth.userId);
+          await registry.postBotTaskUpdate(supabaseAdmin, { ...job, user_id: auth.userId }, "cancelled");
+          return Response.json({ done: true, status: "cancelled", conversationId: job.conversation_id }, { headers: { "Cache-Control": "no-store" } });
+        }
+        await supabaseAdmin.from("agent_jobs").update({ status: "tracked", error: null, updated_at: new Date().toISOString() }).eq("id", job.id).eq("user_id", auth.userId);
+        return Response.json({ done: false, status: "tracked", conversationId: job.conversation_id }, { headers: { "Cache-Control": "no-store" } });
+      }
       const jobs = await import("@/lib/ceyo/backgroundJobs.server");
       const result = action === "cancel"
-        ? await jobs.cancelBackgroundJob(job.id, auth.userId)
+        ? await jobs.cancelBackgroundJob(job.id, auth.userId, new URL(request.url).origin)
         : await jobs.resumeBackgroundJob(job.id, auth.userId, new URL(request.url).origin);
       return Response.json({ done: ["completed", "failed", "cancelled"].includes(result.status), status: result.status, conversationId: job.conversation_id }, { headers: { "Cache-Control": "no-store" } });
     }
