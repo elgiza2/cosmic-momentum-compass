@@ -5,8 +5,8 @@ import { z } from "zod";
 export const emailHasAccount = createServerFn({ method: "POST" })
   .inputValidator(z.object({ email: z.string().trim().toLowerCase().email().max(254) }))
   .handler(async ({ data }) => {
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const url = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL);
+    const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY);
     if (!url || !key) return { known: false, exists: false };
     try {
       const res = await fetch(`${url}/auth/v1/admin/users?filter=${encodeURIComponent(data.email)}&per_page=50`, {
