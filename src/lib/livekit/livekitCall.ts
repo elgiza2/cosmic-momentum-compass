@@ -59,7 +59,17 @@ export async function startLivekitCall(opts: LiveCallOptions): Promise<RealtimeC
   void ctx.resume().catch(() => {});
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone is unavailable in this browser.");
   const meter: AnalyserNode | null = typeof ctx.createAnalyser === "function" ? ctx.createAnalyser() : null;
-  if (meter) { meter.fftSize = 512; meter.connect(ctx.destination); }
+  // Silent tap: the audible path is the track's own <audio> element (below).
+  // Routing a remote WebRTC track only through WebAudio is silent on
+  // Chrome/Android unless an element is also playing it — that was the
+  // "call connects, agent speaks, user hears nothing" bug.
+  if (meter) {
+    meter.fftSize = 512;
+    if (typeof ctx.createGain === "function") {
+      const mute = ctx.createGain(); mute.gain.value = 0;
+      meter.connect(mute); mute.connect(ctx.destination);
+    }
+  }
   const meterData = new Uint8Array(512);
 
   let ended = false;
@@ -91,18 +101,21 @@ export async function startLivekitCall(opts: LiveCallOptions): Promise<RealtimeC
   let agentTrack: Track | null = null;
   let joinTimer: ReturnType<typeof setTimeout> | undefined;
 
+  let agentEl: HTMLMediaElement | null = null;
   const attachAgentTrack = (track: Track) => {
     agentTrack = track;
+    // Audible path: the track's own element (LiveKit's supported playback).
+    agentEl = track.attach();
+    agentEl.autoplay = true;
+    void agentEl.play().catch(() => {});
+    void room.startAudio?.().catch(() => {});
+    // Meter tap only (silent gain above) for the speaking ring.
     const stream = new MediaStream([track.mediaStreamTrack]);
     agentStream = stream;
     try {
       agentSource = ctx.createMediaStreamSource(stream);
-      agentSource.connect(meter ?? ctx.destination);
-    } catch {
-      // Fallback: let the track play through its own element.
-      const el = track.attach();
-      el.play().catch(() => {});
-    }
+      if (meter) agentSource.connect(meter);
+    } catch { /* ring just won't move; audio still plays via element */ }
     setPhase("listening");
   };
 
@@ -128,6 +141,11 @@ export async function startLivekitCall(opts: LiveCallOptions): Promise<RealtimeC
   room.on(RoomEvent.Disconnected, () => { if (!ended) fail("Call connection dropped. Try again."); });
 
   await withTimeout(room.connect(body.url, body.token), CONNECT_TIMEOUT_MS, "Call connection timed out. Please retry.", opts.signal);
+  void room.startAudio?.().catch(() => {});
+  // Publish the mic NOW, not after the agent joins: the agent's session
+  // binds to the participant's tracks, and a late mic left it deaf
+  // (worker logs: trackPublications: [] on every call).
+  await room.localParticipant.setMicrophoneEnabled(true);
 
   // The agent joins on dispatch; wait for its audio before calling the call live.
   await withTimeout(
@@ -141,8 +159,6 @@ export async function startLivekitCall(opts: LiveCallOptions): Promise<RealtimeC
     "Voice agent did not join. Please retry.",
     opts.signal,
   );
-
-  await room.localParticipant.setMicrophoneEnabled(true);
 
   // Speaking phase follows the agent's real loudness (the FloatingVoice ring polls level()).
   let speaking = false;
@@ -173,6 +189,7 @@ export async function startLivekitCall(opts: LiveCallOptions): Promise<RealtimeC
     room.off(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed);
     room.off(RoomEvent.DataReceived, onData);
     try { agentSource?.disconnect(); } catch { /* gone */ }
+    try { agentEl?.pause(); agentEl?.remove(); } catch { /* gone */ }
     try { meter?.disconnect(); } catch { /* gone */ }
     agentStream?.getTracks().forEach((t) => t.stop());
     void room.disconnect();
@@ -185,8 +202,9 @@ export async function startLivekitCall(opts: LiveCallOptions): Promise<RealtimeC
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         // A WebView's resume() may never settle without a gesture: never hang the caller.
-        await Promise.race([ctx.resume(), new Promise<void>((r) => { timer = setTimeout(r, 3000); })]);
-        return !ended && ctx.state === "running";
+        await Promise.race([Promise.all([ctx.resume(), room.startAudio?.()]), new Promise<void>((r) => { timer = setTimeout(r, 3000); })]);
+        void agentEl?.play().catch(() => {});
+        return !ended && (ctx.state === "running" || room.canPlaybackAudio);
       } catch { return false; } finally { clearTimeout(timer); }
     },
     level,
