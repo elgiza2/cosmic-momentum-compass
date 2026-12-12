@@ -12,11 +12,13 @@ const FALLBACK_URL = "https://kcrssdgsefhpzoidlhhm.supabase.co";
 const FALLBACK_PUBLISHABLE_KEY =
   "sb_publishable_qoVkpETZyG-dHOq_XYnFPw_vrxR_aJC";
 
+// Lovable reserves SUPABASE_* secret names, so CEYO_* aliases are accepted
+// everywhere server-side (CEYO_SUPABASE_URL / CEYO_SERVICE_ROLE_KEY).
 export const SUPABASE_URL: string =
-  FALLBACK_URL;
+  process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL || FALLBACK_URL;
 
 export const SUPABASE_PUBLISHABLE_KEY: string = FALLBACK_PUBLISHABLE_KEY;
 
 /** Optional — present only when the deployment configured it. */
 export const SUPABASE_SERVICE_ROLE_KEY: string | undefined =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || undefined;
+  (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY) || undefined;
