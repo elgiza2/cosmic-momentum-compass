@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Integration } from "./integrationsData";
 import { integrationAccounts, integrationConnect, integrationConnectOAuthApp, integrationDisconnect, integrationPermissions, integrationPermissionSet, integrationToolkits } from "./ceyo/integrations.functions";
 
-export type ToolkitInfo = { slug: string; name: string; description: string; logo?: string; categories: string[]; available?: boolean; authType?: Integration["authType"]; docsUrl?: string };
+export type ToolkitInfo = { slug: string; name: string; description: string; logo?: string; categories: string[]; available?: boolean; authType?: Integration["authType"]; docsUrl?: string; domain?: string };
 export type NeedsOAuthApp = { slug: string; scheme: string; fields: { name: string; label: string; secret?: boolean }[]; docsUrl?: string };
 
 /** Map one Composio toolkit onto the catalogue row shape, enriching from the
@@ -16,7 +16,7 @@ export function toolkitToIntegration(toolkit: ToolkitInfo, enrichment?: Integrat
     categories: toolkit.categories,
     app: toolkit.slug,
     type: "oauth",
-    domain: enrichment?.domain,
+    domain: toolkit.domain || enrichment?.domain,
     logoUrl: toolkit.logo || `https://logos.composio.dev/api/${toolkit.slug}`,
     available: toolkit.available !== false,
     authType: toolkit.authType,
