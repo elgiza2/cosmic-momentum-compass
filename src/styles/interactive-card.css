@@ -1,0 +1,41 @@
+/* Rich interactive chat card — clean, pink accent, dark/light via ag tokens. */
+.icard{width:100%;max-width:440px;border:1px solid var(--ag-line);border-radius:22px;background:var(--ag-surface);box-shadow:var(--ag-shadow);overflow:hidden;color:var(--ag-ink)}
+.icard__media{position:relative;aspect-ratio:16/10;background:linear-gradient(135deg,#ec489922,#ec489908);overflow:hidden;animation:icard-in .32s ease both}
+.icard__media[data-dir="-1"]{animation-name:icard-in-r}
+.icard__media img{width:100%;height:100%;object-fit:cover;display:block}
+.icard__placeholder{position:absolute;inset:0;display:grid;place-items:center;color:#ec4899}
+.icard__badge{position:absolute;top:12px;inset-inline-start:12px;background:rgba(0,0,0,.55);color:#fff;backdrop-filter:blur(8px);padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600}
+.icard__price{position:absolute;bottom:12px;inset-inline-end:12px;background:#ec4899;color:#fff;padding:6px 12px;border-radius:999px;font-size:14px;font-weight:700;box-shadow:0 6px 18px #ec489955}
+.icard__nav{position:absolute;top:50%;translate:0 -50%;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.5);color:#fff;backdrop-filter:blur(8px);border:0;cursor:pointer}
+.icard__nav--prev{inset-inline-start:10px}.icard__nav--next{inset-inline-end:10px}
+.icard__body{padding:14px 16px 16px;animation:icard-in .32s ease both}
+.icard__body[data-dir="-1"]{animation-name:icard-in-r}
+@keyframes icard-in{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes icard-in-r{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.icard__media,.icard__body{animation:none}}
+.icard__title{font-size:17px;font-weight:700;line-height:1.35}
+.icard__rating{display:flex;align-items:center;gap:2px;margin-top:6px;color:var(--ag-muted);font-size:13px}
+.icard__rating b{margin-inline-start:6px;color:var(--ag-ink)}
+.icard__sub{display:flex;align-items:center;gap:4px;margin-top:5px;color:var(--ag-muted);font-size:13px}
+.icard__details{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.icard__details span{background:var(--ag-soft);border-radius:999px;padding:4px 10px;font-size:12px}
+.icard__dots{display:flex;gap:6px;justify-content:center;margin-top:14px}
+.icard__dots span{width:7px;height:7px;border-radius:99px;background:var(--ag-line);transition:all .25s}
+.icard__dots span[data-on]{width:20px;background:#ec4899}
+.icard__actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.icard__btn{flex:1 1 auto;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;border:1px solid var(--ag-line);background:transparent;color:var(--ag-ink);font-size:14.5px;font-weight:600;cursor:pointer;padding:0 16px}
+.icard__btn:active{transform:scale(.98)}
+.icard__btn--primary{background:#ec4899;border-color:#ec4899;color:#fff;box-shadow:0 8px 20px #ec489944}
+
+.icard__quizhead{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:var(--ag-muted)}
+.icard__progress{height:8px;border-radius:99px;background:var(--ag-soft);margin-top:10px;overflow:hidden}
+.icard__progress span{display:block;height:100%;background:#ec4899;border-radius:99px;transition:width .35s ease}
+.icard__choices{display:grid;gap:8px;margin-top:14px}
+.icard__choice{min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;border:1.5px solid var(--ag-line);background:transparent;color:var(--ag-ink);border-radius:16px;padding:10px 14px;font-size:15px;font-weight:600;cursor:pointer}
+.icard__choice:active{transform:scale(.99)}
+.icard__choice[data-state="right"]{border-color:#22c55e;background:#22c55e1f;color:#16a34a}
+.icard__choice[data-state="wrong"]{border-color:#ef4444;background:#ef44441a;color:#dc2626}
+.icard__choice[data-state="picked"]{border-color:#ec4899;background:#ec48991a}
+.icard__explain{margin-top:10px;font-size:13.5px;color:var(--ag-muted);line-height:1.6}
+.icard__result{display:grid;justify-items:center;gap:10px;text-align:center;padding:18px 0 6px}
+.icard__result p{color:var(--ag-muted);font-size:14px}
