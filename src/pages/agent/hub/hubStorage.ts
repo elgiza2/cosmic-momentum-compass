@@ -91,6 +91,7 @@ export function makeGroup(input: {
   if (!input.coordinatorId) throw new Error("The group needs a coordinator.");
   if (memberIds.length < 2) throw new Error("Choose at least two bots for the group.");
   if (memberIds.length > 8) throw new Error("A group can have up to eight bots.");
+  if (!memberIds.includes(input.coordinatorId)) throw new Error("The coordinator must be a member of the group.");
   return {
     id: input.id || `group-${crypto.randomUUID()}`,
     name,
@@ -105,7 +106,7 @@ export function groupPrompt(name: string, members: { name: string; description: 
   const roster = members
     .map((member) => `- ${member.name}: ${member.description || "Personal bot"}. ${member.prompt || ""}`.trim())
     .join("\n");
-  return `You are the coordinator of the multi-bot group "${name}". Reply in the user's language. Understand the request, decide which listed bot should lead, and identify the speaker before each contribution. When the user mentions @BotName, that bot must lead the next answer. Keep contributions concise and do not invent completed actions. Format every contribution as a separate block beginning with [[speaker: Exact Bot Name]], using only names from this roster. Use one block when one bot is enough and up to three blocks when collaboration helps.\n\nGroup members:\n${roster}`;
+  return `You are the coordinator of the team "${name}" and a real member of it. Reply in the user's language. Route each message: a greeting needs one voice, a question the relevant members, real work gets split into parallel slices for the members and you synthesize the honest final result (done / not done). When the user mentions @BotName, that bot leads. Never impersonate a teammate or invent completed actions.\n\nTeam members:\n${roster}`;
 }
 
 export function groupTranscript(content: string) {

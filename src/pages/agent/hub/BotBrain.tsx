@@ -17,10 +17,10 @@ const KIND_LABEL: Record<string, [string, string]> = {
 };
 const kindOf = (k: string) => (KINDS as readonly string[]).includes(k) ? k : "fact";
 
-export function MemoryBank({ botId }: { botId: string }) {
+export function MemoryBank({ botId, initialItems }: { botId: string; initialItems?: Memory[] }) {
   const ar = useUserLang().startsWith("ar");
   const L = (en: string, a: string) => (ar ? a : en);
-  const [items, setItems] = useState<Memory[] | null>(null);
+  const [items, setItems] = useState<Memory[] | null>(initialItems ?? null);
   const [q, setQ] = useState("");
   const [draft, setDraft] = useState<{ id?: string; content: string; kind: string; onlyThis: boolean } | null>(null);
   const [error, setError] = useState("");
@@ -28,7 +28,7 @@ export function MemoryBank({ botId }: { botId: string }) {
     const { data, error: e } = await db.from("agent_memories").select("id,content,bot_id,kind").or(`bot_id.is.null,bot_id.eq.${botId}`).order("created_at", { ascending: false }).limit(300);
     if (e) setError(e.message); else setItems(data || []);
   };
-  useEffect(() => { void load(); }, [botId]);
+  useEffect(() => { if (!initialItems) void load(); }, [botId]);
   const groups = useMemo(() => {
     const term = q.trim().toLowerCase();
     const list = (items || []).filter((m) => !term || m.content.toLowerCase().includes(term));
@@ -93,18 +93,19 @@ export function MemoryBank({ botId }: { botId: string }) {
 type Custom = { id: string; name: string; description: string; instructions: string; enabled: boolean };
 type SkillDraft = { id?: string; name: string; description: string; instructions: string };
 
-export function SkillsList({ botId }: { botId: string }) {
+export function SkillsList({ botId, initialCustom, initialLook }: { botId: string; initialCustom?: Custom[]; initialLook?: Record<string, unknown> }) {
   const ar = useUserLang().startsWith("ar");
   const L = (en: string, a: string) => (ar ? a : en);
-  const [look, setLook] = useState<Record<string, unknown> | null>(null);
-  const [custom, setCustom] = useState<Custom[] | null>(null);
+  const [look, setLook] = useState<Record<string, unknown> | null>(initialLook ?? null);
+  const [custom, setCustom] = useState<Custom[] | null>(initialCustom ?? null);
   const [draft, setDraft] = useState<SkillDraft | null>(null);
   const [error, setError] = useState("");
   const loadCustom = async () => {
-    const { data, error: e } = await db.from("bot_skills").select("id,name,description,instructions,enabled").eq("bot_id", botId).order("created_at");
+    const { data, error: e } = await db.from("bot_skills").select("id,name,description,instructions,enabled").eq("bot_id", botId).order("created_at").limit(100);
     if (e) setError(e.message); else setCustom(data || []);
   };
   useEffect(() => {
+    if (initialCustom || initialLook) return;
     void db.from("bots").select("look").eq("id", botId).maybeSingle().then(({ data, error: e }: any) => { if (e) setError(e.message); else setLook((data?.look as Record<string, unknown>) || {}); });
     void loadCustom();
   }, [botId]);

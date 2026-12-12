@@ -37,6 +37,8 @@ import {
   CircleAlert,
   Mic,
   AudioLines,
+  WifiOff,
+  RotateCcw,
   MapPin,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -48,7 +50,7 @@ import { InteractiveCard } from "@/components/agent/InteractiveCard";
 import { sanitizeInteractiveCard, cardActionMessage } from "@/lib/ceyo/interactiveCard";
 import { calls } from "@/lib/calls/callStore";
 import { HoldToRecord } from "./HoldToRecord";
-import { VoiceMessage } from "./VoiceControls";
+import { VoiceMessage, MorningVoiceMessage } from "./VoiceControls";
 import { FilePreview } from "./FilePreview";
 import { MediaLightbox } from "@/components/agent/MediaLightbox";
 import { MediaCreator } from "./MediaCreator";
@@ -78,6 +80,9 @@ import { Button } from "@/components/ui/button";
 import { isUsageExhausted, usageMessageText } from "@/lib/ceyo/usage";
 import { isPendingMessageConfirmed } from "@/lib/chat/pendingMessage";
 import { isInterruptedReply } from "./interruptedReply";
+import { askConfirm } from "@/components/common/CeyoConfirm";
+import { useUsage } from "@/hooks/useUsage";
+import { canMutateOwnMessage, clampWindowStart, createTapGuard, expandWindowStart, initialWindowStart, shouldShowAuthor, shouldWarnUsage } from "@/lib/chat/chatStability";
 
 const DrawingCanvasModal = lazy(() => import("./DrawingCanvasModal"));
 
@@ -94,6 +99,9 @@ type Bubble = {
   turnIndex: number;
   messageId?: string;
   pinned?: boolean;
+  delivery?: "sending" | "failed";
+  edited?: boolean;
+  deleted?: boolean;
 };
 
 function fmtTime(at?: string) {
@@ -136,7 +144,7 @@ export function Composer({
   onStop: () => void;
   onUnqueue: (id: string) => void;
   onConnect: () => void;
-  /** Starts the voice call; shown in the Send slot while the input is empty (not in group chats). */
+  /** Starts the voice call; shown in the Send slot while the input is empty. Group chats call the whole team (members speak in turn, each in its own voice). */
   onCall?: () => void;
   /** Floating control shown centered just above the input bar (scroll to latest). */
   above?: ReactNode;
@@ -152,6 +160,8 @@ export function Composer({
   const [uploading, setUploading] = useState(false);
   const [listening, setListening] = useState(false);
   const recordingAlive = useRef(true);
+  const submitGuard = useRef(false);
+  const callGuard = useRef(createTapGuard(1500));
   const textarea = useRef<HTMLTextAreaElement>(null);
   const ar = lang === "ar";
 
@@ -179,7 +189,10 @@ export function Composer({
   }, []);
   const submit = async () => {
     const typed = text.trim();
-    if (uploading || (!typed && !files.length)) return;
+    // Synchronous guard: a double-tap in the same tick must not send twice
+    // (the uploading state alone updates too late to stop it).
+    if (submitGuard.current || uploading || (!typed && !files.length)) return;
+    submitGuard.current = true;
     setUploading(true);
     try {
       const pics = files.filter((f) => f.type.startsWith("image/"));
@@ -194,7 +207,7 @@ export function Composer({
       onSend(replyTo ? `> ${replyTo.slice(0, 200).replace(/\n/g, " ")}\n\n${value}` : value, {}, images);
       setText(""); setFiles([]); onCancelReply();
     } catch (error) { notify.error(error instanceof Error ? error.message : "Could not send files"); }
-    finally { setUploading(false); }
+    finally { submitGuard.current = false; setUploading(false); }
   };
 
   const sendRecording = async (blob: Blob) => {
@@ -249,15 +262,24 @@ export function Composer({
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && shouldSendOnEnter(hasFinePointer())) { e.preventDefault(); submit(); }
           }}
         />
+        {running && (
+          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-stop" aria-label={stopping ? (ar ? "بيوقف" : "Stopping") : (ar ? "وقف الرد" : "Stop reply")} title={stopping ? (ar ? "بيوقف" : "Stopping") : (ar ? "وقف الرد" : "Stop reply")} aria-pressed={stopping} disabled={stopping} onClick={onStop}><Square size={16} fill="currentColor" /></Button>
+        )}
         <HoldToRecord ar={ar} disabled={uploading} onRecording={setListening} onRecorded={sendRecording} />
         {text.trim() || files.length ? (
           <Button variant="ghost" size="icon" type="button" className="cx-circle cx-send" aria-label="Send" disabled={uploading} onClick={() => void submit()}><ArrowUp size={18} /></Button>
         ) : onCall && !listening ? (
-          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-voice-call" aria-label={ar ? "مكالمة صوتية" : "Voice call"} title={ar ? "مكالمة صوتية" : "Voice call"} onClick={onCall}><AudioLines size={19} strokeWidth={2.2} /></Button>
+          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-voice-call" aria-label={ar ? "مكالمة صوتية" : "Voice call"} title={ar ? "مكالمة صوتية" : "Voice call"} onClick={() => { if (callGuard.current.claim("call")) onCall(); }}><AudioLines size={19} strokeWidth={2.2} /></Button>
         ) : null}
       </div>
     </div>
   );
+}
+
+// Warm the voice-call chunk + catalogue while the chat is open so a call
+// tap starts instantly (Phase 4). Idle-scheduled inside preloadCall.
+if (typeof window !== "undefined") {
+  void import("@/lib/calls/preloadCall").then(({ preloadCall }) => preloadCall()).catch(() => {});
 }
 
 export function HubChat({
@@ -301,7 +323,13 @@ export function HubChat({
   void sessions; void onHide;
   const nav = useNavigate();
   const [starting, setStarting] = useState(false);
-  const [firstMessage, setFirstMessage] = useState<{ id: string; text: string; images: string[]; at: string; sessionId: string | null; voiceOrigin?: "recording"; recordingId?: string } | null>(null);
+  const [firstMessage, setFirstMessage] = useState<{ id: string; text: string; images: string[]; at: string; sessionId: string | null; voiceOrigin?: "recording"; recordingId?: string; failed?: boolean } | null>(null);
+  const [editing, setEditing] = useState<Bubble | null>(null);
+  const [editText, setEditText] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [usageDismissed, setUsageDismissed] = useState(false);
+  const usage = useUsage();
+  const actionGuard = useRef(createTapGuard(700));
   const [toast, setToast] = useState<{ title: string; body?: string; tone?: "error"; id?: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -350,7 +378,7 @@ export function HubChat({
         if (!document.hidden) return;
         const step = [...(lastAgent?.steps || [])].reverse().find((item) => item.status === "active");
         const state = orb === "tool" ? "tool" : orb === "talking" ? "talking" : "thinking";
-        const label = ar ? (state === "tool" ? "يعمل…" : state === "talking" ? "يكتب…" : "يفكر…") : (state === "tool" ? "Working…" : state === "talking" ? "Writing…" : "Thinking…");
+        const label = ar ? (state === "tool" ? "يعمل" : state === "talking" ? "يكتب…" : "بيفكر") : (state === "tool" ? "Working" : state === "talking" ? "Writing" : "Thinking");
         const detail = step?.label || label;
         const key = state + detail;
         if (nativeTurn.current.key !== key) phoneLiveUpdate(label, detail, -1, { name: agent.name, path, state });
@@ -481,7 +509,9 @@ export function HubChat({
   const errorToasted = useRef("");
   useEffect(() => {
     const err = lastAgent?.error || s.error;
-    if (!err || isUsageExhausted(err)) return;
+    // The persistent in-chat error row (with safe retry) covers reply
+    // failures; a toast on top of it is just noise.
+    if (!err || isUsageExhausted(err) || sessionId) return;
     const key = `${lastAgent?.id || sessionId || ""}:${err}`;
     if (errorToasted.current === key) return;
     errorToasted.current = key;
@@ -526,13 +556,16 @@ export function HubChat({
       if (alive) setBgJob(Boolean(data?.length));
     };
     void check().catch(() => {});
-    const t = window.setInterval(() => void check().catch(() => {}), 8000);
-    return () => { alive = false; window.clearInterval(t); };
+    // 8s only while a reply/job may be running; 30s idle, nothing hidden.
+    let t = 0;
+    const tick = () => { t = window.setTimeout(() => { if (!document.hidden) void check().catch(() => {}); tick(); }, s.running ? 8000 : 30000); };
+    tick();
+    return () => { alive = false; window.clearTimeout(t); };
   }, [sessionId, demo, s.running]);
 
-  const startConversation = async (text: string, origin: RecordingOrigin = {}, images: string[] = []) => {
+  const startConversation = async (text: string, origin: RecordingOrigin = {}, images: string[] = [], existingId?: string) => {
     if (demo) return;
-    const messageId = crypto.randomUUID();
+    const messageId = existingId ?? crypto.randomUUID();
     setFirstMessage({ id: messageId, text, images, at: new Date().toISOString(), sessionId: null, ...origin });
     setStarting(true);
     try {
@@ -541,8 +574,10 @@ export function HubChat({
       setFirstMessage((pending) => pending ? { ...pending, sessionId: result.session.id } : null);
       onSession(result.session.id);
     } catch (error) {
-      setFirstMessage(null);
-      setToast({ title: ar ? "المحادثة مبدأتش" : "Could not start chat", body: error instanceof Error ? error.message : undefined, tone: "error" });
+      // Keep the user's first message on screen as failed with retry —
+      // a network cut must never silently eat it.
+      setFirstMessage((pending) => pending ? { ...pending, failed: true } : null);
+      setToast({ title: ar ? "الرسالة ما اتبعتش" : "Message not sent", body: ar ? "رسالتك محفوظة هنا، دوس إعادة الإرسال." : "Your message is kept here — tap retry.", tone: "error" });
     } finally {
       setStarting(false);
     }
@@ -559,14 +594,14 @@ export function HubChat({
       ...(group ? [{ id: "d2", type: "agent", text: group.memberIds.slice(0, 2).map((id) => `[[speaker: ${agents.find((a) => a.id === id)?.name}]] @${agents.find((a) => a.id === group.memberIds[0])?.name} ${ar ? "تمام، هبدأ دلوقتي." : "On it."}`).join("\n\n"), steps: [], cards: [] }] : [{ id: "d2", type: "agent", text: ar ? "أكيد، هقسمها لثلاث خطوات." : "Sure, three steps.", steps: [], cards: [] }]),
     ] : [...s.turns];
     if (!demo && firstMessage && (!firstMessage.sessionId || firstMessage.sessionId === sessionId) && !isPendingMessageConfirmed(source, firstMessage.id)) {
-      source.unshift({ ...firstMessage, type: "user" });
+      source.unshift({ ...firstMessage, type: "user", delivery: firstMessage.failed ? "failed" : "sending" });
     }
     source.forEach((turn: any, turnIndex) => {
       if (turn.type === "user") {
         if (/^\[reacted \S+ to: /.test(turn.text || "")) return;
         lastAt = turn.at || lastAt;
         const messageId = demo ? undefined : turn.messageId || turn.id;
-        out.push({ key: turn.id, turnId: turn.id, role: "user", text: turn.text, at: turn.at, turn, partIndex: 0, lastPart: true, turnIndex, messageId, pinned: messageId ? pinOverrides[messageId] ?? turn.pinned === true : false });
+        out.push({ key: turn.id, turnId: turn.id, role: "user", text: turn.text, at: turn.at, turn, partIndex: 0, lastPart: true, turnIndex, messageId, pinned: messageId ? pinOverrides[messageId] ?? turn.pinned === true : false, delivery: turn.delivery, edited: turn.edited, deleted: turn.deleted });
         return;
       }
       const parsed = group ? groupTranscript(turn.text || "") : (turn.messages?.length ? turn.messages : [turn.text || ""]).map((text: string) => ({ speaker: "", text }));
@@ -603,12 +638,14 @@ export function HubChat({
 
   const openPinned = (key: string) => {
     pinnedRef.current = false;
-    document.getElementById(`cx-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const idx = bubbles.findIndex((b) => b.key === key);
+    if (idx >= 0 && idx < windowStartRef.current) setWin({ key: scrollKey, start: idx });
+    requestAnimationFrame(() => document.getElementById(`cx-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   };
 
   const togglePin = async (bubble: Bubble) => {
     const messageId = bubble.messageId;
-    if (!messageId || demo) return;
+    if (!messageId || demo || !actionGuard.current.claim(`pin:${messageId}`)) return;
     const next = !bubble.pinned;
     setPinOverrides((current) => ({ ...current, [messageId]: next }));
     setSheet(null);
@@ -627,6 +664,43 @@ export function HubChat({
     const key = matches[findIdx];
     if (key) document.getElementById(`cx-${key}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [findIdx, matches]);
+
+  // Long chats mount only the newest window of bubbles; scrolling near the
+  // top (or the "older" button) widens it backwards without moving the
+  // reader's place. Search renders everything so matches exist in the DOM.
+  const [win, setWin] = useState<{ key: string; start: number | null }>({ key: "", start: null });
+  const windowStart = q ? 0 : win.key !== scrollKey || win.start === null ? initialWindowStart(bubbles.length) : clampWindowStart(win.start, bubbles.length);
+  const windowStartRef = useRef(0);
+  windowStartRef.current = windowStart;
+  const winRef = useRef(win);
+  winRef.current = win;
+  const expandPreserve = useRef<{ height: number; top: number } | null>(null);
+  const expandWindow = useCallback(() => {
+    const el = scroller.current;
+    const start = windowStartRef.current;
+    if (!el || start <= 0) return;
+    expandPreserve.current = { height: el.scrollHeight, top: el.scrollTop };
+    setWin({ key: scrollKey, start: expandWindowStart(start) });
+  }, [scrollKey]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const keep = expandPreserve.current;
+    if (el && keep) { el.scrollTop = keep.top + (el.scrollHeight - keep.height); expandPreserve.current = null; }
+  }, [windowStart]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onScroll = () => {
+      // Freeze the window once the reader leaves the bottom, so a new
+      // message cannot push their place out of the DOM.
+      if (!pinnedRef.current && winRef.current.start === null && windowStartRef.current > 0) {
+        setWin({ key: scrollKey, start: windowStartRef.current });
+      }
+      if (el.scrollTop < 240) expandWindow();
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [expandWindow, scrollKey]);
 
   // One loader for the whole reply: it stays mounted across brief idle gaps and only its text/avatar change.
   const rawBusy = s.running || starting;
@@ -687,6 +761,18 @@ export function HubChat({
 
   const placeholder = group ? (ar ? "اسأل فريقك…" : "Ask your team…") : ar ? `رسالة لـ ${title}` : `Message ${title}`;
   const empty = bubbles.length === 0;
+  const suggestions = group
+    ? (ar ? ["جهزوا خطة الأسبوع مع بعض", "قسموا المهمة دي بينكم", "راجعوا شغلي وقولوا رأيكم", "لخصوا أهم حاجة النهارده"] : ["Plan this week together", "Split this task between you", "Review my work and tell me what you think", "Summarize what matters today"])
+    : (ar ? ["نظم يومي ورتب أولوياتي", "لخصلي آخر حاجة اشتغلنا عليها", "ساعدني أكتب رسالة مهمة", "ابحثلي عن موضوع وجيب الخلاصة"] : ["Organize my day and priorities", "Summarize what we worked on last", "Help me write an important message", "Research a topic and give me the gist"]);
+  const sendSuggestion = (text: string) => {
+    if (!actionGuard.current.claim("suggestion")) return;
+    followLatest();
+    if (!sessionId && !demo) void startConversation(text);
+    else if (!demo) s.send(text);
+  };
+  const usagePercent = demo ? null : usage.percent;
+  const showUsageNote = shouldWarnUsage(usagePercent) && !usageDismissed;
+  const chatError = s.error || lastAgent?.error;
   const decorateAnswer = useCallback((children: ReactNode) => mentionify(children, group, agents), [group, agents]);
   const sendAnswer = useCallback((text: string) => { void s.send(text); }, [s.send]);
 
@@ -718,25 +804,53 @@ export function HubChat({
         onUnpin={(key) => { const bubble = bubbles.find((item) => item.key === key); if (bubble) void togglePin(bubble); }}
       />
 
-      {s.error && isUsageExhausted(s.error) && <div className="cx-chat-error" role="alert"><CircleAlert size={18} /><span className="min-w-0 flex-1">{isUsageExhausted(s.error) ? usageMessageText(s.error, ar) : s.error}</span>{isUsageExhausted(s.error) && <Button className="shrink-0 whitespace-nowrap" variant="secondary" size="sm" onClick={() => nav("/settings/plans")}>{ar ? "اشترك" : "Subscribe"}</Button>}</div>}
+      {!demo && s.connection !== "online" && (
+        <div className="cx-connection" role="status">
+          <WifiOff size={15} />
+          <span>{s.connection === "offline"
+            ? (ar ? "مفيش اتصال دلوقتي. رسايلك محفوظة وهنكمل أول ما النت يرجع." : "You are offline. Your messages are kept and we will continue when the connection returns.")
+            : (ar ? "الاتصال وقع وبيعيد الاتصال. رسالتك محفوظة." : "Connection dropped — reconnecting. Your message is saved.")}</span>
+        </div>
+      )}
+      {chatError && isUsageExhausted(chatError) && <div className="cx-chat-error" role="alert"><CircleAlert size={18} /><span className="min-w-0 flex-1">{usageMessageText(chatError, ar)}</span><Button className="shrink-0 whitespace-nowrap" variant="secondary" size="sm" onClick={() => nav("/settings/plans")}>{ar ? "اشترك" : "Subscribe"}</Button></div>}
+      {chatError && !isUsageExhausted(chatError) && !s.running && !starting && (
+        <div className="cx-chat-error" role="alert">
+          <CircleAlert size={18} />
+          <span className="min-w-0 flex-1">{userErrorText(chatError, ar ? "حصلت مشكلة ومقدرتش أكمل. رسالتك محفوظة." : "Something went wrong. Your message is saved.")}</span>
+          {!demo && sessionId && <button type="button" className="cx-retry shrink-0" onClick={() => void s.retryReply()}><RotateCcw size={14} />{ar ? "إعادة المحاولة" : "Retry"}</button>}
+        </div>
+      )}
 
       <div
         className="cx-scroll"
         ref={scroller}
       >
         {empty && !s.running && !starting ? (
-          <div className="cx-empty">{(s.loading || starting) && (
+          <div className="cx-empty">
+            {!s.loading && !demo && (
+              <div className="cx-suggestions">
+                <BotAvatar agent={agent} size={54} state="idle" />
+                <p dir="auto">{group ? (ar ? `اسأل ${title} أي حاجة، أو ابدأ بواحدة من دول` : `Ask ${title} anything, or start with one of these`) : (ar ? `أهلا، أنا ${title}. ابدأ بأي حاجة أو اختار اقتراح` : `Hi, I am ${title}. Ask anything, or pick a starter`)}</p>
+                <div className="cx-suggestion-list">
+                  {suggestions.map((text) => <button key={text} type="button" dir="auto" onClick={() => sendSuggestion(text)}>{text}</button>)}
+                </div>
+              </div>
+            )}
+            {(s.loading || starting) && (
             <div className="flex w-full flex-col gap-3 p-4" role="status" aria-label={ar ? "جارٍ تحميل المحادثة…" : "Loading conversation…"}>
               <div className="h-10 w-3/4 animate-pulse rounded-2xl bg-muted" />
               <div className="h-10 w-1/2 animate-pulse self-end rounded-2xl bg-muted" />
               <div className="h-16 w-5/6 animate-pulse rounded-2xl bg-muted" />
-              <span className="text-center text-sm text-muted-foreground">{ar ? "لحظة…" : "One moment…"}</span>
+              <span className="text-center text-sm text-muted-foreground">{ar ? "لحظة" : "One moment"}</span>
             </div>
-          )}</div>
+            )}
+          </div>
         ) : (
           <div className="cx-column">
-            {s.loading && !bubbles.length && <HubSpinner label={ar ? "بنحمّل الرسائل…" : "Loading messages…"} />}
-            {bubbles.map((b, i) => {
+            {s.loading && !bubbles.length && <HubSpinner label={ar ? "بنحمّل الرسائل" : "Loading messages"} />}
+            {windowStart > 0 && <button type="button" className="cx-older" onClick={expandWindow}>{ar ? `عرض رسائل أقدم (${windowStart})` : `Show older messages (${windowStart})`}</button>}
+            {bubbles.slice(windowStart).map((b, vi) => {
+              const i = vi + windowStart;
               const prev = bubbles[i - 1];
               // The ⋯ menu (copy / report) lives only on the newest assistant message.
               const isLastAgent = b.role === "agent" && i === lastAgentIndex;
@@ -764,28 +878,56 @@ export function HubChat({
               return (
                 <div key={b.key} id={`cx-${b.key}`} className="cx-row-wrap" data-enter={enter || undefined}>
                   {showDay && <p className="cx-day">{new Date(b.at || "").toDateString() === new Date().toDateString() ? (ar ? "النهارده " : "Today ") : ""}{time}</p>}
-                  {b.role === "user" ? (
+                  {b.role === "user" ? (<>
                     <div className="cx-row cx-row-user" {...swipeReply(b.text)}>
-                      <div data-no-translate className="cx-bubble cx-bubble-user" data-hit={hit} data-select={selectable === b.key} dir="auto" {...handlers}>
+                      <div data-no-translate className="cx-bubble cx-bubble-user" data-hit={hit} data-select={selectable === b.key} data-deleted={b.deleted || undefined} data-failed={b.delivery === "failed" || undefined} dir="auto" {...handlers}>
+                        {b.deleted ? <span className="cx-deleted">{ar ? "الرسالة دي اتحذفت" : "This message was deleted"}</span> : <>
                         {b.partIndex === 0 && Array.isArray(b.turn.images) && b.turn.images.length > 0 && <span className="cx-user-images">{b.turn.images.map((src: string, k: number) => <button key={k} type="button" className="cx-user-image-btn" aria-label={ar ? "عرض الصورة بالحجم الكامل" : "View image full size"} onClick={() => setUserImageLightbox({ url: src, name: ar ? "صورة" : "Image" })}><RevealImage src={src} alt="" borderRadius={12} /></button>)}</span>}
                         {b.turn.voiceOrigin === "recording" && b.turn.recordingId ? <VoiceMessage own text={b.text} recordingId={b.turn.recordingId} agentId={agent.id} agentIds={agents.map((a) => a.id)} settings={voiceSettings} ar={ar} /> : b.text.startsWith("> ") ? (() => { const [quote, ...rest] = b.text.split("\n\n"); return <><span className="cx-quote">{quote.slice(2)}</span><Highlight text={rest.join("\n\n")} q={q} /></>; })() : <CollapsibleText text={b.text} ar={ar}><Highlight text={b.text} q={q} /></CollapsibleText>}
+                        {b.edited && <small className="cx-edited">{ar ? "اتعدلت" : "Edited"}</small>}
                         {reaction && <em className="cx-reaction">{reaction}</em>}
+                        </>}
                       </div>
                       <span className="cx-time">{time}</span>
                     </div>
-                  ) : !b.text && !(b.lastPart && b.turn.cards?.length) ? null : (
+                    {b.delivery === "failed" && (
+                      <div className="cx-send-failed" role="alert">
+                        <span>{ar ? "ما اتبعتش. رسالتك محفوظة هنا." : "Not sent. Your message is kept here."}</span>
+                        <button type="button" onClick={() => {
+                          if (firstMessage && b.turnId === firstMessage.id && !sessionId) void startConversation(firstMessage.text, { voiceOrigin: firstMessage.voiceOrigin, recordingId: firstMessage.recordingId }, firstMessage.images, firstMessage.id);
+                          else s.retrySend(b.turnId);
+                        }}><RotateCcw size={13} />{ar ? "إعادة الإرسال" : "Retry"}</button>
+                        <button type="button" onClick={() => { if (firstMessage && b.turnId === firstMessage.id) setFirstMessage(null); else s.discardFailed(b.turnId); }}>{ar ? "حذف" : "Discard"}</button>
+                      </div>
+                    )}
+                    {b.delivery === "sending" && <p className="cx-sending" role="status">{ar ? "بيتبعت" : "Sending"}</p>}
+                  </>) : !b.text && !(b.lastPart && b.turn.cards?.length) ? null : (
                     <div className="cx-row cx-row-agent" {...swipeReply(b.text)}>
                       <div className="cx-avatar">{showAvatar ? <BotAvatar agent={b.speaker || agent} size={22} state="idle" /> : null}</div>
                       {interrupted ? (
                         <div className="cx-interrupted" role="status">
                           <span>{ar ? "الرد اتقطع." : "The reply was interrupted."}</span>
-                          {input && !demo && <button type="button" className="cx-retry" onClick={() => { const raw = input.text.startsWith("> ") ? input.text.split("\n\n").slice(1).join("\n\n") : input.text; const images = Array.isArray(input.turn.images) ? input.turn.images as string[] : []; if (raw || images.length) void s.send(raw, images); }}>{ar ? "حاول تاني" : "Retry"}</button>}
+                          {!demo && sessionId && <button type="button" className="cx-retry" onClick={() => void s.retryReply()}>{ar ? "حاول تاني" : "Retry"}</button>}
                         </div>
                       ) : (
                       <ReportTargetScope target={{ messageId: b.messageId, botId: speaker.id, sessionId, excerpt: b.text }}><div className="cx-agent-body">
-                        {(group || b.partIndex === 0) && <span className="cx-author" dir="auto">{b.speaker?.name || title}</span>}
+                        {shouldShowAuthor({ isGroup: Boolean(group), speakerId: speaker.id, prevRole: prev?.role ?? null, prevSpeakerId: prev?.speaker?.id ?? null }) && <span className="cx-author" dir="auto">{b.speaker?.name || title}</span>}
                         {b.lastPart && b.turn.cards?.filter((c: any) => c.kind === "plan").map((c: any) => <PlanCard key={c.id} title={c.title} steps={c.steps} lang={lang} />)}
-                        {voiceReply && input ? (
+                        {b.turn.morning && b.partIndex === 0 ? (
+                          <div className="cx-bubble-wrap">
+                            <div data-no-translate className="cx-bubble cx-bubble-agent cx-morning-bubble" data-hit={hit} data-select={selectable === b.key} dir="auto" {...handlers}>
+                              <MorningVoiceMessage
+                                messageId={b.messageId || b.turnId}
+                                spokenText={b.turn.morning.spokenText}
+                                voiceReady={b.turn.morning.status === "ready"}
+                                language={b.turn.morning.language}
+                                agentId={speaker.id} agentIds={agents.map((a) => a.id)}
+                                settings={settings} ar={ar} />
+                              <FormattedAnswer text={b.text} decorate={decorateAnswer} onSend={sendAnswer} />
+                            </div>
+                            {isLastAgent && <ReplyMoreMenu text={b.text} onCopy={() => void copy(b.text, copyLabel)} />}
+                          </div>
+                        ) : voiceReply && input ? (
                           <div className="cx-bubble-wrap">
                             <VoiceMessage text={b.text} recordingId={`${input.turn.recordingId || input.turnId}:${b.partIndex}`} agentId={speaker.id} agentIds={agents.map((a) => a.id)} settings={settings} ar={ar} />
                             {isLastAgent && <ReplyMoreMenu text={b.text} onCopy={() => void copy(b.text, copyLabel)} />}
@@ -840,7 +982,7 @@ export function HubChat({
                 ? <ConnectAppsCard key={r.id} title={r.question} apps={readConnectApps({ apps: r.options?.length ? r.options.map((o) => ({ id: o.id, name: o.label, description: o.description })) : [r.subject || r.question] })} ar={ar} onAuthorize={(app) => void connectInline(app)} />
                 : <ChoiceCard key={r.id} question={r.question} options={r.options?.length ? r.options.map((o) => o.label) : r.kind === "approval" ? [ar ? "موافق" : "Approve", ar ? "لأ" : "Don't"] : []} allowFreeText={r.allow_free_text || r.kind === "question"} ar={ar} onAnswer={(v) => { s.setRequests((rs) => rs.filter((x) => x.id !== r.id)); s.send(v); }} />
             ))}
-            {bgJob && !activity.length && <div className="cx-working" key="bg"><BotAvatar agent={agent} size={30} state="tool" /><span dir="auto" className="cx-working-text"><span className="cx-shimmer">{ar ? "لسه شغال على مهمتك في الخلفية…" : "Still working on your task in the background…"}</span></span></div>}
+            {bgJob && !activity.length && <div className="cx-working" key="bg"><BotAvatar agent={agent} size={30} state="tool" /><span dir="auto" className="cx-working-text"><span className="cx-shimmer">{ar ? "لسه شغال على مهمتك في الخلفية" : "Still working on your task in the background"}</span></span></div>}
             {activity.slice(0, 1).map(({ bot, state }) => {
               const lastUserText = [...s.turns].reverse().find((t) => t.type === "user")?.text || "";
               const others = group ? Math.max(0, group.memberIds.filter((id) => id !== bot.id).length) : 0;
@@ -862,6 +1004,12 @@ export function HubChat({
         )}
       </div>
 
+      {showUsageNote && (
+        <div className="cx-usage-note" role="status">
+          <span>{ar ? `استخدمت ${usagePercent}% من حد النهارده. الحد بيتجدد بكرة.` : `You have used ${usagePercent}% of today's limit. It renews tomorrow.`}</span>
+          <button type="button" aria-label={ar ? "إخفاء" : "Dismiss"} onClick={() => setUsageDismissed(true)}><X size={14} /></button>
+        </div>
+      )}
       {findOpen ? (
         <div className="cx-find">
           <label className="cx-find-input"><Search size={18} /><input autoFocus value={findQuery} onChange={(e) => setFindQuery(e.target.value)} placeholder={ar ? "دوّر في الشات" : "Find in chat"} />{q && <small>{matches.length ? findIdx + 1 : 0}/{matches.length}</small>}</label>
@@ -883,7 +1031,7 @@ export function HubChat({
           onUnqueue={s.unqueue}
           onConnect={() => nav("/settings/apps")}
           above={!empty && <LatestButton scroller={scroller} sentinel={bottomSentinel} ar={ar} onJump={() => { pinnedRef.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }); }} />}
-          onCall={group ? undefined : () => { unlockCallAudio(); setMenuOpen(false); calls.start({ kind: "voice", agent, agentIds: agents.map((a) => a.id), conversationId: sessionId }); try { navigator.vibrate?.(15); } catch {} }}
+          onCall={() => { unlockCallAudio(); setMenuOpen(false); const coord = group ? (agents.find((a) => a.id === group.coordinatorId && group.memberIds.includes(a.id)) || agents.find((a) => group.memberIds.includes(a.id)) || agent) : agent; calls.start({ kind: "voice", agent: coord, agentIds: group ? group.memberIds : agents.map((a) => a.id), conversationId: sessionId, groupId: group?.id ?? null }); try { navigator.vibrate?.(15); } catch {} }}
           members={group ? agents.filter((a) => group.memberIds.includes(a.id)) : undefined}
           draftKey={scrollKey}
         />
@@ -907,10 +1055,40 @@ export function HubChat({
               {!appCopyRestricted() && <button type="button" onClick={() => { setSelectable(sheet.key); setSheet(null); }}><TextCursor size={20} />{ar ? "تحديد النص" : "Select Text"}</button>}
               {!appCopyRestricted() && <button type="button" onClick={() => void copy(sheet.turnId, ar ? "اتنسخ رقم الطلب" : "Request ID copied")}><Copy size={20} />{ar ? "نسخ رقم الطلب" : "Copy Request ID"}</button>}
             </div>
+            {canMutateOwnMessage({ role: sheet.role, deleted: sheet.deleted, failed: sheet.delivery === "failed", messageId: sheet.messageId }) && !demo && (
+              <div className="cx-sheet-group">
+                <button type="button" onClick={() => { setEditing(sheet); setEditText(sheet.text); setSheet(null); }}><Pencil size={20} />{ar ? "تعديل" : "Edit"}</button>
+                <button type="button" data-danger="true" onClick={async () => {
+                  const target = sheet;
+                  setSheet(null);
+                  if (!target.messageId || !actionGuard.current.claim(`delete:${target.messageId}`)) return;
+                  if (!(await askConfirm({ title: ar ? "تحذف الرسالة دي؟" : "Delete this message?", body: ar ? "هتتشال من الشات ومش هتتحسب في كلام البوت بعد كده." : "It will be removed from the chat and no longer count in later replies.", confirm: ar ? "حذف" : "Delete", danger: true }))) return;
+                  try { await s.deleteMessage(target.messageId); } catch { setToast({ title: ar ? "الحذف ما كملش" : "Could not delete", tone: "error" }); }
+                }}><Trash2 size={20} />{ar ? "حذف" : "Delete"}</button>
+              </div>
+            )}
             <div className="cx-sheet-group" hidden={sheet.role === "user"}>
               <button type="button" onClick={() => { const target = { messageId: sheet.messageId, botId: (sheet.speaker || agent).id, sessionId, excerpt: sheet.text }; setSheet(null); reportContent?.(target); }}><Flag size={20} />{ar ? "إبلاغ" : "Report"}</button>
             </div>
           </div>
+        </>
+      )}
+
+      {editing && (
+        <>
+          <div className="cx-sheet-scrim" onPointerDown={() => !savingEdit && setEditing(null)} />
+          <section className="cx-edit-dialog" role="dialog" aria-modal="true" aria-label={ar ? "تعديل الرسالة" : "Edit message"}>
+            <header><h2>{ar ? "تعديل الرسالة" : "Edit message"}</h2><Button variant="ghost" size="icon" aria-label={ar ? "إلغاء" : "Cancel"} disabled={savingEdit} onClick={() => setEditing(null)}><X /></Button></header>
+            <textarea aria-label={ar ? "نص الرسالة" : "Edited message"} autoFocus rows={4} dir="auto" value={editText} maxLength={8000} onChange={(e) => setEditText(e.target.value)} />
+            <p className="cx-edit-note">{ar ? "النص الجديد هو اللي هيتحسب في رد البوت بعد كده." : "Later replies will use the new text."}</p>
+            <Button disabled={savingEdit || !editText.trim()} onClick={async () => {
+              if (!editing.messageId || savingEdit) return;
+              setSavingEdit(true);
+              try { await s.editMessage(editing.messageId, editText.trim()); setEditing(null); }
+              catch { setToast({ title: ar ? "التعديل ما كملش" : "Could not edit", tone: "error" }); }
+              finally { setSavingEdit(false); }
+            }}>{savingEdit ? (ar ? "بيحفظ" : "Saving") : (ar ? "حفظ" : "Save changes")}</Button>
+          </section>
         </>
       )}
 

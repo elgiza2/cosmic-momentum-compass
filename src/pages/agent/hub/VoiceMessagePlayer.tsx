@@ -7,8 +7,11 @@ import { getSpeech, sharedAudioContext } from "@/lib/audio/voiceClient";
 import { speechText } from "@/lib/audio/voiceSchema";
 
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-export function VoiceMessagePlayer({ text, recordingId, agentId, voiceId = "", language = "en", ar: _ar, own, catalogueError = "", reload }: {
+export function VoiceMessagePlayer({ text, recordingId, agentId, voiceId = "", language = "en", ar: _ar, own, catalogueError = "", reload, fetchAudio }: {
   text: string; recordingId: string; agentId: string; voiceId?: string; language?: string; ar: boolean; own: boolean; catalogueError?: string; reload?: () => void;
+  /** Pre-generated private audio (morning record): fetched as a blob
+   *  instead of synthesizing on play; cached on-device like recordings. */
+  fetchAudio?: () => Promise<Blob>;
 }) {
   const ar = false;
   const audio = useRef<HTMLAudioElement>(null);
@@ -20,16 +23,18 @@ export function VoiceMessagePlayer({ text, recordingId, agentId, voiceId = "", l
   const [position, setPosition] = useState(0);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!own && !voiceId) { setLoading(!catalogueError); return; }
+    if (!own && !voiceId && !fetchAudio) { setLoading(!catalogueError); return; }
     const controller = new AbortController(); let objectUrl = "";
     setLoading(true); setUrl(""); setError(""); setPlaying(false); setPosition(0); setDuration(0);
     void (async () => {
       try {
-        const key = own ? recordingId : `${recordingId}:${agentId}:${voiceId}:${language}`;
+        const key = own || fetchAudio ? recordingId : `${recordingId}:${agentId}:${voiceId}:${language}`;
         let blob = await cachedRecording(key);
         if (!blob) {
           if (own) return;
-          blob = await getSpeech(speechText(text), voiceId, language, controller.signal);
+          blob = fetchAudio
+            ? await fetchAudio()
+            : await getSpeech(speechText(text), voiceId, language, controller.signal);
           await cacheRecording(key, blob).catch(() => {});
         }
         if (controller.signal.aborted) return;

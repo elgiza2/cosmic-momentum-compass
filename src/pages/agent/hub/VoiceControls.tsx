@@ -63,3 +63,51 @@ function AgentVoiceMessage({ text, recordingId, agentId, agentIds, settings, ar 
   const choice = useVoiceChoice(ar ? "ar" : "en", agentId, agentIds, settings);
   return <VoiceMessagePlayer text={text} recordingId={recordingId} agentId={agentId} ar={ar} own={false} voiceId={choice.voiceId} language={choice.language} catalogueError={choice.error || (choice.voices.length && !choice.voiceId ? (ar ? "لا يوجد صوت متاح للغة دي" : "No voice available for this language") : "")} reload={choice.reload} />;
 }
+
+/** Morning-record bubble audio: the server-generated record is fetched
+ *  privately by message id. When voice generation failed at dawn the
+ *  summary text already says so; this offers a live retry in the bot's
+ *  voice instead of a dead player. */
+export function MorningVoiceMessage({ messageId, spokenText, voiceReady, language, agentId, agentIds, settings, ar }: {
+  messageId: string; spokenText: string; voiceReady: boolean; language: string;
+  agentId: string; agentIds: string[]; settings: AgentVoiceSettings; ar: boolean;
+}) {
+  const [retryLive, setRetryLive] = useState(false);
+  const choice = useVoiceChoice(language, agentId, agentIds, settings);
+  if (voiceReady) {
+    return (
+      <VoiceMessagePlayer
+        text={spokenText} recordingId={`morning:${messageId}`} agentId={agentId}
+        ar={ar} own={false} language={language}
+        fetchAudio={async () => {
+          const { supabase } = await import("@/integrations/supabase/client");
+          const { data } = await supabase.auth.getSession();
+          const token = data.session?.access_token;
+          if (!token) throw new Error("Please sign in");
+          const res = await fetch("/api/morning-record-audio", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ messageId }),
+          });
+          if (!res.ok) throw new Error("Audio unavailable");
+          return res.blob();
+        }}
+      />
+    );
+  }
+  if (!retryLive) {
+    return (
+      <button type="button" className="cx-morning-retry" onClick={() => setRetryLive(true)}>
+        <RotateCcw size={14} />
+        {ar ? "حاول تسمعه بصوت البوت" : "Try hearing it in the bot's voice"}
+      </button>
+    );
+  }
+  return (
+    <VoiceMessagePlayer
+      text={spokenText} recordingId={`morning-live:${messageId}`} agentId={agentId}
+      ar={ar} own={false} voiceId={choice.voiceId} language={choice.language}
+      catalogueError={choice.error} reload={choice.reload}
+    />
+  );
+}
