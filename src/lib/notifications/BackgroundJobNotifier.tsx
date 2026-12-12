@@ -34,6 +34,7 @@ const KIND_LABEL: Record<string, { label: string; kind: Kind; url?: string }> = 
 };
 
 const POLL_MS = 30_000;
+const POLL_SAFETY_MS = 5 * 60_000;
 
 
 export default function BackgroundJobNotifier() {
@@ -46,6 +47,8 @@ export default function BackgroundJobNotifier() {
     let runChannel: ReturnType<typeof supabase.channel> | null = null;
     let messageChannel: ReturnType<typeof supabase.channel> | null = null;
     let timer: number | undefined;
+    let realtimeLive = false;
+    let lastSweepAt = 0;
 
     const announceJob = async (row: any) => {
       if (!row?.id) return;
@@ -157,7 +160,7 @@ export default function BackgroundJobNotifier() {
           { event: "UPDATE", schema: "public", table: "agent_jobs", filter: `user_id=eq.${userId}` },
           (payload) => announceJob(payload.new),
         )
-        .subscribe();
+        .subscribe((status) => { realtimeLive = status === "SUBSCRIBED"; });
 
       runChannel = supabase
         .channel(`long-runs-notify-${userId}-${instanceId}`)
@@ -207,7 +210,13 @@ export default function BackgroundJobNotifier() {
           .subscribe();
       }
 
-      timer = window.setInterval(() => void sweep(), POLL_MS);
+      // Realtime is the fast path; polling is only a fallback for a dropped
+      // socket, plus a 5-minute safety sweep (was: full sweep every 30s).
+      timer = window.setInterval(() => {
+        if (realtimeLive && Date.now() - lastSweepAt < POLL_SAFETY_MS) return;
+        lastSweepAt = Date.now();
+        void sweep();
+      }, POLL_MS);
     };
 
     void start().catch(() => { /* Realtime is optional; do not crash navigation. */ });
