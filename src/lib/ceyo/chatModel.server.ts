@@ -1,6 +1,7 @@
 import { CEREBRAS_MODELS } from "@/lib/keys/cerebrasKey";
 import { z } from "zod";
 import { requestCerebrasChatCompletion } from "./cerebrasCompletion.server";
+import type { ProviderInfo } from "./agentLoop.server";
 
 export const CHAT_MODEL = CEREBRAS_MODELS.text;
 const functionCall = z.object({
@@ -40,6 +41,7 @@ export async function chatModelResponse(
   coarenaModels?: string[],
   fallbackOnly = false,
   toolChoice?: { type: "function"; function: { name: string } },
+  onProvider?: (info: ProviderInfo) => void,
 ): Promise<Response> {
   // Never let one odd stored message kill the whole reply: drop/coerce
   // anything the strict schema rejects instead of throwing before any
@@ -115,5 +117,6 @@ export async function chatModelResponse(
     signal,
     coarenaModels,
     fallbackOnly,
+    onProvider,
   );
 }

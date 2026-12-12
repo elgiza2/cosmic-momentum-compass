@@ -1,5 +1,5 @@
 import { CEREBRAS_MODELS, getCerebrasFallbackKeys, getCerebrasKeys } from "@/lib/keys/cerebrasKey";
-import { cerebrasRequest } from "./agentLoop.server";
+import { cerebrasRequest, type ProviderInfo } from "./agentLoop.server";
 import { promiseTimeout } from "./promiseTimeout";
 
 export const CHAT_MAX_WAIT_MS = 60_000;
@@ -20,6 +20,7 @@ export async function requestCerebrasChatCompletion(
   signal: AbortSignal,
   coarenaModels?: string[],
   fallbackOnly = false,
+  onProvider?: (info: ProviderInfo) => void,
 ): Promise<Response> {
   // fallbackOnly: skip CoArena and use the Cerebras keys when any exist (retry of an empty reply).
   // Key-pool lookup is a Supabase query with no timeout of its own: a hung
@@ -33,7 +34,7 @@ export async function requestCerebrasChatCompletion(
     "AI key lookup timed out after 15s",
   );
   // A live chat must not sit silently for minutes on a rate limit: give up after a minute with a clear message.
-  return cerebrasRequest(keys, JSON.stringify({ ...body, model: CEREBRAS_MODELS.text }), signal, CHAT_MAX_WAIT_MS, undefined, coarenaModels);
+  return cerebrasRequest(keys, JSON.stringify({ ...body, model: CEREBRAS_MODELS.text }), signal, CHAT_MAX_WAIT_MS, undefined, coarenaModels, onProvider);
 }
 
 export async function generateCerebrasChatCompletion(

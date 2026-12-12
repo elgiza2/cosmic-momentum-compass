@@ -114,22 +114,22 @@ describe("maybeCheckpointSummary", () => {
     return messages;
   };
 
-  it("replaces turns older than the last 4 with one summary, keeping the system messages", async () => {
+  it("replaces turns older than the last 6 with one summary, keeping the system messages (Phase 1 threshold)", async () => {
     completionMocks.generateCerebrasChatCompletion.mockResolvedValueOnce({ choices: [{ message: { content: "Old stuff summary" } }] });
-    const messages = turns(12);
+    const messages = turns(20);
     const ok = await maybeCheckpointSummary(messages as never, new AbortController().signal);
     expect(ok).toBe(true);
     expect(completionMocks.generateCerebrasChatCompletion).toHaveBeenCalledTimes(1);
     const [summaryMessages] = completionMocks.generateCerebrasChatCompletion.mock.calls[0];
     const transcript = (summaryMessages as { content: string }[])[1].content;
     expect(transcript).toContain("Q1");
-    expect(transcript).not.toContain("Q12");
+    expect(transcript).not.toContain("Q20");
     expect(messages[0]).toEqual({ role: "system", content: "Fixed" });
     expect(messages[1]).toEqual({ role: "system", content: "Variable" });
     expect(messages[2].role).toBe("system");
     expect(messages[2].content).toContain(CHECKPOINT_SUMMARY_PREFIX);
     expect(messages[2].content).toContain("Old stuff summary");
-    expect(messages.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["Q9", "Q10", "Q11", "Q12"]);
+    expect(messages.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["Q15", "Q16", "Q17", "Q18", "Q19", "Q20"]);
   });
 
   it(`does nothing at or below ${CHECKPOINT_TURNS} turns`, async () => {
@@ -142,7 +142,7 @@ describe("maybeCheckpointSummary", () => {
 
   it("leaves history untouched when the summary call fails", async () => {
     completionMocks.generateCerebrasChatCompletion.mockRejectedValueOnce(new Error("boom"));
-    const messages = turns(12);
+    const messages = turns(20);
     const before = JSON.stringify(messages);
     const ok = await maybeCheckpointSummary(messages as never, new AbortController().signal);
     expect(ok).toBe(false);
@@ -153,7 +153,7 @@ describe("maybeCheckpointSummary", () => {
     completionMocks.generateCerebrasChatCompletion.mockRejectedValueOnce(new Error("aborted"));
     const ctl = new AbortController();
     ctl.abort();
-    await expect(maybeCheckpointSummary(turns(12) as never, ctl.signal)).rejects.toThrow("aborted");
+    await expect(maybeCheckpointSummary(turns(20) as never, ctl.signal)).rejects.toThrow("aborted");
   });
 
   it("checkpoints a long history inside the loop before the first step", async () => {
@@ -161,7 +161,7 @@ describe("maybeCheckpointSummary", () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     completionMocks.generateCerebrasChatCompletion.mockResolvedValueOnce({ choices: [{ message: { content: "SUMMARY TEXT" } }] });
     const history: { role: string; content: string }[] = [];
-    for (let i = 1; i <= 12; i++) {
+    for (let i = 1; i <= 20; i++) {
       history.push({ role: "user", content: `Q${i}` });
       history.push({ role: "assistant", content: `A${i}` });
     }
@@ -174,7 +174,7 @@ describe("maybeCheckpointSummary", () => {
     // Checkpoint summary is a system message, merged into messages[0] on the wire.
     expect(bodies[0].messages[0].content).toContain("SUMMARY TEXT");
     expect(bodies[0].messages.filter((m: any) => m.role === "system")).toHaveLength(1);
-    expect(bodies[0].messages.filter((m: any) => m.role === "user").map((m: any) => m.content)).toEqual(["Q9", "Q10", "Q11", "Q12"]);
+    expect(bodies[0].messages.filter((m: any) => m.role === "user").map((m: any) => m.content)).toEqual(["Q15", "Q16", "Q17", "Q18", "Q19", "Q20"]);
   });
 });
 

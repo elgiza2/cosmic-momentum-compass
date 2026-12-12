@@ -75,7 +75,11 @@ describe("complex agent scenarios (mocked provider)", () => {
     messages.push({ role: "user", content: "FINAL QUESTION: book the Nile Hotel" });
     expect(messagesSize(messages)).toBeGreaterThan(1_000_000);
     compactMessages(messages, 40_000, 5);
-    expect(messagesSize(messages)).toBeLessThanOrEqual(40_000);
+    // Phase 1 contract: the 40k budget is history-only; system is excluded.
+    const historySize = messages.filter((m: any) => m.role !== "system")
+      .reduce((n: number, m: any) => n + JSON.stringify(m).length, 0);
+    expect(historySize).toBeLessThanOrEqual(40_000);
+    expect(messages[0].content).toContain("s".repeat(5000)); // system untouched
     expect(messages.some((m) => m.tool_call_id === "orphan")).toBe(false);
     expect(messages[messages.length - 1].content).toContain("FINAL QUESTION");
     const normalized = normalizeProviderMessages(messages);

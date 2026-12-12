@@ -17,5 +17,5 @@ export async function authenticate(request: Request) {
   });
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) throw new Error("Please sign in");
-  return { db, userId: data.user.id };
+  return { db, userId: data.user.id, appMetadata: (data.user.app_metadata ?? {}) as Record<string, unknown> };
 }

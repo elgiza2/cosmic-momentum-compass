@@ -6,10 +6,12 @@
  * saved on every `update_plan`, so a long task survives across turns (and
  * page reloads) instead of restarting from an empty plan each reply.
  *
- * Fail-soft by design: the table is created through Lovable, so until that
- * schema lands — or if the DB is unreachable — load returns no plan and
- * save reports false, and the loop simply runs with its in-memory plan.
- * Neither function ever throws into the loop.
+ * Fail-soft by design: until the schema in
+ * docs/sql/20261212-task-slices-agent-plans.sql is applied — or if the DB
+ * is unreachable — load returns no plan and save reports false, and the
+ * loop simply runs with its in-memory plan. Neither function ever throws
+ * into the loop, but a missing schema is LOGGED (once per process), never
+ * silent: a plan that cannot persist must be visible in server logs.
  *
  * The client is structural on purpose: `agent_plans` is not in the
  * generated Supabase types until Lovable regenerates them, and both the
@@ -40,6 +42,21 @@ export function normalizePlanSteps(raw: unknown): string[] {
     .slice(0, PLAN_MAX_STEPS);
 }
 
+let schemaWarned = false;
+/** True when the error means the Phase-0 schema is not applied yet. */
+export function isMissingSchemaError(error: unknown): boolean {
+  const e = error as { code?: string; message?: string } | null;
+  return e?.code === "42P01" || e?.code === "42703" || e?.code === "PGRST205" || e?.code === "PGRST204"
+    || /does not exist|schema cache|Could not find the table/i.test(String(e?.message ?? error ?? ""));
+}
+function warnSchemaOnce(where: string, error: unknown) {
+  if (schemaWarned) return;
+  schemaWarned = true;
+  console.warn(`[agent_plans] ${where} failed${isMissingSchemaError(error) ? " — Phase-0 schema not applied yet (docs/sql/20261212-task-slices-agent-plans.sql); plans stay in-memory" : ""}:`, (error as { message?: string })?.message ?? error);
+}
+/** Test seam. */
+export function resetAgentPlanSchemaWarning(): void { schemaWarned = false; }
+
 /** Saved plan steps for this conversation, or [] when none/unavailable. */
 export async function loadAgentPlan(db: AgentPlanDb, scope: AgentPlanScope): Promise<string[]> {
   try {
@@ -49,9 +66,11 @@ export async function loadAgentPlan(db: AgentPlanDb, scope: AgentPlanScope): Pro
       .eq("user_id", scope.userId)
       .eq("conversation_id", scope.conversationId)
       .maybeSingle();
-    if (error || !data) return [];
+    if (error) { warnSchemaOnce("load", error); return []; }
+    if (!data) return [];
     return normalizePlanSteps((data as { steps?: unknown }).steps);
-  } catch {
+  } catch (error) {
+    warnSchemaOnce("load", error);
     return [];
   }
 }
@@ -69,8 +88,10 @@ export async function saveAgentPlan(db: AgentPlanDb, scope: AgentPlanScope, step
       },
       { onConflict: "user_id,conversation_id" },
     );
+    if (error) warnSchemaOnce("save", error);
     return !error;
-  } catch {
+  } catch (error) {
+    warnSchemaOnce("save", error);
     return false;
   }
 }

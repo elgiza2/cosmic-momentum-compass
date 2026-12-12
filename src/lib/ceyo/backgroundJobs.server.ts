@@ -8,9 +8,12 @@
  * checkpoint, and the next tick resumes exactly there. Effectful tools are
  * ledgered in agent_job_effects so a resume never repeats an external
  * action; an unknown outcome pauses the job as waiting_user instead of
- * guessing. Defaults: 200 steps total, 6-hour deadline, one active job per
- * user, user cancellation, completion notice by chat message + push + email
- * (voice call only when the user opted in).
+ * guessing. Defaults: 200 steps total, 6-hour deadline, one RUNNING job
+ * per user with later asks queued behind it (priority, then FIFO — never
+ * swallowed), user cancellation with a chat confirmation, bot updates in
+ * the same chat (queued/started/milestone/waiting/failed/cancelled), and
+ * completion notice by chat message + push + email (voice call only when
+ * the user opted in). Terminal failures are explicit in chat + push.
  *
  * Until that schema lands, everything degrades fail-soft to the previous
  * behavior: one claimed run (40 steps / 8 minutes), delivered once with the
@@ -24,6 +27,8 @@ import { JOB_SILENCE_LIMIT_MS } from "./jobHealth";
 import { schedulerSecret } from "./runtimeCredentials.server";
 import { startJobHeartbeat } from "./jobHeartbeat";
 import { disabledTools } from "./botSkills";
+import { botTaskUpdateText, compareQueuedTasks, detectActionRequest, ledgerReport, taskLang, toolLedgerFromEvents } from "./taskReliability";
+import { postBotTaskUpdate, taskRegistryReady } from "./taskRegistry.server";
 
 export const JOB_SLICE_MAX_STEPS = 15;
 export const JOB_SLICE_DEADLINE_MS = 4 * 60_000;
@@ -37,7 +42,12 @@ const ACTIVE_STATUSES = ["queued", "running", "waiting_user"];
 type Db = any;
 type JobRow = Record<string, any>;
 /** Checkpoint column payload: loop state plus delivery bookkeeping. */
-type StoredCheckpoint = LoopCheckpoint & { transcript?: LoopEvent[]; quotaNotified?: boolean };
+type StoredCheckpoint = LoopCheckpoint & {
+  transcript?: LoopEvent[];
+  quotaNotified?: boolean;
+  /** Phase 2 milestone bookkeeping: bot updates already sent for this job. */
+  taskProgress?: { lastMilestonePlanDone?: number; lastMilestoneStepBucket?: number };
+};
 
 async function adminDb(): Promise<Db> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -59,10 +69,15 @@ export function backgroundSlicingReady(db?: Db): Promise<boolean> {
     try {
       const client = db ?? (await adminDb());
       const cols = await client.from("agent_jobs").select("checkpoint,lease_until,next_run_at").limit(0);
-      if (cols.error) return false;
+      if (cols.error) {
+        console.warn("[background-jobs] task-slice schema not applied yet (docs/sql/20261212-task-slices-agent-plans.sql); running legacy single-run mode:", cols.error.message);
+        return false;
+      }
       const effects = await client.from("agent_job_effects").select("id").limit(0);
+      if (effects.error) console.warn("[background-jobs] agent_job_effects missing; running legacy single-run mode:", effects.error.message);
       return !effects.error;
-    } catch {
+    } catch (error) {
+      console.warn("[background-jobs] slice schema probe failed; running legacy single-run mode", error);
       return false;
     }
   })();
@@ -74,6 +89,8 @@ export function resetBackgroundSlicingProbe(): void {
 }
 
 const isArabic = (text: string) => /[\u0600-\u06FF]/.test(text);
+/** Tracked inline records (kind='tracked') are registry rows, never jobs. */
+const isBackgroundRow = (row: JobRow) => !row.kind || row.kind === "background";
 const nowIso = () => new Date().toISOString();
 
 async function triggerJob(origin: string | undefined, jobId: string): Promise<void> {
@@ -90,27 +107,7 @@ async function triggerJob(origin: string | undefined, jobId: string): Promise<vo
 
 /** Chat message + push for a job that paused for the user (once per pause). */
 async function notifyWaiting(db: Db, job: JobRow, detail: string): Promise<void> {
-  const ar = isArabic(job.goal || "");
-  const unknown = detail.startsWith("unknown_effect");
-  const text = unknown
-    ? ar
-      ? "وقفت المهمة اللي شغالة في الخلفية قبل ما أكرر خطوة ممكن تكون حصلت فعلًا. راجع النتيجة، ولو تمام قولي «كمل» أو دوس استئناف وهكمل من نفس النقطة."
-      : "I paused your background task before repeating a step that may already have happened. Review the result, then say “continue” or tap resume and I’ll pick up from the same point."
-    : detail === "browser"
-      ? ar
-        ? "المهمة اللي في الخلفية محتاجاك تسجل دخول أو تأكد حاجة في المتصفح. افتح المحادثة وكمل الخطوة، وبعدها قولي «خلصت» وهكمل لوحدي."
-        : "Your background task needs you to sign in or confirm something in the browser. Open the chat, finish that step, then tell me “done” and I’ll continue on my own."
-      : ar
-        ? "المهمة اللي في الخلفية واقفة مستنية ردك أو موافقتك. افتح المحادثة ورد عليا، وهكمل من نفس النقطة."
-        : "Your background task is paused waiting for your reply or approval. Open the chat and answer, and I’ll continue from the same point.";
-  const { error } = await db.from("messages").insert({
-    user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id,
-    role: "assistant", content: text, metadata: { fromJob: job.id, waiting: detail },
-  });
-  if (error) console.error("Waiting note could not be saved");
-  await db.from("conversations").update({ updated_at: nowIso() }).eq("id", job.conversation_id);
-  const { sendPhonePush } = await import("./phonePush.server");
-  await sendPhonePush(job.user_id, { kind: "message", id: `${job.id}-waiting`, botName: "Ceyo", text, path: job.bot_id ? "/?chat=" + encodeURIComponent("bot:" + job.bot_id) : "/" }).catch(() => undefined);
+  await postBotTaskUpdate(db, job, "waiting", { detail, push: true });
 }
 
 /** Completion notice: push + email always, voice call only on opt-in. */
@@ -143,20 +140,51 @@ async function notifyCompleted(db: Db, job: JobRow, text: string): Promise<void>
   }
 }
 
-/** Deliver the final answer once and claim the completion notice. */
-async function deliverCompleted(db: Db, job: JobRow, text: string, transcript: LoopEvent[]): Promise<boolean> {
+/**
+ * Deliver the final answer once and claim the completion notice.
+ * status "failed" is the honest budget/deadline ending: the user still
+ * gets the partial result + ledger report in the chat, with a push —
+ * never a silent hang and never a fake "completed".
+ */
+async function deliverFinal(db: Db, job: JobRow, text: string, transcript: LoopEvent[], providerInfo?: { provider: string; model: string }, status: "completed" | "failed" = "completed", origin?: string): Promise<boolean> {
   const { error } = await db.from("messages").upsert(
-    { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, transcript: transcript as never } },
+    { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, transcript: transcript as never, taskUpdate: status === "completed" ? "completed" : "completed_partial", ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } },
     { onConflict: "id", ignoreDuplicates: true },
   );
   if (error) throw new Error(error.message);
   const { data: claimed, error: stateError } = await db.from("agent_jobs")
-    .update({ status: "completed", result: text, error: null, lease_until: null, notified_at: nowIso(), updated_at: nowIso() })
+    .update({ status, result: text, error: status === "failed" ? "budget_exhausted" : null, lease_until: null, notified_at: nowIso(), updated_at: nowIso() })
     .eq("id", job.id).eq("status", "running").is("notified_at", null).select("id").maybeSingle();
   if (stateError) throw new Error("Could not save task completion");
   await db.from("conversations").update({ updated_at: nowIso() }).eq("id", job.conversation_id);
-  if (claimed) await notifyCompleted(db, job, text);
+  if (claimed && status === "completed") await notifyCompleted(db, job, text);
+  if (claimed && status === "failed") {
+    const { sendPhonePush } = await import("./phonePush.server");
+    await sendPhonePush(job.user_id, { kind: "message", id: job.id, botName: "Ceyo", text: text.slice(0, 600), path: job.bot_id ? "/?chat=" + encodeURIComponent("bot:" + job.bot_id) : "/" }).catch(() => undefined);
+  }
+  if (claimed) await promoteNextQueued(db, job.user_id, origin);
   return Boolean(claimed);
+}
+
+/**
+ * A terminal job frees the user's slot: start the next queued task
+ * (priority, then FIFO) instead of leaving it for the scheduler tick.
+ * The tick remains the backstop when no origin is known here.
+ */
+async function promoteNextQueued(db: Db, userId: string, origin?: string): Promise<void> {
+  try {
+    const { data: activeRows } = await db.from("agent_jobs").select("id,kind")
+      .eq("user_id", userId).in("status", ["running", "waiting_user"]).limit(10);
+    if ((activeRows || []).some(isBackgroundRow)) return;
+    const { data: queued } = await db.from("agent_jobs").select("id,priority,created_at,kind")
+      .eq("user_id", userId).eq("status", "queued").is("cancel_requested_at", null).limit(20);
+    const next = [...(queued || [])].filter(isBackgroundRow).sort(compareQueuedTasks)[0];
+    if (!next) return;
+    await db.from("agent_jobs").update({ next_run_at: nowIso(), updated_at: nowIso() }).eq("id", next.id).eq("status", "queued");
+    if (origin) await triggerJob(origin, next.id);
+  } catch (error) {
+    console.warn("[background-jobs] promoting the next queued task failed; scheduler tick will pick it up", error);
+  }
 }
 
 function cappedTranscript(events: LoopEvent[]): LoopEvent[] {
@@ -181,7 +209,7 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
 
   let cursor = job.cursor_at;
   const poll = async () => {
-    const { data } = await db.from("messages").select("content,created_at").eq("conversation_id", job.conversation_id).eq("user_id", job.user_id).eq("role", "user").gt("created_at", cursor).order("created_at");
+    const { data } = await db.from("messages").select("content,created_at").eq("conversation_id", job.conversation_id).eq("user_id", job.user_id).eq("role", "user").gt("created_at", cursor).order("created_at").limit(200);
     if (data?.length) cursor = data[data.length - 1].created_at;
     return (data || []).map((m: { content: string }) => m.content);
   };
@@ -210,6 +238,13 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
   }, () => console.error("Could not save task heartbeat"));
 
   const transcript: LoopEvent[] = [...(stored?.transcript ?? [])];
+  // Bot update at actual start — only when the live reply did not already
+  // cover it: a job that waited in the queue (or was created outside a
+  // live turn) announces itself in the chat when it really begins.
+  // Deterministic message id: a retried slice never repeats it.
+  if (stepsUsed === 0 && Date.now() - new Date(job.created_at).getTime() > 90_000) {
+    await postBotTaskUpdate(db, job, "started");
+  }
   const signal = AbortSignal.timeout(JOB_SLICE_DEADLINE_MS + 8 * 60_000);
   try {
     const [{ workspaceTools }, { data: bot }, { data: profile }] = await Promise.all([
@@ -268,15 +303,37 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
     if (outcome.done) {
       const text = outcome.text.trim();
       if (!text) throw new Error("No completed answer");
-      await deliverCompleted(db, job, text, cappedTranscript(transcript));
+      await deliverFinal(db, job, text, cappedTranscript(transcript), outcome.provider ? { provider: outcome.provider, model: outcome.model ?? "" } : undefined, "completed", origin);
       return "completed";
     }
     const paused = outcome as Extract<LoopSliceOutcome, { done: false }>;
 
-    const saved = await saveCheckpoint(paused.checkpoint, transcript,
-      paused.reason === "quota" ? { quotaNotified: true } : {});
+    // Milestone update from the bot, only on real progress: a plan item
+    // newly marked done, or a coarse step bucket crossed on a long job.
+    // Deterministic ids keep retries from repeating the message.
+    const planDone = paused.checkpoint.plan.filter((step) => /^\s*\[x\]/i.test(step)).length;
+    const stepBucket = Math.floor(paused.stepsUsed / 50);
+    const prevProgress = stored?.taskProgress ?? {};
+    const milestone = paused.reason === "slice" && (
+      planDone > (prevProgress.lastMilestonePlanDone ?? 0)
+      || (stepBucket > 0 && stepBucket > (prevProgress.lastMilestoneStepBucket ?? 0))
+    );
+    if (milestone) {
+      await postBotTaskUpdate(db, job, "milestone", { discriminator: `plan-${planDone}-steps-${stepBucket}` });
+    }
+    const saved = await saveCheckpoint(paused.checkpoint, transcript, {
+      ...(paused.reason === "quota" ? { quotaNotified: true } : {}),
+      taskProgress: {
+        lastMilestonePlanDone: Math.max(planDone, prevProgress.lastMilestonePlanDone ?? 0),
+        lastMilestoneStepBucket: Math.max(stepBucket, prevProgress.lastMilestoneStepBucket ?? 0),
+      },
+    });
     if (paused.reason === "cancelled") {
-      await db.from("agent_jobs").update({ status: "cancelled", lease_until: null, updated_at: nowIso() }).eq("id", job.id).eq("status", "running");
+      const { data: moved } = await db.from("agent_jobs").update({ status: "cancelled", lease_until: null, updated_at: nowIso() }).eq("id", job.id).eq("status", "running").select("id").maybeSingle();
+      if (moved) {
+        await postBotTaskUpdate(db, job, "cancelled");
+        await promoteNextQueued(db, job.user_id, origin);
+      }
       return "cancelled";
     }
     if (paused.reason === "waiting_user") {
@@ -290,23 +347,21 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
       const tomorrow = new Date(); tomorrow.setUTCHours(24, 5, 0, 0);
       await db.from("agent_jobs").update({ status: "queued", next_run_at: tomorrow.toISOString(), lease_until: null, updated_at: nowIso() }).eq("id", job.id).eq("status", "running");
       if (!stored?.quotaNotified) {
-        const ar = isArabic(job.goal || "");
-        const text = ar
-          ? "المهمة اللي في الخلفية وصلت لحد استخدام النهارده، فهتقف وتكمل لوحدها بكرة من نفس النقطة."
-          : "Your background task reached today's usage limit, so it will pause and continue on its own tomorrow from the same point.";
-        await db.from("messages").insert({ user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, waiting: "quota" } });
+        await postBotTaskUpdate(db, job, "waiting", { detail: "quota", push: true });
       }
       return "quota_paused";
     }
     // Plain slice boundary. A wrap-up slice that still did not finish
     // delivers what it has instead of slicing forever.
     if (wrapUp) {
+      // Budget/deadline ending: honest report from the tool ledger (what
+      // actually ran), never a fake completion and never a hang.
       const partial = paused.checkpoint.answer.trim();
-      const ar = isArabic(job.goal || "");
-      const text = partial || (ar
-        ? "المهمة دي وصلت لحد الخطوات/الوقت قبل ما تخلص، ومفيش نتيجة جاهزة لسه. ابعتلي «كمل» وهكملها هنا قدامك."
-        : "This task reached its step/time budget before finishing and has no finished result yet. Send “continue” and I’ll finish it right here.");
-      await deliverCompleted(db, job, text, cappedTranscript(transcript));
+      const lang = taskLang(job.goal || "");
+      const ledger = paused.checkpoint.toolLedger?.length ? paused.checkpoint.toolLedger : toolLedgerFromEvents(transcript);
+      const text = [partial, ledgerReport(ledger, lang), botTaskUpdateText("completed_partial", lang)]
+        .filter(Boolean).join("\n\n");
+      await deliverFinal(db, job, text, cappedTranscript(transcript), paused.provider ? { provider: paused.provider, model: paused.model ?? "" } : undefined, "failed", origin);
       return "completed_partial";
     }
     await db.from("agent_jobs").update({ status: "queued", next_run_at: nowIso(), lease_until: null, updated_at: nowIso() }).eq("id", job.id).eq("status", "running");
@@ -326,6 +381,21 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
       }).eq("id", job.id).eq("status", "running");
       return "retry_queued";
     }
+    if (!unknownEffects) {
+      // Attempts exhausted with no unknown side effect: terminal failure,
+      // told to the user explicitly in the chat + push, in plain words,
+      // with a retry offer. Never a silent failure, never a fake wait.
+      const detail = error instanceof Error ? error.message : String(error);
+      const { data: moved } = await db.from("agent_jobs").update({
+        status: "failed", attempts, error: detail.slice(0, 500), lease_until: null, updated_at: nowIso(),
+      }).eq("id", job.id).eq("status", "running").select("id").maybeSingle();
+      if (moved) {
+        await postBotTaskUpdate(db, job, "failed", { detail, push: true });
+        await promoteNextQueued(db, job.user_id, origin);
+      }
+      console.error("Background slice failed terminally", error);
+      return "failed";
+    }
     const { data: moved } = await db.from("agent_jobs").update({
       status: "waiting_user", attempts, error: "waiting:unknown_effect", lease_until: null, updated_at: nowIso(),
     }).eq("id", job.id).eq("status", "running").select("id").maybeSingle();
@@ -340,6 +410,17 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
 /** Claim one due job (queued, due, not cancelled) and run its next slice. */
 async function runSlicedJob(db: Db, jobId: string, origin?: string): Promise<string> {
   const now = nowIso();
+  // Queue discipline: one background task runs per user; later asks wait
+  // in line (priority, then FIFO) instead of being swallowed or running
+  // over the first. Enforced here so a direct trigger cannot jump it.
+  const { data: self } = await db.from("agent_jobs").select("id,user_id,status,priority,created_at,kind").eq("id", jobId).maybeSingle();
+  if (!self || self.status !== "queued" || !isBackgroundRow(self)) return "skipped";
+  const { data: siblings } = await db.from("agent_jobs")
+    .select("id,status,priority,created_at,kind,cancel_requested_at")
+    .eq("user_id", self.user_id).in("status", ACTIVE_STATUSES).limit(20);
+  const others = (siblings || []).filter((row: JobRow) => row.id !== jobId && isBackgroundRow(row) && !row.cancel_requested_at);
+  if (others.some((row: JobRow) => row.status === "running" || row.status === "waiting_user")) return "queued_behind";
+  if (others.some((row: JobRow) => row.status === "queued" && compareQueuedTasks(row, self) < 0)) return "queued_behind";
   const { data: job, error } = await db.from("agent_jobs")
     .update({ status: "running", lease_until: new Date(Date.now() + JOB_LEASE_MS).toISOString(), updated_at: now })
     .eq("id", jobId).eq("status", "queued").is("cancel_requested_at", null)
@@ -367,7 +448,7 @@ async function runJobLegacy(db: Db, jobId: string): Promise<string> {
   if (!job) return "skipped";
   let cursor = job.cursor_at;
   const poll = async () => {
-    const { data } = await db.from("messages").select("content,created_at").eq("conversation_id", job.conversation_id).eq("user_id", job.user_id).eq("role", "user").gt("created_at", cursor).order("created_at");
+    const { data } = await db.from("messages").select("content,created_at").eq("conversation_id", job.conversation_id).eq("user_id", job.user_id).eq("role", "user").gt("created_at", cursor).order("created_at").limit(200);
     if (data?.length) cursor = data[data.length - 1].created_at;
     return (data || []).map((m: { content: string }) => m.content);
   };
@@ -377,14 +458,15 @@ async function runJobLegacy(db: Db, jobId: string): Promise<string> {
   }, () => console.error("Could not save task heartbeat"));
   try {
     const transcript: LoopEvent[] = [];
+    let providerInfo: { provider: string; model: string } | undefined;
     const text = await runAgentLoop(
       job.system_prompt + "\nComplete this background task and export produced files. Only perform account actions explicitly authorized in the user's goal. If login is required, hand off and stop. No workspace or integration API actions are available; do not claim them.",
-      [{ role: "user", content: job.goal }], (event) => { if (event.type !== "agent.reasoning") transcript.push(event); }, AbortSignal.timeout(8 * 60000), poll, { usageOwner: job.user_id, botId: job.bot_id, maxSteps: 40 },
+      [{ role: "user", content: job.goal }], (event) => { if (event.type !== "agent.reasoning") transcript.push(event); }, AbortSignal.timeout(8 * 60000), poll, { usageOwner: job.user_id, botId: job.bot_id, maxSteps: 40, onProvider: (info) => { providerInfo = info; } },
     );
     const waiting = needsBrowserLogin(transcript);
     if (!text.trim() && !waiting) throw new Error("No completed answer");
     const { error } = await db.from("messages").upsert(
-      { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, transcript: transcript as never } },
+      { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, transcript: transcript as never, ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } },
       { onConflict: "id", ignoreDuplicates: true },
     );
     if (error) throw new Error(error.message);
@@ -401,8 +483,11 @@ async function runJobLegacy(db: Db, jobId: string): Promise<string> {
     if (callError) console.error("Task finished, but its completion call could not be saved");
     return "completed";
   } catch (e) {
-    const { error: failureError } = await db.from("agent_jobs").update({ status: "failed", error: "Task stopped. Review its result before trying again." }).eq("id", job.id).eq("status", "running");
+    const { data: moved, error: failureError } = await db.from("agent_jobs").update({ status: "failed", error: "Task stopped. Review its result before trying again." }).eq("id", job.id).eq("status", "running").select("id").maybeSingle();
     if (failureError) console.error("Could not save background failure");
+    // Explicit failure in the chat + push, plain words, retry offer —
+    // legacy mode included. No silent failures anywhere.
+    if (moved) await postBotTaskUpdate(db, job, "failed", { detail: e instanceof Error ? e.message : String(e), push: true });
     throw e;
   } finally {
     await stopHeartbeat();
@@ -429,24 +514,47 @@ export async function runDueJobs(origin?: string): Promise<{ id: string; status:
     const { error: recoveryError } = await db.from("agent_jobs").update({ status: "failed", error: "Task interrupted. Review any delivered result before starting it again." }).eq("status", "running").lt("updated_at", expired);
     if (recoveryError) throw new Error("Could not recover interrupted tasks");
     const before = new Date(Date.now() - 60_000).toISOString();
-    const { data, error: queueError } = await db.from("agent_jobs").select("id").eq("status", "queued").lt("created_at", before).order("created_at").limit(3);
+    const { data, error: queueError } = await db.from("agent_jobs").select("id,user_id").eq("status", "queued").lt("created_at", before).order("created_at").limit(12);
     if (queueError) throw new Error("Could not read queued tasks");
     const out: { id: string; status: string }[] = [];
+    const seenLegacyUsers = new Set<string>();
     for (const j of data || []) {
+      if (seenLegacyUsers.has(j.user_id) || out.length >= 3) continue;
+      seenLegacyUsers.add(j.user_id);
       try { out.push({ id: j.id, status: await runJobLegacy(db, j.id) }); } catch { out.push({ id: j.id, status: "failed" }); }
     }
     return out;
   }
 
   const now = nowIso();
-  // Cancelled while queued/waiting: close without running.
+  // Cancelled while queued/waiting: close without running, confirm in chat.
+  const { data: cancelledRows } = await db.from("agent_jobs").select("id,user_id,conversation_id,bot_id,goal,kind")
+    .in("status", ["queued", "waiting_user"]).not("cancel_requested_at", "is", null).limit(10);
   await db.from("agent_jobs").update({ status: "cancelled", lease_until: null, updated_at: now })
     .in("status", ["queued", "waiting_user"]).not("cancel_requested_at", "is", null);
+  for (const row of cancelledRows || []) {
+    if (!isBackgroundRow(row)) continue;
+    await postBotTaskUpdate(db, row, "cancelled");
+    await promoteNextQueued(db, row.user_id, origin);
+  }
   // Expired leases: the slice worker died. Resume from checkpoint unless an
   // effect outcome is unknown — then pause for the user instead of repeating.
   const { data: expiredJobs } = await db.from("agent_jobs").select("*")
     .eq("status", "running").lt("lease_until", now).limit(10);
   for (const job of expiredJobs || []) {
+    if (!isBackgroundRow(job)) continue;
+    // A cancel requested while the slice worker died still wins: the job
+    // closes as cancelled (confirmed in chat), never resumes.
+    if (job.cancel_requested_at) {
+      const { data: moved } = await db.from("agent_jobs")
+        .update({ status: "cancelled", lease_until: null, updated_at: now })
+        .eq("id", job.id).eq("status", "running").select("id").maybeSingle();
+      if (moved) {
+        await postBotTaskUpdate(db, job, "cancelled");
+        await promoteNextQueued(db, job.user_id, origin);
+      }
+      continue;
+    }
     const { count: unknownEffects } = await db.from("agent_job_effects")
       .select("id", { count: "exact", head: true }).eq("job_id", job.id).eq("status", "started");
     if (unknownEffects) {
@@ -463,9 +571,10 @@ export async function runDueJobs(origin?: string): Promise<{ id: string; status:
   // Waiting jobs resume when the user replied in the chat (sign-in done,
   // approval given, question answered) — except unknown-effect pauses,
   // which need the explicit resume action that acknowledges the ledger.
-  const { data: waitingJobs } = await db.from("agent_jobs").select("id,conversation_id,user_id,cursor_at,error")
+  const { data: waitingJobs } = await db.from("agent_jobs").select("id,conversation_id,user_id,cursor_at,error,kind")
     .eq("status", "waiting_user").is("cancel_requested_at", null).limit(10);
   for (const job of waitingJobs || []) {
+    if (!isBackgroundRow(job)) continue;
     if (String(job.error || "").includes("unknown_effect")) continue;
     const { data: replies } = await db.from("messages").select("id")
       .eq("conversation_id", job.conversation_id).eq("user_id", job.user_id).eq("role", "user")
@@ -475,15 +584,21 @@ export async function runDueJobs(origin?: string): Promise<{ id: string; status:
         .eq("id", job.id).eq("status", "waiting_user");
     }
   }
-  const { data: due, error: queueError } = await db.from("agent_jobs").select("id,user_id")
+  const phase2 = await taskRegistryReady(db).catch(() => false);
+  let dueQuery = db.from("agent_jobs").select("id,user_id,priority,created_at,kind")
     .eq("status", "queued").is("cancel_requested_at", null)
-    .or(`next_run_at.is.null,next_run_at.lte.${now}`)
-    .order("created_at").limit(12);
+    .or(`next_run_at.is.null,next_run_at.lte.${now}`);
+  dueQuery = phase2 ? dueQuery.order("priority", { ascending: false }).order("created_at") : dueQuery.order("created_at");
+  const { data: due, error: queueError } = await dueQuery.limit(20);
   if (queueError) throw new Error("Could not read queued tasks");
+  // A user whose head task is running/waiting keeps the rest queued.
+  const { data: activeRows } = await db.from("agent_jobs").select("user_id,kind")
+    .in("status", ["running", "waiting_user"]).is("cancel_requested_at", null).limit(50);
+  const busyUsers = new Set((activeRows || []).filter(isBackgroundRow).map((row: JobRow) => row.user_id));
   const seenUsers = new Set<string>();
   const picked: string[] = [];
-  for (const job of due || []) {
-    if (seenUsers.has(job.user_id)) continue;
+  for (const job of [...(due || [])].filter(isBackgroundRow).sort(compareQueuedTasks)) {
+    if (seenUsers.has(job.user_id) || busyUsers.has(job.user_id)) continue;
     seenUsers.add(job.user_id);
     picked.push(job.id);
     if (picked.length >= TICK_JOB_LIMIT) break;
@@ -495,48 +610,81 @@ export async function runDueJobs(origin?: string): Promise<{ id: string; status:
 /** Back-compat name used by the scheduler route. */
 export const runStaleJobs = runDueJobs;
 
-export interface StartBackgroundTaskResult { jobId: string; existing: boolean; slicing: boolean }
+export interface StartBackgroundTaskResult {
+  jobId: string;
+  /** Legacy field: true only when an identical ask joined its record. */
+  existing: boolean;
+  slicing: boolean;
+  /** True when another task is ahead: this one is queued, not lost. */
+  queued?: boolean;
+  /** 1-based place in line when queued. */
+  position?: number;
+}
 
-export async function startLongTask(payload: { origin: string; system: string; goal: string; userId: string; conversationId: string; botId: string | null; cursorAt: string; notifyCall?: boolean }): Promise<StartBackgroundTaskResult> {
+export async function startLongTask(payload: { origin: string; system: string; goal: string; userId: string; conversationId: string; botId: string | null; cursorAt: string; notifyCall?: boolean; source?: string }): Promise<StartBackgroundTaskResult> {
   const secret = await schedulerSecret();
   if (!secret) throw new Error("Background jobs are not configured");
   const db = await adminDb();
   const { data: conv } = await db.from("conversations").select("id").eq("id", payload.conversationId).eq("user_id", payload.userId).maybeSingle();
   if (!conv) throw new Error("Conversation not found");
   const slicing = await backgroundSlicingReady(db);
-  if (slicing) {
-    // One active background job per user: a second ask joins the first.
-    const { data: active } = await db.from("agent_jobs").select("id")
-      .eq("user_id", payload.userId).in("status", ACTIVE_STATUSES)
-      .order("created_at").limit(1).maybeSingle();
-    if (active) return { jobId: active.id, existing: true, slicing };
-  }
-  const row: Record<string, unknown> = { user_id: payload.userId, conversation_id: payload.conversationId, bot_id: payload.botId, goal: payload.goal, system_prompt: payload.system, cursor_at: payload.cursorAt };
+  const phase2 = slicing ? await taskRegistryReady(db).catch(() => false) : false;
+  // Queue, never swallow: one background task runs per user, a second ask
+  // is saved behind it (urgent first, then FIFO) and starts on its own
+  // when the head finishes. The bot tells the user it is queued.
+  const { data: activeRows } = await db.from("agent_jobs")
+    .select("id,status,kind,priority,created_at,cancel_requested_at")
+    .eq("user_id", payload.userId).in("status", ACTIVE_STATUSES).limit(20);
+  const ahead = (activeRows || []).filter((row: JobRow) => isBackgroundRow(row) && !row.cancel_requested_at);
+  const queued = ahead.length > 0;
+  const row: Record<string, unknown> = { user_id: payload.userId, conversation_id: payload.conversationId, bot_id: payload.botId, goal: payload.goal, system_prompt: payload.system, cursor_at: payload.cursorAt, status: "queued" };
   if (slicing) {
     row.budget_steps = JOB_BUDGET_STEPS;
     row.deadline_at = new Date(Date.now() + JOB_DEADLINE_MS).toISOString();
     row.next_run_at = nowIso();
     row.notify_call = payload.notifyCall === true;
   }
+  if (phase2) {
+    row.kind = "background";
+    row.source = payload.source || "chat";
+    row.priority = detectActionRequest(payload.goal).priority;
+    row.progress = { phase: queued ? "queued" : "started", queuedBehind: ahead.length };
+    row.tool_log = [];
+    row.last_update_at = nowIso();
+  }
   const { data: job, error } = await db.from("agent_jobs").insert(row).select("id").single();
   if (error || !job) throw new Error("Could not save job");
+  if (queued) {
+    await postBotTaskUpdate(db, { id: job.id, user_id: payload.userId, conversation_id: payload.conversationId, bot_id: payload.botId, goal: payload.goal }, "queued");
+    return { jobId: job.id, existing: false, slicing, queued: true, position: ahead.length + 1 };
+  }
   await triggerJob(payload.origin, job.id);
-  return { jobId: job.id, existing: false, slicing };
+  return { jobId: job.id, existing: false, slicing, queued: false };
 }
 
-/** User cancellation: queued/waiting jobs close now; a running slice stops at its next boundary. */
-export async function cancelBackgroundJob(jobId: string, userId: string): Promise<{ status: string }> {
+/**
+ * User cancellation: queued/waiting jobs close now (confirmed by a bot
+ * message in the chat, next queued task promoted); a running slice stops
+ * at its next boundary and the confirmation lands then — the same
+ * deterministic message id, so it can never appear twice.
+ */
+export async function cancelBackgroundJob(jobId: string, userId: string, origin?: string): Promise<{ status: string }> {
   const db = await adminDb();
-  const { data: job } = await db.from("agent_jobs").select("id,status").eq("id", jobId).eq("user_id", userId).maybeSingle();
+  const { data: job } = await db.from("agent_jobs").select("id,status,user_id,conversation_id,bot_id,goal").eq("id", jobId).eq("user_id", userId).maybeSingle();
   if (!job) throw new Error("Not found");
   if (!ACTIVE_STATUSES.includes(job.status)) return { status: job.status };
   if (await backgroundSlicingReady(db)) {
     const patch: Record<string, unknown> = { cancel_requested_at: nowIso(), updated_at: nowIso() };
     if (job.status !== "running") { patch.status = "cancelled"; patch.lease_until = null; }
     await db.from("agent_jobs").update(patch).eq("id", jobId).eq("user_id", userId);
+    if (job.status !== "running") {
+      await postBotTaskUpdate(db, job, "cancelled");
+      await promoteNextQueued(db, userId, origin);
+    }
     return { status: job.status === "running" ? "cancelling" : "cancelled" };
   }
-  await db.from("agent_jobs").update({ status: "cancelled" }).eq("id", jobId).eq("user_id", userId).in("status", ACTIVE_STATUSES);
+  const { data: moved } = await db.from("agent_jobs").update({ status: "cancelled" }).eq("id", jobId).eq("user_id", userId).in("status", ACTIVE_STATUSES).select("id").maybeSingle();
+  if (moved) await postBotTaskUpdate(db, job, "cancelled");
   return { status: "cancelled" };
 }
 

@@ -44,6 +44,8 @@ export function sanitizeStoredContent(content: string, max = 6000): string {
 
 export function normalizeChatHistory(rows: { role: string; content: string; metadata?: unknown }[], opts: { speakerLabels?: boolean } = {}) {
   rows = rows
+    // A deleted user message (tombstone) must not re-enter later context.
+    .filter((row) => !(row.metadata as { deleted_at?: unknown } | null)?.deleted_at)
     .filter((row) => !(row.role === "assistant" && FAILURE_NOTE.test((row.content || "").trim())))
     .map((row) => ({ ...row, content: sanitizeStoredContent(row.content || "", row.role === "user" ? 8000 : 6000) }));
   rows = rows.map((row) => {

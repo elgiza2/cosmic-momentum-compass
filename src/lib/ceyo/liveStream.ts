@@ -1,5 +1,6 @@
 /** @doc Decides when an agent step's text may be shown while it is still being written. A short prefix is held so refusals, technical asks and printed tool calls can still be retried unseen; afterwards text streams live, except an unfinished ``` block, which waits until it closes. */
 import { looksLikeFakeToolCall, looksLikeRefusal, looksLikeTechnicalAsk } from "./selfHealing";
+import { hasReplyLeak } from "./replyClean";
 
 export const LIVE_PREFIX_CHARS = 140;
 
@@ -9,7 +10,9 @@ export function liveStreamReady(text: string, toolNames: readonly string[] = [],
   if (sawToolCall || t.length < LIVE_PREFIX_CHARS) return false;
   if (/^[{<[]/.test(t)) return false;
   if ((t.match(/```/g) ?? []).length % 2 === 1) return false; // unclosed ``` fence: wait until it closes
-  return !looksLikeFakeToolCall(t, toolNames) && !looksLikeRefusal(t) && !looksLikeTechnicalAsk(t);
+  // Cleanliness before speed: ask_user markup / theatrical lines / speaker
+  // tags never stream live; the cleaned text flushes at the step end instead.
+  return !hasReplyLeak(t) && !looksLikeFakeToolCall(t, toolNames) && !looksLikeRefusal(t) && !looksLikeTechnicalAsk(t);
 }
 
 /** How much of the text can be shown now: everything except an unclosed ``` block. */

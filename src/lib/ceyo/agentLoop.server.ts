@@ -32,6 +32,8 @@ import { loadAgentPlan, saveAgentPlan, type AgentPlanDb, type AgentPlanScope } f
 import { fingerprintToolCall, isEffectfulTool } from "./jobEffects";
 import { isUsageExhausted } from "./usage";
 import { detectCardIntent, cardDirective, looksLikeStaticCardAnswer, cardFromMarkdownTable, cardFromQuizText } from "./cardIntent";
+import { cleanReplyText, extractAskUser, hasReplyLeak, type ExtractedAsk } from "./replyClean";
+import { completionGate, taskLang, type ToolRecord } from "./taskReliability";
 export { promiseTimeout };
 /** @doc Bot reply loop: Cerebras streams the answer and may call web tools (Browserbase) several times before it finishes. */
 const CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions";
@@ -366,7 +368,9 @@ function fetchSignal(signal: AbortSignal, ms: number): { signal: AbortSignal; do
  * (CEREBRAS_API_KEY may hold several, comma separated) and otherwise waits the
  * provider's Retry-After before trying again, so the reply continues instead of failing.
  */
-export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: string, signal: AbortSignal, maxWaitMs = 120_000, authorizedBackup = process.env.CEREBRAS_INDEPENDENT_BACKUP_ALLOWED === "true", coarenaModels: string[] = [COARENA_MODEL]): Promise<Response> {
+/** Which provider/model actually answered (names only, never keys). */
+export interface ProviderInfo { provider: string; model: string }
+export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: string, signal: AbortSignal, maxWaitMs = 120_000, authorizedBackup = process.env.CEREBRAS_INDEPENDENT_BACKUP_ALLOWED === "true", coarenaModels: string[] = [COARENA_MODEL], onProvider?: (info: ProviderInfo) => void): Promise<Response> {
   if (!keys.length) throw new Error(`AI is not configured: no provider keys (key pool ${(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY) ? "reachable but empty/all cooling down" : "unreachable — SUPABASE_SERVICE_ROLE_KEY/CEYO_SERVICE_ROLE_KEY missing in server secrets"}; no CEREBRAS_API_KEY/COARENA_API_KEY env fallback)`);
   // Chat templates reject system messages anywhere but first; merge them all up front.
   const body = normalizeProviderBody(rawBody);
@@ -417,6 +421,12 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
     if (res.ok) {
       // Key bookkeeping must never stall a reply: a slow pool write is fire-and-forget.
       if (typeof key !== "string") void markCerebrasUse(key).catch(() => {});
+      try {
+        onProvider?.({
+          provider: compat ? ((key as CerebrasKey).name ?? "compat") : coarena ? "coarena" : "cerebras",
+          model: coarena ? models[modelCursor] : cerebrasChain[cerebrasModelCursor],
+        });
+      } catch { /* reporting must never break the reply */ }
       return res;
     }
     const failure = classifyProviderFailure(res.status);
@@ -521,9 +531,11 @@ export const VERIFY_DRAFT_PROMPT = "Before your final answer, verify the draft r
  * and the run continues. N=10: long chats still checkpoint early enough to
  * matter, short ones never pay for a summary call.
  */
-export const CHECKPOINT_TURNS = 10;
+export const CHECKPOINT_TURNS = 16;
+/** History chars (system excluded) that also trigger a checkpoint. */
+export const CHECKPOINT_HISTORY_CHARS = 55_000;
 /** Turns kept verbatim after a checkpoint; everything older is summarized. */
-export const CHECKPOINT_KEEP_TURNS = 4;
+export const CHECKPOINT_KEEP_TURNS = 6;
 export const CHECKPOINT_SUMMARY_PREFIX = "Summary of earlier conversation (compressed to save context — facts, decisions, names, numbers and open tasks preserved):";
 const CHECKPOINT_SUMMARY_PROMPT = "Summarize the conversation turns below into a compact handoff note (at most 600 words): keep every concrete fact, decision, name, number, date, link and unfinished task; drop greetings and filler. Write plain lines, no headings.";
 const CHECKPOINT_SUMMARY_MAX_CHARS = 4000;
@@ -540,8 +552,16 @@ function countTurns(messages: Msg[]): number {
  * system are never touched), so an assistant tool_calls block is never split
  * from its tool results.
  */
-export async function maybeCheckpointSummary(messages: Msg[], signal: AbortSignal): Promise<boolean> {
-  if (countTurns(messages) <= CHECKPOINT_TURNS) return false;
+export interface ContextCheckpointHooks {
+  /** Summary persisted on the conversation in an earlier turn (reused, not regenerated). */
+  summary?: string;
+  /** Persist a freshly generated summary (fail-soft; absent columns just log). */
+  onSave?: (summary: string) => Promise<void>;
+}
+
+export async function maybeCheckpointSummary(messages: Msg[], signal: AbortSignal, hooks?: ContextCheckpointHooks): Promise<boolean> {
+  const historyChars = messages.reduce((n, m) => n + (m.role === "system" ? 0 : typeof m.content === "string" ? m.content.length : 0), 0);
+  if (countTurns(messages) <= CHECKPOINT_TURNS && historyChars <= CHECKPOINT_HISTORY_CHARS) return false;
   let seen = 0;
   let cut = -1;
   for (let i = messages.length - 1; i >= 2; i--) {
@@ -568,7 +588,10 @@ export async function maybeCheckpointSummary(messages: Msg[], signal: AbortSigna
     return false;
   }
   if (!summary) return false;
-  messages.splice(2, cut - 2, { role: "system", content: `${CHECKPOINT_SUMMARY_PREFIX}\n${summary.slice(0, CHECKPOINT_SUMMARY_MAX_CHARS)}` });
+  const clipped = summary.slice(0, CHECKPOINT_SUMMARY_MAX_CHARS);
+  messages.splice(2, cut - 2, { role: "system", content: `${CHECKPOINT_SUMMARY_PREFIX}\n${clipped}` });
+  // Persist for reuse next turn; a missing column must not fail the reply.
+  if (hooks?.onSave) await hooks.onSave(clipped).catch((error) => console.warn("Context checkpoint could not be persisted (schema may not be applied yet); summary still used this turn", error));
   return true;
 }
 
@@ -590,6 +613,10 @@ export interface LoopCheckpoint {
   toolsUsed: number;
   verified: boolean;
   answer: string;
+  /** Phase 2: tools that actually ran (name + outcome), across slices.
+   * The completion gate and the done/not-done report read this ledger,
+   * never the model's memory of what it did. */
+  toolLedger?: ToolRecord[];
 }
 
 export interface LoopEffectHooks {
@@ -617,14 +644,14 @@ export interface LoopSliceOptions {
 }
 
 export type LoopSliceOutcome =
-  | { done: true; text: string; stepsUsed: number }
-  | { done: false; reason: "slice" | "waiting_user" | "cancelled" | "quota"; detail?: string; checkpoint: LoopCheckpoint; stepsUsed: number };
+  | { done: true; text: string; stepsUsed: number; toolLedger?: ToolRecord[]; provider?: string; model?: string }
+  | { done: false; reason: "slice" | "waiting_user" | "cancelled" | "quota"; detail?: string; checkpoint: LoopCheckpoint; stepsUsed: number; provider?: string; model?: string };
 
 const CHECKPOINT_MAX_MESSAGES = 160;
 const CHECKPOINT_MAX_CONTENT = 6_000;
 
 /** Bounded, JSON-safe copy of the loop state for the job row. */
-export function buildLoopCheckpoint(state: { messages: Msg[]; plan: string[]; stepsUsed: number; toolsUsed: number; verified: boolean; answer: string }): LoopCheckpoint {
+export function buildLoopCheckpoint(state: { messages: Msg[]; plan: string[]; stepsUsed: number; toolsUsed: number; verified: boolean; answer: string; toolLedger?: ToolRecord[] }): LoopCheckpoint {
   let kept = state.messages.slice(2).slice(-CHECKPOINT_MAX_MESSAGES);
   // A tool result whose call was trimmed away would orphan the transcript.
   while (kept.length && kept[0].role === "tool") kept = kept.slice(1);
@@ -634,7 +661,7 @@ export function buildLoopCheckpoint(state: { messages: Msg[]; plan: string[]; st
     ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}),
     ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
   }));
-  return { v: 1, messages, plan: state.plan.slice(0, 20), stepsUsed: state.stepsUsed, toolsUsed: state.toolsUsed, verified: state.verified, answer: state.answer.slice(0, 20_000) };
+  return { v: 1, messages, plan: state.plan.slice(0, 20), stepsUsed: state.stepsUsed, toolsUsed: state.toolsUsed, verified: state.verified, answer: state.answer.slice(0, 20_000), toolLedger: (state.toolLedger ?? []).slice(-100) };
 }
 
 /** Stored checkpoints are untrusted JSON: validate shape, drop anything odd. */
@@ -652,6 +679,10 @@ export function normalizeLoopCheckpoint(raw: unknown): LoopCheckpoint | null {
     toolsUsed: Number.isFinite(cp.toolsUsed) ? Math.max(0, Number(cp.toolsUsed)) : 0,
     verified: cp.verified === true,
     answer: typeof cp.answer === "string" ? cp.answer : "",
+    toolLedger: Array.isArray(cp.toolLedger)
+      ? cp.toolLedger.filter((r): r is ToolRecord => Boolean(r) && typeof r === "object" && typeof (r as ToolRecord).name === "string")
+          .map((r) => ({ name: r.name, status: r.status === "ok" ? "ok" as const : "error" as const })).slice(-100)
+      : [],
   };
 }
 
@@ -668,7 +699,7 @@ function isApprovalCardResult(result: string): boolean {
   } catch { return false; }
 }
 
-export type LoopOpts = { usageOwner?: string; botId?: string | null; conversationId?: string; deadlineMs?: number; disabledTools?: Set<string>; chatModel?: boolean; maxSteps?: number; extra?: { def: object; name: string; run: (args: any) => Promise<string> }; extras?: { def: object; name: string; run: (args: any) => Promise<string> }[]; /** DB client for the persistent per-conversation plan (agent_plans); omit to keep the plan in-memory only (hosted bots, voice, channels). */ planDb?: AgentPlanDb; slice?: LoopSliceOptions };
+export type LoopOpts = { usageOwner?: string; botId?: string | null; conversationId?: string; deadlineMs?: number; disabledTools?: Set<string>; chatModel?: boolean; maxSteps?: number; extra?: { def: object; name: string; run: (args: any) => Promise<string> }; extras?: { def: object; name: string; run: (args: any) => Promise<string> }[]; /** DB client for the persistent per-conversation plan (agent_plans); omit to keep the plan in-memory only (hosted bots, voice, channels). */ planDb?: AgentPlanDb; slice?: LoopSliceOptions; /** Called with the provider/model that answered each step (for messages.metadata). */ onProvider?: (info: ProviderInfo) => void; /** Persisted conversation summary: reused at start, updated on checkpoint. */ contextCheckpoint?: ContextCheckpointHooks };
 
 /** Runs the loop and emits transcript events; returns the final answer text. */
 export async function runAgentLoop(
@@ -809,9 +840,21 @@ async function runLoopCore(
       });
       if (gated) return gated;
     }
-    const out = await browser.run(args);
-    try { const parsed = JSON.parse(out); if (typeof parsed?.url === "string") browserHost = new URL(parsed.url).hostname; } catch { /* plain text result */ }
-    return out;
+    // Phase 6: record the real site visit for the bot profile Browser tab
+    // (fail-soft until the phase-6 SQL is applied; never blocks browsing).
+    const { isBrowserTaskAction, startBrowserTask, finishBrowserTask } = await import("@/lib/computer/browserTasks.server");
+    const taskId = opts.usageOwner && opts.botId && args?.url && isBrowserTaskAction(String(args?.action || ""), browserHost)
+      ? await startBrowserTask({ userId: opts.usageOwner, botId: opts.botId, conversationId: opts.conversationId, host: browserHost as string, action: String(args.action) })
+      : null;
+    try {
+      const out = await browser.run(args);
+      try { const parsed = JSON.parse(out); if (typeof parsed?.url === "string") browserHost = new URL(parsed.url).hostname; } catch { /* plain text result */ }
+      await finishBrowserTask(taskId, opts.usageOwner || "", true);
+      return out;
+    } catch (error) {
+      await finishBrowserTask(taskId, opts.usageOwner || "", false);
+      throw error;
+    }
   });
   addComputerTool("file_editor", "View, create and edit files on your cloud computer (paths under /home/user/). command: view (file with line numbers, or folder listing; optional view_range [start,end]), create (file_text), str_replace (old_str must match exactly once → new_str), insert (new_str after insert_line), undo_edit. Use it for writing scripts, bot code, configs and documents, then run them with run_code.", { command: { type: "string", enum: ["view", "create", "str_replace", "insert", "undo_edit"] }, path: { type: "string" }, file_text: { type: "string" }, old_str: { type: "string" }, new_str: { type: "string" }, insert_line: { type: "integer" }, view_range: { type: "array", items: { type: "integer" } } }, ["command", "path"], async (args) => { const out = await computer.run(fileEditorScript(args), "python", 60_000); if (!out.ok) throw new Error(out.output.slice(0, 2000)); return out.output; });
   const runSh = async (script: string, ms = 120_000) => { const out = await computer.run(script, "bash", ms); if (!out.ok) throw new Error(out.output.slice(-2000)); return out.output.slice(0, 20000) || "(no output)"; };
@@ -890,7 +933,14 @@ async function runLoopCore(
   // cache parameter from this codebase (cerebrasCompletion/chatModel send
   // plain OpenAI-compatible bodies), so caching support on the models in use
   // is unconfirmed — the split only makes the prefix stable for later.
-  const messages: Msg[] = [{ role: "system", content: system }, { role: "system", content: "" }, ...(resume ? resume.messages : history)];
+  const messages: Msg[] = [{ role: "system", content: system }, { role: "system", content: "" },
+    ...(!resume && opts.contextCheckpoint?.summary ? [{ role: "system", content: `${CHECKPOINT_SUMMARY_PREFIX}\n${opts.contextCheckpoint.summary.slice(0, CHECKPOINT_SUMMARY_MAX_CHARS)}` }] : []),
+    ...(resume ? resume.messages : history)];
+  let lastProvider: ProviderInfo | undefined;
+  const noteProvider = (info: ProviderInfo) => { lastProvider = info; try { opts.onProvider?.(info); } catch { /* reporting only */ } };
+  // Step texts that preceded tool calls are progress notes: shown live,
+  // never glued into the saved final answer (Phase 1).
+  const progressTexts: string[] = [];
   let answer = resume?.answer ?? "";
   let fakeToolNudges = 0;
   let refusalNudged = false;
@@ -901,6 +951,11 @@ async function runLoopCore(
   // Rotates the model chain after a dead stream so the retry goes to a different model, not the one that just stalled.
   let modelShift = 0;
   let toolsUsed = resume?.toolsUsed ?? 0;
+  // Phase 2 tool ledger: every real tool outcome this task produced,
+  // carried across slices in the checkpoint. The completion gate below
+  // checks any "done" claim against it before the user hears it.
+  const toolLedger: ToolRecord[] = [...(resume?.toolLedger ?? [])];
+  let gateNudged = false;
   // Verified once per run: either by a dedicated verification step (see the
   // intercept below) or by the final step's own verify instruction.
   let verified = resume?.verified ?? false;
@@ -932,10 +987,25 @@ async function runLoopCore(
   let sawScreenshot = false;
   const usageRun = crypto.randomUUID();
   const totalSteps = () => (resume?.stepsUsed ?? 0) + stepsThisSlice;
-  const checkpointNow = (): LoopCheckpoint => buildLoopCheckpoint({ messages, plan, stepsUsed: totalSteps(), toolsUsed, verified, answer });
-  const doneOutcome = (text: string): LoopSliceOutcome => ({ done: true, text, stepsUsed: totalSteps() });
+  const checkpointNow = (): LoopCheckpoint => buildLoopCheckpoint({ messages, plan, stepsUsed: totalSteps(), toolsUsed, verified, answer, toolLedger });
+  const doneOutcome = (text: string, keepProgress = false): LoopSliceOutcome => {
+    let final = text;
+    if (!keepProgress) {
+      for (const progress of progressTexts) {
+        const seg = progress.trim();
+        if (seg && final.trimStart().startsWith(seg)) final = final.trimStart().slice(seg.length).trimStart();
+      }
+    }
+    // Completion gate (Phase 2): a "خلصت/done" claim is checked against
+    // the tool ledger. No successful evidence -> the claim is replaced
+    // with an honest not-done note; a hidden partial failure gets the
+    // ledger's done/not-done line appended. Handoffs (approval/login/
+    // question cards) are not completion claims and pass untouched.
+    const gated = keepProgress ? null : completionGate({ text: cleanReplyText(final), ledger: toolLedger, actionAsk: actionAsk || Boolean(slice), lang: taskLang(lastUserText) });
+    return { done: true, text: gated ? gated.text : cleanReplyText(final), stepsUsed: totalSteps(), toolLedger: [...toolLedger], ...(lastProvider ? { provider: lastProvider.provider, model: lastProvider.model } : {}) };
+  };
   const pauseOutcome = (reason: "slice" | "waiting_user" | "cancelled" | "quota", detail?: string): LoopSliceOutcome =>
-    ({ done: false, reason, ...(detail ? { detail } : {}), checkpoint: checkpointNow(), stepsUsed: totalSteps() });
+    ({ done: false, reason, ...(detail ? { detail } : {}), checkpoint: checkpointNow(), stepsUsed: totalSteps(), ...(lastProvider ? { provider: lastProvider.provider, model: lastProvider.model } : {}) });
   /** Slice budget spent (never interrupts a pending verification step). */
   const sliceExhausted = () => Boolean(slice) && !verifyPending && stepsThisSlice > 0
     && (stepsThisSlice >= (slice?.maxSteps ?? 0) || Date.now() > sliceDeadlineAt);
@@ -964,7 +1034,7 @@ async function runLoopCore(
     // A long history checkpoints before the next step (one bounded summary
     // call); a failed checkpoint leaves history untouched, and a run already
     // past its deadline never spends a call on one.
-    if (!overTime) await maybeCheckpointSummary(messages, signal);
+    if (!overTime) await maybeCheckpointSummary(messages, signal, opts.contextCheckpoint);
     // In slice mode there is no "last step" pressure until the wrap-up slice:
     // the task continues next tick, so tools stay available and the
     // verification intercept still guards the eventual final answer.
@@ -1025,8 +1095,8 @@ async function runLoopCore(
     let res: Response;
     try {
       res = opts.chatModel
-        ? await (await import("./chatModel.server")).chatModelResponse(messages, stepTools, signal, chain, forceFallback, cardToolChoice)
-        : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || (k.provider !== "coarena" && k.name !== "meta")).length ? keys.filter((k) => typeof k === "string" || (k.provider !== "coarena" && k.name !== "meta")) : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), ...(cardToolChoice ? { tool_choice: cardToolChoice } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain);
+        ? await (await import("./chatModel.server")).chatModelResponse(messages, stepTools, signal, chain, forceFallback, cardToolChoice, noteProvider)
+        : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || (k.provider !== "coarena" && k.name !== "meta")).length ? keys.filter((k) => typeof k === "string" || (k.provider !== "coarena" && k.name !== "meta")) : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), ...(cardToolChoice ? { tool_choice: cardToolChoice } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain, noteProvider);
       if (!res.ok || !res.body) {
         const detail = (await res.text().catch(() => "")).slice(0, 300);
         console.error(`[agentLoop] provider ${res.status} step ${step} toolsUsed ${toolsUsed}: ${detail}`);
@@ -1117,11 +1187,19 @@ async function runLoopCore(
     let live = false;
     let shown = 0;
     const toolNames = [...allTools, ...activated].map((t: any) => t?.function?.name).filter(Boolean);
-    const holdForAction = actionAsk && !actionNudged && !steered && toolsUsed === 0 && stepTools.length > 0;
+    // One reply only: text that may still be replaced (verification draft
+    // after tool use, card-intent draft, action nudge) is held unseen
+    // until it is final — the user never sees a draft AND its replacement.
+    const holdForAction = (actionAsk && !actionNudged && !steered && toolsUsed === 0 && stepTools.length > 0)
+      || (toolsUsed > 0 && !verified && left > 1)
+      || Boolean(cardIntent && !cardShown && left > 1);
+    let shownText = "";
+    let liveFrozen = false;
     const pushLive = (final = false) => {
+      if (liveFrozen && !final) return;
       const vis = text.trimStart();
       const upto = final ? vis.length : safeVisibleLength(vis);
-      if (upto > shown) { emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text: vis.slice(shown, upto), stream_id: `${sid}-t` }] }); shown = upto; }
+      if (upto > shown) { const chunk = vis.slice(shown, upto); emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text: chunk, stream_id: `${sid}-t` }] }); shown = upto; shownText += chunk; }
     };
     // One SSE line. Returns false when the provider sent an in-stream error
     // event (HTTP 200, then {"error": …}): that model failed, so the step is
@@ -1152,6 +1230,9 @@ async function runLoopCore(
       if (content) {
         text += content;
         if (!live && !holdForAction && liveStreamReady(text, toolNames, calls.length > 0)) live = true;
+        // A leak appearing mid-stream freezes live output; the cleaned
+        // remainder flushes at the step end instead of raw markup.
+        if (live && hasReplyLeak(text)) liveFrozen = true;
         if (live) pushLive();
       }
       for (const tc of d.tool_calls ?? []) {
@@ -1232,7 +1313,34 @@ async function runLoopCore(
     }
     // Qwen sends whitespace-only content alongside tool calls; drop it so answers have no blank gaps.
     text = text.trim();
-    const flush = () => { if (live) { text = text.trimEnd(); pushLive(true); } else if (text) emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text, stream_id: `${sid}-t` }] }); };
+    // Server-side cleaning + printed ask_user extraction (Phase 1): raw
+    // markup/theatrics never reach the saved answer; an ask with options
+    // becomes the real tappable question card at flush time, an ask
+    // without options becomes a plain question line.
+    const extracted = extractAskUser(text);
+    const pendingAsks: ExtractedAsk[] = extracted.asks;
+    text = cleanReplyText(extracted.text);
+    const questionOnly = pendingAsks.filter((a) => !a.options.length && a.question).map((a) => a.question);
+    if (questionOnly.length) text = [text, ...questionOnly].filter(Boolean).join("\n\n");
+    let asksEmitted = false;
+    const emitAskCards = () => {
+      if (asksEmitted) return;
+      asksEmitted = true;
+      for (const [i, ask] of pendingAsks.filter((a) => a.options.length).entries()) {
+        const cid = `${sid}-ask${i}`;
+        emit({ id: `${cid}-call`, type: "agent.tool_use", part: { type: "tool_call", call_id: cid, tool_name: "ask_user", args: { question: ask.question, options: ask.options, allow_free_text: ask.allowFreeText } } });
+        emit({ id: `${cid}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: cid, tool_name: "ask_user", status: "ok", result: JSON.stringify({ type: "ceyo.widget", widget: "question", data: { question: ask.question, options: ask.options, allow_free_text: ask.allowFreeText } }) } });
+      }
+    };
+    const flush = () => {
+      emitAskCards();
+      if (live) {
+        // Emit only the cleaned remainder the user has not seen yet.
+        const rest = text.startsWith(shownText.trim()) ? text.slice(shownText.trim().length) : liveFrozen ? "" : text.slice(Math.min(shown, text.length));
+        if (rest) emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text: rest, stream_id: `${sid}-t` }] });
+        shown = text.length; shownText = text;
+      } else if (text) emit({ id: `${sid}-t${n++}`, type: "agent.message", parts: [{ type: "text", text, stream_id: `${sid}-t` }] });
+    };
     answer += (answer && text ? "\n\n" : "") + text;
     // Drop nameless call fragments (they would poison the next provider
     // request with an empty tool name) and make ids unique within the step
@@ -1293,6 +1401,29 @@ async function runLoopCore(
           if (!live) { answer = answer.slice(0, answer.length - text.length).trimEnd(); text = ""; }
         }
       }
+      // Phase 2: a printed ask_user inside a background slice is a real
+      // waiting_user pause (checkpointed), not a completed task that
+      // happens to contain a question. The card rides the transcript;
+      // the user's answer resumes the slice.
+      if (slice && !steer.length && pendingAsks.length) {
+        flush();
+        if (text) messages.push({ role: "assistant", content: text });
+        return pauseOutcome("waiting_user", "question");
+      }
+      // Phase 2 completion gate, first chance: a "done" claim with no
+      // successful tool evidence is held unseen and the model is told to
+      // actually do it (or say plainly it is not done). If it claims
+      // again, doneOutcome replaces the claim with the honest note.
+      if (!live && !steer.length && !gateNudged && text.trim() && left > 1 && stepTools.length > 0) {
+        const gate = completionGate({ text, ledger: toolLedger, actionAsk: actionAsk || Boolean(slice), lang: taskLang(lastUserText) });
+        if (!gate.allowed) {
+          gateNudged = true;
+          answer = answer.slice(0, answer.length - text.length).trimEnd();
+          messages.push({ role: "assistant", content: text });
+          messages.push({ role: "user", content: "You claimed this is done, but no tool result in this conversation shows it actually happened. Do it now with your tools and check the result, or reply plainly that it is not done yet and what is missing. Never claim completion without a successful tool result." });
+          continue;
+        }
+      }
       if (!steer.length && !verified && toolsUsed > 0 && text.trim() && left > 1) {
         // One bounded verification pass before the final answer: the draft is
         // checked against the tool results above and only the verified answer
@@ -1330,6 +1461,7 @@ async function runLoopCore(
       continue;
     }
     flush();
+    if (text.trim()) progressTexts.push(text.trim());
     messages.push({
       role: "assistant",
       content: text || null,
@@ -1381,6 +1513,7 @@ async function runLoopCore(
           // An earlier slice may already have done this exact action; never
           // repeat it blind. Pause for the user with a valid transcript.
           const note = "Not executed: this exact action may already have happened in an earlier part of this background task, and its outcome is unknown. The task is paused for the user to confirm before anything repeats.";
+          toolLedger.push({ name: c.name, status: "error" });
           emit({ id: `${c.id}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: c.id, tool_name: c.name, status: "error", result: note } });
           messages.push({ role: "tool", tool_call_id: c.id, content: note });
           for (const pending of real.slice(index + 1)) messages.push({ role: "tool", tool_call_id: pending.id, content: "Not executed: this background task paused for the user." });
@@ -1389,6 +1522,7 @@ async function runLoopCore(
         result = userErrorText(e); status = "error";
       }
       if (c.name === "show_card" && status === "ok" && result.includes("interactive_card")) cardShown = true;
+      toolLedger.push({ name: c.name, status: status === "ok" ? "ok" : "error" });
       emit({ id: `${c.id}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: c.id, tool_name: c.name, status, result: result.slice(0, 30000) } });
       const check = failures.record(c.name, args, status === "ok");
       const blocked = status === "ok" ? blockedPageNote(result) : null;
@@ -1397,7 +1531,7 @@ async function runLoopCore(
       // In a background slice that is a waiting_user pause (checkpointed),
       // and approval cards pause the same way instead of ending the task.
       if (isInteractiveHandoff(c.name, status, result) || (slice && status === "ok" && isApprovalCardResult(result))) {
-        if (!slice) return doneOutcome(answer);
+        if (!slice) return doneOutcome(answer, true);
         for (const pending of real.slice(index + 1)) messages.push({ role: "tool", tool_call_id: pending.id, content: "Not executed yet: this background task is waiting for the user. Reconsider before any action." });
         return pauseOutcome("waiting_user", c.name);
       }

@@ -43,3 +43,17 @@ export function backgroundGate(perms: AppPermissions, isBackground: boolean): "r
   if (!isBackground || perms.background === "allow") return "run";
   return perms.background;
 }
+
+/** Phase 5 bot-level connector allowlist, stored in bots.look.connectorAllowlist.
+ * Absent/null = no bot-level restriction (user Allow/Ask/Deny still applies).
+ * An array (even empty) = this bot may use ONLY those app slugs. Fail-soft:
+ * a malformed stored value means no restriction, never a lockout. */
+export function botConnectorAllowlist(look: unknown): string[] | null {
+  const list = (look as { connectorAllowlist?: unknown } | null)?.connectorAllowlist;
+  if (!Array.isArray(list)) return null;
+  return list.filter((v): v is string => typeof v === "string").map((v) => v.toLowerCase());
+}
+export function botConnectorAllowed(look: unknown, app: string): boolean {
+  const list = botConnectorAllowlist(look);
+  return list === null || list.includes(app.toLowerCase());
+}
