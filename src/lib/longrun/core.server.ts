@@ -20,8 +20,8 @@ export interface LongRunPayload {
 const BU_BASE = "https://api.browser-use.com/api/v2";
 
 function db() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL);
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY);
   if (!url || !key) throw new Error("Server misconfigured");
   return createClient(url, key, { auth: { persistSession: false } });
 }
