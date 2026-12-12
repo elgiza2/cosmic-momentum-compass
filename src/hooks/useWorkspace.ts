@@ -53,7 +53,7 @@ export function useWorkspaces() {
     }
     const { data: ws } = await supabase
       .from("workspaces")
-      .select("*")
+      .select("id,name,owner_id,credits,default_member_monthly_limit,avatar_url,created_at")
       .in("id", ids)
       .order("created_at", { ascending: true });
     setWorkspaces((ws as any) ?? []);
@@ -114,7 +114,7 @@ export function useWorkspaceMembers(workspaceId: string | null) {
     }
     const { data } = await supabase
       .from("workspace_members")
-      .select("*")
+      .select("id,workspace_id,user_id,role,monthly_limit,monthly_used,joined_at")
       .eq("workspace_id", workspaceId)
       .order("joined_at", { ascending: true });
     const list = (data as any) ?? [];
