@@ -576,10 +576,21 @@ export function buildTranscript(events: RawEvent[], lang: Lang, running: boolean
         // Named widgets let a tool pick an exact card (cart, map, weather, …) while
         // anything unnamed still lands on the universal service card.
         if ((p?.type === "megsy.widget" || p?.type === "ceyo.widget") && p.widget) {
-          const card: Card = { kind: "widget", id: f.callId, name: String(p.widget), data: (p.data ?? {}) as Record<string, unknown> };
-          const i = t.cards.findIndex((c) => c.id === card.id);
-          if (i >= 0) t.cards[i] = card;
-          else t.cards.push(card);
+          const data = (p.data ?? {}) as Record<string, unknown>;
+          // Interactive cards update IN PLACE: same cardId in a later turn
+          // replaces the original card, no new bubble/card appears.
+          const cardId = p.widget === "interactive_card" && typeof data.cardId === "string" ? data.cardId : null;
+          let placed = false;
+          if (cardId) for (const turn of turns) if (turn.type === "agent") {
+            const j = turn.cards.findIndex((c) => c.kind === "widget" && c.name === "interactive_card" && (c.data as any)?.cardId === cardId);
+            if (j >= 0) { turn.cards[j] = { ...turn.cards[j], data } as Card; placed = true; break; }
+          }
+          if (!placed) {
+            const card: Card = { kind: "widget", id: cardId || f.callId, name: String(p.widget), data };
+            const i = t.cards.findIndex((c) => c.id === card.id);
+            if (i >= 0) t.cards[i] = card;
+            else t.cards.push(card);
+          }
         }
         break;
       }
