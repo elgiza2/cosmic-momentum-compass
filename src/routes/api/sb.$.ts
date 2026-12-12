@@ -11,7 +11,7 @@ async function relay({ request, params }: { request: Request; params: { _splat?:
   // Public project URL (already in the browser bundle): the relay must keep
   // working on hosts where only the browser VITE_* vars were configured,
   // otherwise browsers that once fell back to the relay stay broken forever.
-  const base = (process.env["SUPABASE_URL"] || "https://kcrssdgsefhpzoidlhhm.supabase.co").replace(/\/+$/, "");
+  const base = ((process.env["SUPABASE_URL"] || process.env["CEYO_SUPABASE_URL"]) || "https://kcrssdgsefhpzoidlhhm.supabase.co").replace(/\/+$/, "");
   const target = `${base}/${path}${new URL(request.url).search}`;
   const headers = new Headers();
   request.headers.forEach((v, k) => { if (!DROP.has(k.toLowerCase()) && !k.toLowerCase().startsWith("cf-") && !k.toLowerCase().startsWith("x-forwarded")) headers.set(k, v); });

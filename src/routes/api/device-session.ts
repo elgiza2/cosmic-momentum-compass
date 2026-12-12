@@ -31,7 +31,7 @@ async function handle(request: Request) {
   const tokenHash = link?.properties?.hashed_token;
   if (linkError || !tokenHash || link.user?.id !== auth.userId) return Response.json({ error: "Could not start the phone session" }, { status: 502, headers: noStore });
   const { createClient } = await import("@supabase/supabase-js");
-  const url = process.env.SUPABASE_URL || "https://kcrssdgsefhpzoidlhhm.supabase.co";
+  const url = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL) || "https://kcrssdgsefhpzoidlhhm.supabase.co";
   const key = process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_qoVkpETZyG-dHOq_XYnFPw_vrxR_aJC";
   const anon = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await anon.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
