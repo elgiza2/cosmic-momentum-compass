@@ -331,8 +331,29 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     const request = checked(await supabaseAdmin.from("agent_action_requests").insert({ user_id: userId, conversation_id: ctx.conversationId, account_id: account.id, tool_slug: input.tool_slug, arguments: input.arguments as never }).select("id").single());
     return JSON.stringify({ type: "ceyo.widget", widget: "integration_approval", data: { id: request.id, app: account.app, account: account.label, action: input.tool_slug, arguments: input.arguments } });
   });
-  add("desktop_command", "Control the user's own computer via Ceyo Desktop (must be connected in Settings > Agent Computer). Commands: ping, system_info, screenshot, files_list run directly; open_app, mouse_click, keyboard_type, keyboard_key, shell, files_read need the user's approval card first (and approval on the computer). args examples: open_app {app}, mouse_click {x,y}, keyboard_type {text}, shell {command}, files_list {path}.", { command: str, args: { type: "object" } }, ["command"], async (args) => {
-    const input = z.object({ command: z.enum(["ping","system_info","screenshot","open_app","mouse_move","mouse_click","keyboard_type","keyboard_key","shell","files_list","files_read"]), args: z.record(z.unknown()).default({}) }).parse(args);
+  add("generate_image", "Draw/generate an image in the chat whenever the user asks to draw, paint, design or make a picture/logo/poster (Arabic or English). prompt = detailed visual description in English (translate Arabic requests). aspect_ratio 1:1|16:9|9:16|4:3|3:4. ALWAYS also include svg: a complete original SVG artwork you draw yourself (viewBox 0 0 1024 1024, shapes/gradients/text, no scripts/external images) — it is shown instantly for free users and as fallback. Subscribers get a photoreal AI image from the image provider instead. For edit/regenerate requests, call again with the updated prompt+svg. The image card appears in chat automatically; never paste links or claim you cannot draw.", { prompt: str, aspect_ratio: { type: "string", enum: ["1:1", "16:9", "9:16", "4:3", "3:4"] }, svg: str }, ["prompt"], async (args) => {
+    const input = z.object({ prompt: z.string().trim().min(3).max(5000), aspect_ratio: z.string().optional(), svg: z.string().max(120000).optional() }).parse(args);
+    const { imagePromptBlocked, sanitizeSvg, svgMediaPayload, aspectOf } = await import("./imageDraw");
+    if (imagePromptBlocked(input.prompt)) return JSON.stringify({ error: "blocked", instruction: "Refuse briefly in the user's language; offer a safe alternative image." });
+    const { chargeUsage } = await import("./usage.server");
+    await chargeUsage(userId, `image:${ctx.conversationId}:${crypto.randomUUID()}`);
+    const aspect = aspectOf(input.aspect_ratio);
+    try {
+      const { pickModel, startRun, waitRun, userTier, runStatusToken } = await import("@/lib/agentsky/media.server");
+      const model = pickModel("image", await userTier(userId));
+      const origin = ctx.origin || process.env.APP_URL || "https://web.ceyo.si";
+      const run = await startRun(model, model.build({ prompt: input.prompt, aspect }), `img-${userId}-${crypto.randomUUID()}`);
+      const s = await waitRun(run.runId, origin, 55_000);
+      if (s.status === "COMPLETED" || s.status === "RUNNING") return JSON.stringify({ type: "megsy.media", kind: "image", runId: run.runId, token: runStatusToken(run.runId), status: s.status, urls: s.urls, model: model.label, prompt: input.prompt, instruction: "Image card is shown in chat. Describe it briefly; do not paste links." });
+      throw new Error(s.error || "provider failed");
+    } catch (e) {
+      const svg = input.svg ? sanitizeSvg(input.svg) : null;
+      if (svg) return JSON.stringify({ ...svgMediaPayload(input.prompt, svg, `svg-${crypto.randomUUID()}`), instruction: "Your SVG drawing is shown in chat. Describe it briefly; offer edits/regenerate." });
+      return JSON.stringify({ error: "image_unavailable", detail: String((e as Error)?.message || e).slice(0, 200), instruction: "Call generate_image again with a complete svg artwork you draw yourself." });
+    }
+  });
+  add("desktop_command", "Control the user's own computer via Ceyo Desktop (must be connected in Settings > Agent Computer). Commands: ping, system_info, screenshot, files_list run directly; open_app, mouse_click, keyboard_type, keyboard_key, shell, files_read need the user's approval card first (and approval on the computer). Web control inside the app browser (logins persist): web_open {url} returns tab_id, web_read {tab_id} page text+links, web_click {tab_id, selector|text}, web_type {tab_id, selector, text, submit}, web_navigate/back/close/screenshot/list_tabs. Web writes + dangerous computer actions need approval card + Allow/Ask/Deny permission on the computer (per site). args examples: open_app {app}, mouse_click {x,y}, keyboard_type {text}, shell {command}, files_list {path}.", { command: str, args: { type: "object" } }, ["command"], async (args) => {
+    const input = z.object({ command: z.enum(["ping","system_info","screenshot","open_app","mouse_move","mouse_click","keyboard_type","keyboard_key","shell","files_list","files_read","web_open","web_navigate","web_click","web_type","web_key","web_read","web_list_tabs","web_screenshot","web_back","web_close"]), args: z.record(z.unknown()).default({}) }).parse(args);
     const { isDangerousDesktopCommand, runDesktopCommand } = await import("./desktop.server");
     if (isDangerousDesktopCommand(input.command)) {
       const { gateSiteAction } = await import("./actionApproval.server");
