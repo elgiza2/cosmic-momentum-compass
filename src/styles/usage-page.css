@@ -1,22 +1,41 @@
-/* Usage page: dark, large serif title, rounded grey cards, one lime offer card. */
-.zu-page{--zu-bg:#000;--zu-card:#1f1f1f;--zu-ink:#f4f4f2;--zu-muted:#9a9a9a;--zu-lime:#dcff7a;--zu-on:#0a0a0a;
-  min-height:100dvh;padding:max(18px,env(safe-area-inset-top)) 16px 32px;background:var(--zu-bg);color:var(--zu-ink);font-family:"Readex Pro",system-ui,sans-serif}
-.zu-back{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:#262626;color:var(--zu-ink);font-size:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+/* Usage page: same palette as the other settings pages (Hamza, Dec 12:
+   "صفحة usage لونها مختلف عن باقي الصفحات"). Dark: #1c1c1e page,
+   #26262a cards, #2e2e31 raised — exactly settings-polish.css. Light:
+   white page, #f4f4f6 cards — exactly ceyo-light.css. Accent is the
+   healthy pink (--ceyo-accent, accent-pink.css), never lime/blue.
+   Type matches inner settings: sans, 22px/600 title, 15-16px rows. */
+.zu-page{
+  --zu-bg:#1c1c1e;--zu-card:#26262a;--zu-card-2:#2e2e31;
+  --zu-ink:#f5f5f7;--zu-muted:#9b9ba1;--zu-line:rgba(255,255,255,.07);
+  --zu-accent:var(--ceyo-accent,#ec4899);
+  --zu-accent-bright:var(--ceyo-accent-bright,#f472b6);
+  --zu-accent-soft:var(--ceyo-accent-soft,rgba(236,72,153,.14));
+  min-height:100dvh;padding:max(18px,env(safe-area-inset-top)) 16px 32px;
+  background:var(--zu-bg);color:var(--zu-ink);font-family:inherit}
+html[data-theme="light"] .zu-page{
+  --zu-bg:#ffffff;--zu-card:#f4f4f6;--zu-card-2:#eaeaee;
+  --zu-ink:#1c1c1e;--zu-muted:#6b6b70;--zu-line:rgba(0,0,0,.08);
+  color-scheme:light}
+.zu-back{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--zu-line);border-radius:50%;background:var(--zu-card);color:var(--zu-ink);font-size:20px;cursor:pointer}
 [dir=rtl] .zu-back svg{transform:scaleX(-1)}
-.zu-title{margin:16px 0 12px;font:400 28px/1.1 Georgia,"Times New Roman",serif;letter-spacing:-.01em}
-.zu-card{display:block;width:100%;margin-bottom:10px;padding:14px 16px 16px;border:0;border-radius:20px;background:var(--zu-card);color:inherit;text-align:start}
+.zu-title{margin:16px 0 18px;font-size:22px;font-weight:600;line-height:1.3;letter-spacing:-.01em;color:var(--zu-ink)}
+.zu-card{display:block;width:100%;margin-bottom:10px;padding:14px 16px 16px;border:1px solid var(--zu-line);border-radius:18px;background:var(--zu-card);color:inherit;text-align:start;font-family:inherit}
+button.zu-card{cursor:pointer}
+button.zu-card:active{background:var(--zu-card-2)}
 .zu-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.zu-row span{font:400 16px/1.2 Georgia,serif}
+.zu-row span{font-size:16px;line-height:1.3;color:var(--zu-ink)}
 .zu-row em{font-style:normal;color:var(--zu-muted);font-size:14px}
-.zu-bar{height:6px;margin-top:12px;border-radius:99px;background:#333;overflow:hidden}
-.zu-bar i{display:block;height:100%;border-radius:inherit;background:var(--zu-lime);transition:width .5s ease}
-.zu-note{color:var(--zu-muted);font-size:13px;margin:6px 4px 0}
+.zu-bar{height:6px;margin-top:12px;border-radius:99px;background:var(--zu-card-2);overflow:hidden}
+.zu-bar i{display:block;height:100%;border-radius:inherit;background:var(--zu-accent);transition:width .5s ease}
+.zu-note{color:var(--zu-muted);font-size:13px;line-height:1.5;margin:6px 4px 0}
 .zu-pitch{margin:22px 4px 12px}
-.zu-pitch h2{margin:0;font:400 19px/1.2 Georgia,serif}
-.zu-pitch p{margin:4px 0 0;color:var(--zu-muted);font-size:15px}
-.zu-offer{padding:16px;border-radius:22px;background:var(--zu-lime);color:var(--zu-on)}
+.zu-pitch h2{margin:0;font-size:17px;font-weight:600;line-height:1.3;color:var(--zu-ink)}
+.zu-pitch p{margin:4px 0 0;color:var(--zu-muted);font-size:14px;line-height:1.5}
+.zu-offer{padding:16px;border:1px solid var(--zu-line);border-radius:18px;background:var(--zu-card);color:var(--zu-ink)}
 .zu-offer ul{list-style:none;margin:0 0 16px;padding:0 4px;display:grid;gap:12px}
-.zu-offer li{display:flex;align-items:flex-start;gap:12px;font:400 15px/1.3 Georgia,serif}
-.zu-offer li span{flex:none;font-size:20px;line-height:1}
-.zu-offer button,.zu-manage{width:100%;height:44px;border:0;border-radius:99px;background:var(--zu-on);color:#fff;font-size:15px;font-weight:500}
-.zu-manage{margin-top:12px;background:var(--zu-card)}
+.zu-offer li{display:flex;align-items:flex-start;gap:12px;font-size:15px;line-height:1.4;color:var(--zu-ink)}
+.zu-offer li span{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--zu-accent-soft);color:var(--zu-accent-bright);font-size:17px;line-height:1}
+.zu-offer button,.zu-manage{width:100%;height:44px;border:0;border-radius:99px;background:var(--zu-accent);color:#fff;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.zu-offer button:active,.zu-manage:active{opacity:.85}
+.zu-manage{margin-top:12px;background:var(--zu-card);border:1px solid var(--zu-line);color:var(--zu-ink)}
+.zu-manage:active{background:var(--zu-card-2);opacity:1}
