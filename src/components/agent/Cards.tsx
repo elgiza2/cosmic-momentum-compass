@@ -1,6 +1,6 @@
 /** @doc Interactive cards inside agent turns: images/videos, video proposal, question, approval, task and plan. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FileText, Film, Lock, Check, ListTodo, ShieldCheck, Sparkles, Loader2 } from "lucide-react";
+import { Download, FileText, Film, Lock, Check, ListTodo, ShieldCheck, Sparkles, Loader2, Maximize2, RefreshCw, Pencil, X } from "lucide-react";
 import { agentApi, mediaStatus, AgentApiError, type AgentRequest, type MediaModelInfo } from "@/lib/agentsky/client";
 import type { MediaPayload, VideoProposal } from "@/lib/agentsky/transcript";
 import { ImageGeneratingPlaceholder, RevealImage } from "@/components/chat/RevealImage";
@@ -17,7 +17,10 @@ function ratio(aspect?: string) {
 
 /* ---------------- Media ---------------- */
 
-export function MediaCard({ media, lang, aspect }: { media: MediaPayload; lang: Lang; aspect?: string }) {
+export function MediaCard({ media, lang, aspect, onAction }: { media: MediaPayload; lang: Lang; aspect?: string; onAction?: (text: string) => void }) {
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState("");
   const [status, setStatus] = useState(media.status);
   const [urls, setUrls] = useState<string[]>(media.urls ?? []);
   const [error, setError] = useState<string | null>(null);
@@ -124,10 +127,11 @@ export function MediaCard({ media, lang, aspect }: { media: MediaPayload; lang: 
         <div className={`grid ${cols} gap-[2px]`}>
           {urls.map((u, i) => (
             <div key={`${u}:${retryNonce}`} className="ag-media group" style={{ aspectRatio: ratio(aspect) }}>
-              {isVideo ? <video src={u} controls playsInline loop /> : <RevealImage fill borderRadius={0} src={u} alt={media.prompt} onError={() => onImgError(u)} />}
+              {isVideo ? <video src={u} controls playsInline loop /> : <button type="button" className="block h-full w-full" aria-label={tr(lang, "View full size", "عرض بالحجم الكامل")} onClick={() => setLightbox(u)}><RevealImage fill borderRadius={0} src={u} alt={media.prompt} onError={() => onImgError(u)} /></button>}
+              {!isVideo && <button type="button" onClick={() => setLightbox(u)} aria-label={tr(lang, "Fullscreen", "ملء الشاشة")} className="absolute start-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition group-hover:opacity-100 focus:opacity-100"><Maximize2 size={16} /></button>}
               <a
                 href={u}
-                download={`megsy-${media.runId}-${i}.${isVideo ? "mp4" : "png"}`}
+                download={`ceyo-${media.runId}-${i}.${isVideo ? "mp4" : u.startsWith("data:image/svg") ? "svg" : "png"}`}
                 target="_blank"
                 rel="noreferrer"
                 className="absolute end-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition group-hover:opacity-100 focus:opacity-100"
@@ -141,8 +145,25 @@ export function MediaCard({ media, lang, aspect }: { media: MediaPayload; lang: 
       )}
       <div className="flex items-center gap-2 px-3.5 py-2.5 text-[12.5px] text-[color:var(--ag-muted)]">
         {isVideo ? <Film size={13} /> : <Sparkles size={13} />}
-        <span className="truncate">{media.prompt}</span>
+        <span className="min-w-0 flex-1 truncate">{media.prompt}</span>
+        {!isVideo && onAction && urls.length > 0 && !pending && <>
+          <button type="button" className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 font-medium" onClick={() => onAction(tr(lang, `Draw it again, a fresh variation: ${media.prompt}`, `ارسمها تاني بنسخة جديدة: ${media.prompt}`))}><RefreshCw size={13} />{tr(lang, "Again", "تاني")}</button>
+          <button type="button" className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 font-medium" onClick={() => setEditing((v) => !v)}><Pencil size={13} />{tr(lang, "Edit", "عدّل")}</button>
+        </>}
       </div>
+      {editing && onAction && (
+        <div className="flex gap-2 px-3.5 pb-3">
+          <input value={editText} onChange={(e) => setEditText(e.target.value)} placeholder={tr(lang, "What should change?", "عايز تعدل إيه؟")} className="min-w-0 flex-1 rounded-full border border-[color:var(--ag-line)] bg-transparent px-3 py-2 text-sm" />
+          <button type="button" disabled={!editText.trim()} className="shrink-0 rounded-full bg-[#ec4899] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" onClick={() => { onAction(tr(lang, `Edit this image (${media.prompt}): ${editText.trim()}`, `عدّل الصورة دي (${media.prompt}): ${editText.trim()}`)); setEditing(false); setEditText(""); }}>{tr(lang, "Draw", "ارسم")}</button>
+        </div>
+      )}
+      {lightbox && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[90] grid place-items-center bg-black/92 p-4" onClick={() => setLightbox(null)}>
+          <img src={lightbox} alt={media.prompt} className="max-h-[92vh] max-w-full rounded-2xl object-contain" />
+          <button type="button" aria-label={tr(lang, "Close", "اقفل")} className="absolute end-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white"><X size={20} /></button>
+          <a href={lightbox} download={`ceyo-${media.runId}.${lightbox.startsWith("data:image/svg") ? "svg" : "png"}`} onClick={(e) => e.stopPropagation()} className="absolute bottom-5 flex items-center gap-2 rounded-full bg-[#ec4899] px-5 py-2.5 text-sm font-semibold text-white"><Download size={16} />{tr(lang, "Download", "تحميل")}</a>
+        </div>
+      )}
     </div>
   );
 }
