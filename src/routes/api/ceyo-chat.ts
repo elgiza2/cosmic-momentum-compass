@@ -59,14 +59,27 @@ export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
       const { data, error } = polled;
       if (error) throw new Error(error.message);
       if (data?.length) lastSeen = data[data.length - 1].created_at;
+      // Steering (item 2): a message sent while work runs — the client
+      // marks it queued:true — steers the RUNNING work instead of waiting
+      // for its own turn. Consume it (queued:false, steered:true) so the
+      // queue loop below does not answer it a second time; a message that
+      // arrives after the last poll stays queued and gets its own turn.
+      const steerTexts: string[] = [];
       for (const message of data || []) {
         const metadata = message.metadata as Record<string, unknown> | null;
+        if (metadata?.queued === true) {
+          const consumed = await promiseTimeout(
+            (async () => db.from("messages").update({ metadata: { ...metadata, queued: false, steered: true } as never }).eq("id", message.id).eq("user_id", userId))(),
+            10_000,
+            "steer consume timed out",
+          ).catch(() => null);
+          if (!consumed || consumed.error) console.warn("[ceyo-chat] could not mark steered message consumed; queue loop may re-answer it", message.id);
+        }
         if (metadata?.deleted_at) continue;
-        // Messages sent while a reply is running wait for their own turn (see the queue below).
-        if (metadata?.queued === true) continue;
         onSteer?.({ id: message.id, type: "user.message", internal: metadata?.internal === true, voiceOrigin: metadata?.voiceOrigin === "recording" ? "recording" : undefined, recordingId: typeof metadata?.recordingId === "string" ? metadata.recordingId : undefined, at: message.created_at, content: [{ type: "text", text: message.content }] });
+        steerTexts.push(message.content);
       }
-      return (data || []).filter((m) => (m.metadata as Record<string, unknown> | null)?.queued !== true).map((m) => m.content);
+      return steerTexts;
     };
     const { runAgentLoop } = await import("@/lib/ceyo/agentLoop.server");
     if (ctx.alreadyRunning) {
