@@ -78,3 +78,32 @@ describe("IntegrationRow", () => {
     expect(screen.getByRole("button", { name: "Gmail" })).toHaveStyle({ minHeight: "60px" });
   });
 });
+
+describe("wrong-icon fixes (visual audit Dec 12 2026)", () => {
+  it("jira skips the Atlassian parent logo and uses the Jira glyph", () => {
+    const jira = item({ id: "jira", app: "jira", name: "Jira", domain: "atlassian.com", pipedreamSlug: "jira", logoUrl: "https://logos.composio.dev/api/jira" });
+    render(<IntegrationLogo item={jira} />);
+    const src = screen.getByAltText("Jira").getAttribute("src") || "";
+    expect(src).not.toContain("logos.composio.dev");
+    expect(src).not.toContain("domain=atlassian.com");
+  });
+  it("google_analytics uses its own catalogue logo, not the generic Google G favicon", () => {
+    const ga = item({ id: "google_analytics", app: "google_analytics", name: "Google Analytics", domain: "analytics.google.com", pipedreamSlug: "google_analytics", logoUrl: "https://logos.composio.dev/api/google_analytics" });
+    render(<IntegrationLogo item={ga} />);
+    expect(screen.getByAltText("Google Analytics")).toHaveAttribute("src", "https://logos.composio.dev/api/google_analytics");
+  });
+  it("lambdatest skips the Composio placeholder grid", () => {
+    const lt = item({ id: "lambdatest", app: "lambdatest", name: "LambdaTest", pipedreamSlug: "lambdatest", logoUrl: "https://logos.composio.dev/api/lambdatest" });
+    render(<IntegrationLogo item={lt} />);
+    expect(screen.getByAltText("LambdaTest").getAttribute("src") || "").not.toContain("logos.composio.dev");
+  });
+  it("rejects a tiny favicon so the crisp catalogue logo wins", () => {
+    const wa = item({ id: "whatsapp", app: "whatsapp", name: "WhatsApp", domain: "whatsapp.com", pipedreamSlug: "whatsapp", logoUrl: "https://logos.composio.dev/api/whatsapp" });
+    render(<IntegrationLogo item={wa} />);
+    const img = screen.getByAltText("WhatsApp") as HTMLImageElement;
+    expect(img.getAttribute("src")).toContain("google.com/s2/favicons");
+    Object.defineProperty(img, "naturalWidth", { value: 23, configurable: true });
+    fireEvent.load(img);
+    expect(img.getAttribute("src")).toContain("logos.composio.dev/api/whatsapp");
+  });
+});
