@@ -44,6 +44,8 @@ import { agentApi, type AgentInfo, type SessionInfo } from "@/lib/agentsky/clien
 import { refreshSessions, workspace } from "@/lib/agentsky/store";
 import { useAgentSession } from "@/hooks/useAgentSession";
 import { MediaCard, PlanCard, TaskCard, VideoProposalCard } from "@/components/agent/Cards";
+import { InteractiveCard } from "@/components/agent/InteractiveCard";
+import { sanitizeInteractiveCard, cardActionMessage } from "@/lib/ceyo/interactiveCard";
 import { calls } from "@/lib/calls/callStore";
 import { HoldToRecord } from "./HoldToRecord";
 import { VoiceMessage } from "./VoiceControls";
@@ -808,6 +810,7 @@ export function HubChat({
                           if (card.kind === "question") return <ChoiceCard key={card.id} question={card.question} options={card.options} allowFreeText={card.allowFreeText} answered={card.answered} ar={ar} onAnswer={(v) => s.send(v)} />;
                           if (card.kind === "widget") {
                             const d = (card.data || {}) as Record<string, any>;
+                            if (card.name === "interactive_card") { const cd = sanitizeInteractiveCard(d); return cd ? <InteractiveCard key={card.id} data={cd} ar={ar} onAction={(actionId, item, data) => { void s.sendInternal(cardActionMessage(data, actionId, item, ar)); }} /> : null; }
                             if (card.name === "connect_app") return <ConnectAppsCard key={card.id} apps={readConnectApps(d)} title={d.title || d.question} ar={ar} onAuthorize={(app) => void connectInline(app)} />;
                             if (card.name === "wallet_balance") return <WalletBalanceCard key={card.id} data={d} ar={ar} />;
                             if (card.name === "social_results") return <SocialResultsCard key={card.id} data={d} ar={ar} />;
