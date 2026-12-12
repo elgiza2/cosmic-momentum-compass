@@ -30,13 +30,16 @@ export interface CerebrasKey {
 }
 
 /**
- * Free OpenAI-compatible providers tried after CoArena and before Cerebras, so one provider being
+ * Free OpenAI-compatible providers tried after CoArena and Cerebras, so one provider being
  * down, rate limited or out of quota moves the reply to the next one at once.
  * Keys come from `provider_api_keys` rows with this provider name, or from the env var.
  * Models can be overridden per provider with <NAME>_MODELS (comma separated).
+ * Gemini leads with the flash-lite models: on the free tier they carry far
+ * higher daily quotas than flash (500 vs 20 requests/day), so a quota-dead
+ * Cerebras pool still gets answered instead of dying on the second model.
  */
 export const FREE_PROVIDERS = [
-  { name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", env: "GEMINI_API_KEY", models: ["gemini-3.8-flash", "gemini-flash-latest"] },
+  { name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", env: "GEMINI_API_KEY", models: ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] },
   { name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", env: "GROQ_API_KEY", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] },
   { name: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", env: "OPENROUTER_API_KEY", models: ["openrouter/free"] },
   { name: "mistral", url: "https://api.mistral.ai/v1/chat/completions", env: "MISTRAL_API_KEY", models: ["mistral-medium-latest", "mistral-small-latest"] },
@@ -145,7 +148,7 @@ async function getCoarenaKeys(supabase: SupabaseClient | null): Promise<Cerebras
   return out;
 }
 
-/** Every usable key: CoArena first, then the free providers, then Cerebras least-recently-used first. */
+/** Every usable key: CoArena first, then Cerebras least-recently-used first, then the free providers (Gemini first). */
 export async function getCerebrasKeys(): Promise<CerebrasKey[]> {
   const supabase = adminClient();
   // Independent pool queries: run them together instead of serially delaying
@@ -155,17 +158,17 @@ export async function getCerebrasKeys(): Promise<CerebrasKey[]> {
     getFreeProviderKeys(supabase).catch(() => [] as CerebrasKey[]),
     getCerebrasOnlyKeys(supabase).catch(() => [] as CerebrasKey[]),
   ]);
-  return [...coarena, ...free, ...cerebras];
+  return [...coarena, ...cerebras, ...free];
 }
 
-/** Cerebras-only keys (no CoArena): the independent backup used when the primary model returns nothing. */
+/** Fallback keys (no CoArena): Cerebras first, then the free providers — the independent backup used when the primary model returns nothing. */
 export async function getCerebrasFallbackKeys(): Promise<CerebrasKey[]> {
   const supabase = adminClient();
   const [free, cerebras] = await Promise.all([
     getFreeProviderKeys(supabase).catch(() => [] as CerebrasKey[]),
     getCerebrasOnlyKeys(supabase).catch(() => [] as CerebrasKey[]),
   ]);
-  return [...free, ...cerebras];
+  return [...cerebras, ...free];
 }
 
 async function getCerebrasOnlyKeys(supabase: SupabaseClient | null): Promise<CerebrasKey[]> {

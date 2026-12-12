@@ -91,7 +91,7 @@ describe("constants", () => {
     ]);
   });
   it.each([
-    ["gemini", "GEMINI_API_KEY", ["gemini-3.8-flash", "gemini-flash-latest"]],
+    ["gemini", "GEMINI_API_KEY", ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]],
     ["groq", "GROQ_API_KEY", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]],
     ["openrouter", "OPENROUTER_API_KEY", ["openrouter/free"]],
     ["mistral", "MISTRAL_API_KEY", ["mistral-medium-latest", "mistral-small-latest"]],
@@ -132,7 +132,7 @@ describe("getFreeProviderKeys — env only", () => {
     vi.stubEnv("GEMINI_API_KEY", "gemini-key");
     vi.stubEnv("GEMINI_MODELS", "  ,  ");
     const keys = await getFreeProviderKeys(null);
-    expect(keys[0].models).toEqual(["gemini-3.8-flash", "gemini-flash-latest"]);
+    expect(keys[0].models).toEqual(["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]);
   });
   it("trims the env key", async () => {
     vi.stubEnv("GEMINI_API_KEY", "  gemini-key  ");
@@ -185,14 +185,15 @@ describe("getCerebrasKeys / getCerebrasFallbackKeys / hasCerebrasKey — env onl
     ]);
     await expect(hasCerebrasKey()).resolves.toBe(true);
   });
-  it("puts CoArena first, then compat, then Cerebras", async () => {
+  it("puts CoArena first, then Cerebras, then Gemini/free providers", async () => {
     vi.stubEnv("COARENA_API_KEY", "co-key");
     vi.stubEnv("GEMINI_API_KEY", "gemini-key");
     vi.stubEnv("CEREBRAS_API_KEY", "cb-key");
     const keys = await getCerebrasKeys();
-    expect(keys.map((k) => k.provider ?? "cerebras")).toEqual(["coarena", "compat", "cerebras"]);
+    expect(keys.map((k) => k.provider ?? "cerebras")).toEqual(["coarena", "cerebras", "compat"]);
     expect(keys[0]).toMatchObject({ id: "env-coarena", provider: "coarena" });
-    expect(keys[2]).toMatchObject({ id: "env", table: "env" });
+    expect(keys[1]).toMatchObject({ id: "env", table: "env" });
+    expect(keys[2]).toMatchObject({ id: "env-gemini", provider: "compat", name: "gemini", models: ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] });
   });
   it("the fallback chain skips CoArena", async () => {
     vi.stubEnv("COARENA_API_KEY", "co-key");
