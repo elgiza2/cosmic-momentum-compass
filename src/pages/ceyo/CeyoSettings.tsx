@@ -906,18 +906,37 @@ function callTime(iso: string) {
 function Computer({ nav }: { nav: Nav }) {
   const ar = useUserLang().startsWith("ar");
   const [pairCode, setPairCode] = useState<string | null>(null);
-  const makePairCode = () => {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setPairCode(code);
+  const [devices, setDevices] = useState<Array<{ id: string; name: string; os?: string | null; last_seen_at?: string | null }>>([]);
+  const [busy, setBusy] = useState(false);
+  const loadDevices = useCallback(async () => {
     try {
-      localStorage.setItem("ceyo.desktop.pairCode",
-        JSON.stringify({ code, expiresAt: Date.now() + 10 * 60 * 1000 }));
-    } catch { /* ignore */ }
+      const { desktopListDevices } = await import("@/lib/ceyo/desktop.functions");
+      setDevices((await desktopListDevices()).devices);
+    } catch { /* tables may not exist yet; keep empty state */ }
+  }, []);
+  useEffect(() => { void loadDevices(); }, [loadDevices]);
+  const makePairCode = async () => {
+    if (busy) return; setBusy(true);
+    try {
+      const { desktopCreatePairingCode } = await import("@/lib/ceyo/desktop.functions");
+      setPairCode((await desktopCreatePairingCode()).code);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : (ar ? "معرفناش نعمل كود الربط" : "Could not create a pairing code"));
+    } finally { setBusy(false); }
   };
   const copyPairCode = async () => {
     if (!pairCode) return;
     try { await navigator.clipboard.writeText(pairCode); toast.success(ar ? "اتنسخ الكود" : "Code copied"); }
     catch { toast(pairCode); }
+  };
+  const revoke = async (id: string, name: string) => {
+    if (!(await askConfirm({ title: ar ? `تفصل ${name}؟` : `Disconnect ${name}?`, confirm: ar ? "افصل" : "Disconnect", danger: true }))) return;
+    try {
+      const { desktopRevokeDevice } = await import("@/lib/ceyo/desktop.functions");
+      await desktopRevokeDevice({ data: { deviceId: id } });
+      toast.success(ar ? "اتفصل" : "Disconnected");
+      void loadDevices();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
   };
   return (
     <Shell title="Agent Computer" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
@@ -927,7 +946,12 @@ function Computer({ nav }: { nav: Nav }) {
         {pairCode
           ? <Row label={ar ? "كود الربط" : "Pairing code"} value={pairCode} sub={ar ? "صالح 10 دقايق — دخّله في برنامج Ceyo Desktop على كمبيوترك" : "Valid 10 minutes — enter it in Ceyo Desktop on your computer"} onClick={copyPairCode} right={<Copy size={17} />} />
           : <Row label={ar ? "اربط كمبيوترك" : "Connect your computer"} sub={ar ? "اعمل كود ربط لبرنامج Ceyo Desktop" : "Create a pairing code for Ceyo Desktop"} onClick={makePairCode} right={<Plus size={17} />} />}
-        <Row label={ar ? "الكمبيوترات المتصلة" : "Connected computers"} value={ar ? "لا يوجد بعد" : "None yet"} right={<Monitor size={17} />} />
+        {devices.length === 0
+          ? <Row label={ar ? "الكمبيوترات المتصلة" : "Connected computers"} value={ar ? "لا يوجد بعد" : "None yet"} right={<Monitor size={17} />} />
+          : devices.map((d) => (
+            <Row key={d.id} label={d.name} sub={[d.os, d.last_seen_at ? new Date(d.last_seen_at).toLocaleString() : null].filter(Boolean).join(" · ")}
+              value={ar ? "افصل" : "Disconnect"} onClick={() => revoke(d.id, d.name)} right={<Monitor size={17} />} />
+          ))}
       </Group>
       <p className="ceyo-note">{ar
         ? "Ceyo Desktop بيخلي بوتاتك تتحكم في كمبيوترك: تفتح برامج، سكرين شوت، ماوس وكيبورد وأوامر — وكل حركة خطيرة بتطلب موافقتك على الكمبيوتر نفسه الأول."
