@@ -2,6 +2,7 @@
  * billing page uses: sheet entry, big title, frosted cards, tinted icon tiles. */
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { backToPrevious } from "@/hooks/useSmartBack";
 import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes } from "react";
 
 type ShellProps = {
@@ -17,14 +18,11 @@ const ProfileGlassShell = ({ title, subtitle, onBack, trailing, children }: Shel
   const location = useLocation();
   const back =
     onBack ??
-    (() => {
-      const parts = location.pathname.split("/").filter(Boolean);
-      if (parts.length > 1) {
-        navigate("/" + parts.slice(0, -1).join("/"));
-      } else {
-        navigate("/settings");
-      }
-    });
+    (() =>
+      backToPrevious(() => {
+        const parts = location.pathname.split("/").filter(Boolean);
+        navigate(parts.length > 1 ? "/" + parts.slice(0, -1).join("/") : "/settings", { replace: true });
+      }));
 
   return (
     <div className="gx-root" dir="ltr">
