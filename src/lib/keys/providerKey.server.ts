@@ -25,8 +25,8 @@ const ENV: Record<KeyProvider, string> = {
 };
 
 function adminDb() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "https://kcrssdgsefhpzoidlhhm.supabase.co";
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL) || process.env.VITE_SUPABASE_URL || "https://kcrssdgsefhpzoidlhhm.supabase.co";
+  const service = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY);
   return url && service ? createClient(url, service, { auth: { persistSession: false } }) : null;
 }
 
