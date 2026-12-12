@@ -214,11 +214,12 @@ export async function handleVoiceTurn(request: Request): Promise<Response> {
           throw error;
         }
         if (ctx.alreadyRunning) {
-          // A reply is already running in this chat: queue the spoken words
-          // for that run's queue loop instead of starting a second brain.
+          // A reply is already running in this chat: mark the spoken words
+          // queued so that run's steering poll folds them into the work in
+          // progress (and consumes them) instead of starting a second brain.
           await db.from("messages").update({ metadata: { voiceOrigin: "call", callId: body.callId, turnId: body.turnId, queued: true } })
             .eq("id", userMessageId).eq("user_id", body.userId);
-          speak(body.language.startsWith("ar") ? "استنى ثانية، بخلّص اللي في إيدي وهرد عليك على طول." : "One second — finishing what I'm doing, then I'll answer you.");
+          speak(body.language.startsWith("ar") ? "تمام، سمعتك — هظبط اللي بعمله على كلامك." : "Got it — I'll adjust what I'm doing.");
           send({ type: "final", conversationId: conv.id, messageId: null, fullText: "", waiting: true });
           controller.close();
           return;
@@ -249,9 +250,23 @@ export async function handleVoiceTurn(request: Request): Promise<Response> {
           const { data, error } = polled;
           if (error) throw new Error(error.message);
           if (data?.length) lastSeen = data[data.length - 1].created_at;
-          return (data || [])
-            .filter((m: any) => !(m.metadata as Record<string, unknown> | null)?.deleted_at && (m.metadata as Record<string, unknown> | null)?.queued !== true)
-            .map((m: any) => m.content);
+          // Steering (item 2), same as text chat: words sent/typed while
+          // work runs (marked queued:true) steer the running work, and
+          // are consumed so the queue loop does not answer them again.
+          const steerTexts: string[] = [];
+          for (const message of data || []) {
+            const metadata = message.metadata as Record<string, unknown> | null;
+            if (metadata?.queued === true) {
+              const consumed = await promiseTimeout(
+                (async () => db.from("messages").update({ metadata: { ...metadata, queued: false, steered: true } as never }).eq("id", message.id).eq("user_id", body.userId))(),
+                10_000, "steer consume timed out",
+              ).catch(() => null);
+              if (!consumed || consumed.error) console.warn("[voice-turn] could not mark steered message consumed; queue loop may re-answer it", message.id);
+            }
+            if (metadata?.deleted_at) continue;
+            steerTexts.push(message.content);
+          }
+          return steerTexts;
         };
 
         let turnHistory = ctx.history;
