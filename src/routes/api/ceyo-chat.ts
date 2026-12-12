@@ -6,6 +6,7 @@ import { normalizeChatHistory } from "@/lib/ceyo/chatHistory";
 import { hasInteractiveHandoff, needsBrowserLogin } from "@/lib/ceyo/taskOutcome";
 import { promiseTimeout } from "@/lib/ceyo/promiseTimeout";
 import { redactSecrets } from "@/lib/secrets";
+import { chatDiag } from "@/lib/ceyo/chatDiag";
 
 export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
   POST: async ({ request }) => {
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
     if (!conv) return new Response("Not found", { status: 404 });
     let status: import("@/lib/ceyo/usage.server").UsageStatus;
     try { status = await (await import("@/lib/ceyo/usage.server")).getUsageStatus(db); }
-    catch (error) { return chatFailure(error instanceof Error ? error.message : "Could not check usage", "usage_unavailable"); }
+    catch (error) { return chatFailure(`${error instanceof Error ? error.message : "Could not check usage"} ${chatDiag(error)}`, "usage_unavailable"); }
     if (!status.hasAccess) return (await import("@/lib/ceyo/subscribeGate.server")).subscribeGateReply(db, userId, conv, status);
     const [{ data: bot }, { data: profile }, { data: rows }] = await Promise.all([
       conv.bot_id ? db.from("bots").select("id,name,instructions,look").eq("id", conv.bot_id).eq("owner_id", userId).maybeSingle() : Promise.resolve({ data: null }),
@@ -66,7 +67,7 @@ export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
     const primary = profile?.primary_bot_id === conv.bot_id;
     const memQuery = db.from("agent_memories").select("content").eq("user_id", userId);
     const { data: memories, error: memoryError } = await (conv.bot_id ? memQuery.or(`bot_id.is.null,bot_id.eq.${conv.bot_id}`) : memQuery.is("bot_id" as never, null)).order("created_at").limit(100);
-    if (memoryError) return chatFailure("Could not load saved memory. Your message is saved; please try again later.", "memory_unavailable");
+    if (memoryError) return chatFailure(`Could not load saved memory. Your message is saved; please try again later. ${chatDiag(new Error(memoryError.message))}`, "memory_unavailable");
     const latestUser = rows?.find((m) => m.role === "user");
     const isRecording = (latestUser?.metadata as Record<string, unknown> | null)?.voiceOrigin === "recording";
     const voiceGuidance = isRecording ? "\nThe user sent a voice recording. Your reply will normally be delivered as a voice message. Speak naturally, clearly and concisely in their language, like a friendly conversational voice note. Avoid markdown or lists unless the answer needs code, exact data or links. Never claim to be human." : "";
@@ -205,18 +206,22 @@ export const Route = createFileRoute("/api/ceyo-chat")({ server: { handlers: {
         const arabicUser = /[؀-ۿ]/.test(latestUser?.content || "");
         const detail = error instanceof Error ? error.message : "";
         const arReason = timedOut ? "المهمة خدت وقت طويل أوي ووقفت قبل ما تخلص."
+          : /quota|insufficient|provider 402|AI is not configured/i.test(detail) ? "رصيد مزود الذكاء الاصطناعي خلص أو المفاتيح مش متاحة دلوقتي، جرّب تاني بعد شوية."
           : /overloaded|429/.test(detail) ? "الخدمة مضغوطة دلوقتي، استنى دقيقة وابعت تاني."
           : /connection dropped|fetch failed|network/i.test(detail) ? "الاتصال وقع لحظة، ابعت تاني وهكمل من حيث وقفت."
           : /provider (400|413|422)/.test(detail) ? "المحادثة دي بقت طويلة أوي على النموذج، جرّب تبعت تاني أو ابدأ محادثة جديدة."
           : "حصلت مشكلة عندي ومقدرتش أكمل الرد ده.";
-        const note = arabicUser ? `${arReason} تقدمك محفوظ — قول «كمل» وهكمل من حيث وقفت.` : `${reason} Progress is saved — say "continue" and I'll pick up where I stopped.`;
+        // Temporary safe diagnostic (code + redacted detail, no secrets) so a
+        // broken reply shows its real cause in-chat instead of a generic note.
+        const diag = chatDiag(error);
+        const note = arabicUser ? `${arReason} تقدمك محفوظ — قول «كمل» وهكمل من حيث وقفت. ${diag}` : `${reason} Progress is saved — say "continue" and I'll pick up where I stopped. ${diag}`;
         if (userStopped && !events.some(e => e.type === "agent.message" || e.type === "agent.tool_result")) await db.from("messages").delete().eq("id", rid).eq("user_id", userId);
         else {
           const final = { id: `${rid}-incomplete`, type: "agent.message", parts: [{ type: "text", text: (events.some((e) => e.type === "agent.message") ? "\n\n" : "") + note, stream_id: `${rid}-incomplete` }] };
           if (!userStopped) { try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(final)}\n\n`)); } catch { /* closed */ } }
           await db.from("messages").upsert({ id: rid, conversation_id: conv.id, user_id: userId, bot_id: conv.bot_id, role: "assistant", content: note, metadata: { incomplete: true, error: reason, error_detail: error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 500) : String(error).slice(0, 500), transcript: [...events, final] } as never }, { onConflict: "id" });
         }
-        if (!runSignal.aborted) emit({ id: `${rid}-error`, type: "session.error", message: error instanceof Error ? (/^(fetch failed|network|terminated)/i.test(error.message) ? "The connection dropped for a moment. Send it again and I'll pick up where I left off." : /[a-z]{4}/i.test(error.message) ? "Something went wrong and I couldn't finish. Please send it again." : error.message) : "I couldn't finish. Please send it again." });
+        if (!runSignal.aborted) emit({ id: `${rid}-error`, type: "session.error", message: `${error instanceof Error ? (/^(fetch failed|network|terminated)/i.test(error.message) ? "The connection dropped for a moment. Send it again and I'll pick up where I left off." : /[a-z]{4}/i.test(error.message) ? "Something went wrong and I couldn't finish. Please send it again." : error.message) : "I couldn't finish. Please send it again."} ${diag}` });
       }
       if (failed || runSignal.aborted || needsBrowserLogin(events)) break;
       // Queue: messages sent while this reply ran each get their own answer, in order.
