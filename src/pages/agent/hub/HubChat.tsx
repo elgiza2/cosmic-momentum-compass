@@ -59,6 +59,8 @@ import { AgentProposalCard } from "@/components/agent/AgentProposalCard";
 import { orbStateFor, type AgentTurn } from "@/lib/agentsky/transcript";
 import { groupTranscript, type AgentGroup } from "./hubStorage";
 import "@/styles/composer-sheet.css";
+import "@/styles/chat-comfort.css";
+import { hasFinePointer, isMultiline, isNearBottom, loadDraft, loadScroll, saveDraft, saveScroll, shouldSendOnEnter } from "./chatComfort";
 import { BotAvatar, HubSpinner, type HubLang } from "./HubParts";
 import { readReactions, writeReactions, REACTIONS } from "./chatPrefs";
 import { AttachMenu } from "./AttachMenu";
@@ -119,6 +121,7 @@ export function Composer({
   onCall,
   above,
   members = [],
+  draftKey,
 }: {
   lang: HubLang;
   placeholder: string;
@@ -136,8 +139,11 @@ export function Composer({
   /** Floating control shown centered just above the input bar (scroll to latest). */
   above?: ReactNode;
   members?: AgentInfo[];
+  /** Drafts survive navigating away and back, per chat. */
+  draftKey?: string;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => loadDraft(draftKey));
+  const [multiline, setMultiline] = useState(false);
   const [mediaCreator, setMediaCreator] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -147,11 +153,19 @@ export function Composer({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const ar = lang === "ar";
 
+  const draftKeyRef = useRef(draftKey);
+  useEffect(() => {
+    if (draftKeyRef.current === draftKey) return;
+    draftKeyRef.current = draftKey;
+    setText(loadDraft(draftKey)); setFiles([]);
+  }, [draftKey]);
+  useEffect(() => { saveDraft(draftKey, text); }, [draftKey, text]);
   useEffect(() => {
     const el = textarea.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    setMultiline(isMultiline(el.scrollHeight));
   }, [text]);
   useEffect(() => { if (replyTo) textarea.current?.focus(); }, [replyTo]);
   // A prompt handed over by the phone (assistant sheet, widget, share sheet, alerts) is sent or drafted once.
@@ -218,7 +232,7 @@ export function Composer({
           ? <span key={`${f.name}-${i}`} className="cx-thumb"><ThumbImage file={f} /><button type="button" aria-label="Remove image" onClick={() => setFiles((c) => c.filter((_, j) => j !== i))}><X size={12} /></button></span>
           : <span key={`${f.name}-${i}`} className="cx-file-chip"><Paperclip size={13} /><span>{f.name}</span><button type="button" aria-label="Remove file" onClick={() => setFiles((c) => c.filter((_, j) => j !== i))}><X size={13} /></button></span>)}</div>
       )}
-      <div className="cx-composer" data-listening={listening}>
+      <div className="cx-composer" data-listening={listening} data-multiline={multiline || undefined}>
         <AttachMenu ar={ar} onFiles={(picked) => setFiles((c) => [...c, ...picked].slice(0, 6))} />
         <textarea
           ref={textarea}
@@ -230,7 +244,7 @@ export function Composer({
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (mentionMatches.length && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); pickMention(mentionMatches[0]); return; }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && shouldSendOnEnter(hasFinePointer())) { e.preventDefault(); submit(); }
           }}
         />
         <HoldToRecord ar={ar} disabled={uploading} onRecording={setListening} onRecorded={sendRecording} />
@@ -299,10 +313,11 @@ export function HubChat({
   const [reactions, setReactions] = useState<Record<string, string>>({});
   const [pinOverrides, setPinOverrides] = useState<Record<string, boolean>>({});
   const [userImageLightbox, setUserImageLightbox] = useState<{ url: string; name: string } | null>(null);
-  const [swipe, setSwipe] = useState(0);
-  const swipeStart = useRef<{ x: number; y: number; active: boolean } | null>(null);
   const press = useRef<number | null>(null);
+  const pressCancelRef = useRef<(() => void) | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const scrollKey = group ? `group:${group.id}:${sessionId || "new"}` : `bot:${agent.id}:${sessionId || "new"}`;
   const s = useAgentSession(demo ? null : sessionId, lang);
   const reportContent = useReportContent();
   const ar = lang === "ar";
@@ -356,15 +371,29 @@ export function HubChat({
   useEffect(() => { setMenuOpen(false); setFindOpen(false); setFindQuery(""); setSheet(null); setReplyTo(null); setPinOverrides({}); }, [agent.id, sessionId]);
   // Auto-follow state lives in a ref: scrolling never re-renders the message list.
   const pinnedRef = useRef(true);
+  const restoredKey = useRef<string | null>(null);
+  const scrollKeyRef = useRef(scrollKey); scrollKeyRef.current = scrollKey;
+  // Returning to a chat restores where the reader left off instead of
+  // always jumping to the newest message.
+  useLayoutEffect(() => {
+    if (restoredKey.current === scrollKey) return;
+    const el = scroller.current;
+    if (!el || (s.loading && !s.turns.length)) return;
+    restoredKey.current = scrollKey;
+    const saved = loadScroll(scrollKey);
+    if (saved && !saved.pinned && s.turns.length) { pinnedRef.current = false; el.scrollTop = saved.top; }
+    else { pinnedRef.current = true; el.scrollTop = el.scrollHeight; }
+  }, [scrollKey, s.loading, s.turns.length]);
   const followLatest = () => { pinnedRef.current = true; const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; };
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    let saveTimer = 0;
     const onScroll = () => {
+      pressCancelRef.current?.();
       // Update immediately so incoming messages cannot pull a reader back down.
-      const next = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-      if (next === pinnedRef.current) return;
-      pinnedRef.current = next;
+      pinnedRef.current = isNearBottom(el.scrollHeight, el.scrollTop, el.clientHeight);
+      if (!saveTimer) saveTimer = window.setTimeout(() => { saveTimer = 0; saveScroll(scrollKeyRef.current, { top: el.scrollTop, pinned: pinnedRef.current }); }, 150);
     };
     // The reader's intent to scroll up must win over auto-follow before the scroll event lands.
     const release = () => { pinnedRef.current = false; };
@@ -387,6 +416,44 @@ export function HubChat({
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
   }, [s.turns.length === 0]);
+  // Keyboard: track the visual viewport so the composer sits right above it
+  // (iOS overlays the keyboard; 100dvh alone leaves the composer hidden),
+  // and publish the real composer height so messages clear it exactly.
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    const vv = window.visualViewport;
+    let lastH = vv?.height || window.innerHeight;
+    const apply = () => {
+      const h = vv?.height || window.innerHeight;
+      section.style.setProperty("--cx-vvh", `${h}px`);
+      const el = scroller.current;
+      if (el && Math.abs(h - lastH) > 40) {
+        // Keyboard opened/closed: glued readers stay at the newest message,
+        // history readers keep their place (no jump).
+        if (pinnedRef.current || isNearBottom(el.scrollHeight, el.scrollTop, el.clientHeight, 320)) {
+          pinnedRef.current = true;
+          requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
+        }
+      }
+      lastH = h;
+    };
+    apply();
+    vv?.addEventListener("resize", apply);
+    vv?.addEventListener("scroll", apply);
+    window.addEventListener("orientationchange", apply);
+    const wrap = section.querySelector(".cx-composer-wrap");
+    let ro: ResizeObserver | undefined;
+    if (wrap && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        section.style.setProperty("--cx-composer-h", `${(wrap as HTMLElement).offsetHeight}px`);
+        const el = scroller.current;
+        if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
+      });
+      ro.observe(wrap);
+    }
+    return () => { vv?.removeEventListener("resize", apply); vv?.removeEventListener("scroll", apply); window.removeEventListener("orientationchange", apply); ro?.disconnect(); };
+  }, [findOpen]);
   useEffect(() => { if (!demo && !s.running) void refreshSessions(); }, [s.running, demo]);
   useEffect(() => {
     // Refresh once when returning to the tab instead of polling every few seconds.
@@ -566,11 +633,14 @@ export function HubChat({
   }, [busy, s.running, starting, s.turns, lastAgent, orb, group, agents, agent]);
   useEffect(() => { lastActivity.current = activity[0] || null; }, [activity]);
 
-  const startPress = (b: Bubble) => {
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const startPress = (b: Bubble, e?: React.PointerEvent) => {
     if (press.current) window.clearTimeout(press.current);
+    pressStart.current = e ? { x: e.clientX, y: e.clientY } : null;
     press.current = window.setTimeout(() => { setSheet(b); navigator.vibrate?.(8); }, 430);
   };
   const cancelPress = () => { if (press.current) { window.clearTimeout(press.current); press.current = null; } };
+  pressCancelRef.current = cancelPress;
 
   const react = (key: string, emoji: string) => {
     setReactions((cur) => {
@@ -603,7 +673,7 @@ export function HubChat({
   const sendAnswer = useCallback((text: string) => { void s.send(text); }, [s.send]);
 
   return (
-    <section className="cx-chat" data-has-pins={pinnedBubbles.length > 0 || undefined} aria-label={`${title} conversation`}>
+    <section ref={sectionRef} className="cx-chat" data-has-pins={pinnedBubbles.length > 0 || undefined} aria-label={`${title} conversation`}>
       <div className="cx-head" aria-label={ar ? "إجراءات المحادثة" : "Conversation actions"}>
         <Button variant="ghost" size="icon" type="button" className="cx-circle cx-glass" aria-label={ar ? "رجوع" : "Back"} onClick={onBack}><ChevronLeft size={22} /></Button>
         <Button variant="ghost" type="button" className="cx-title-pill cx-glass" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile}>
@@ -635,15 +705,6 @@ export function HubChat({
       <div
         className="cx-scroll"
         ref={scroller}
-        onPointerDown={(e) => { swipeStart.current = { x: e.clientX, y: e.clientY, active: false }; }}
-        onPointerMove={(e) => {
-          const st = swipeStart.current; if (!st) return;
-          const dx = e.clientX - st.x, dy = e.clientY - st.y;
-          if (!st.active && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) { st.active = true; cancelPress(); }
-          if (st.active) setSwipe(Math.max(-90, Math.min(0, ar ? -dx : dx)));
-        }}
-        onPointerUp={() => { swipeStart.current = null; setSwipe(0); }}
-        onPointerCancel={() => { swipeStart.current = null; setSwipe(0); }}
       >
         {empty && !s.running && !starting ? (
           <div className="cx-empty">{(s.loading || starting) && (
@@ -655,7 +716,7 @@ export function HubChat({
             </div>
           )}</div>
         ) : (
-          <div className="cx-column" style={{ transform: swipe ? `translateX(${ar ? -swipe : swipe}px)` : undefined, transition: swipe ? "none" : undefined }}>
+          <div className="cx-column">
             {s.loading && !bubbles.length && <HubSpinner label={ar ? "بنحمّل الرسائل…" : "Loading messages…"} />}
             {bubbles.map((b, i) => {
               const prev = bubbles[i - 1];
@@ -664,8 +725,10 @@ export function HubChat({
               const showDay = b.at && (!prev?.at || new Date(prev.at).toDateString() !== new Date(b.at).toDateString() || (new Date(b.at).getTime() - new Date(prev.at).getTime()) > 3600_000);
               const hit = matches[findIdx] === b.key;
               const handlers = {
-                onPointerDown: () => startPress(b),
+                onPointerDown: (e: React.PointerEvent) => startPress(b, e),
+                onPointerMove: (e: React.PointerEvent) => { const st = pressStart.current; if (st && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) cancelPress(); },
                 onPointerUp: cancelPress,
+                onPointerCancel: cancelPress,
                 onPointerLeave: cancelPress,
                 onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); cancelPress(); setSheet(b); },
               };
@@ -801,6 +864,7 @@ export function HubChat({
           above={!empty && <LatestButton scroller={scroller} sentinel={bottomSentinel} ar={ar} onJump={() => { pinnedRef.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }); }} />}
           onCall={group ? undefined : () => { unlockCallAudio(); setMenuOpen(false); calls.start({ kind: "voice", agent, agentIds: agents.map((a) => a.id), conversationId: sessionId }); try { navigator.vibrate?.(15); } catch {} }}
           members={group ? agents.filter((a) => group.memberIds.includes(a.id)) : undefined}
+          draftKey={scrollKey}
         />
       )}
 
