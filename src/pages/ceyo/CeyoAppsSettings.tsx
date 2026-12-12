@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Search } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { integrations as CATALOG, type Integration } from "@/lib/integrationsData";
 import { disconnectIntegration, loadIntegrationConnections, loadIntegrationPermissions, loadToolkitCatalog, resolvePermissions, setIntegrationPermission, startIntegrationConnection, startOAuthAppConnection, waitForConnectionRefresh, integrationSlug, type AppPermissions, type IntegrationAccount, type IntegrationPermissions, type NeedsOAuthApp, type PermissionMode } from "@/lib/integrationBackend";
@@ -11,6 +11,53 @@ import { backToPrevious } from "@/hooks/useSmartBack";
 import "@/styles/connectors.css";
 
 type Nav = (to: string) => void;
+/** Live catalogue cached for the session: reopening Connectors must not
+ *  refetch/rebuild 2,259 rows (owner lag report Dec 12 02:29). */
+let catalogCache: Integration[] | null = null;
+const PAGE_SIZE = 50;
+const HOME_PER_SECTION = 5;
+
+const Logo = memo(function Logo({ item, size, large }: { item: Integration; size: number; large?: boolean }) {
+  return <span className={large ? "cn-logo cn-logo-lg" : "cn-logo"}><IntegrationLogo item={item} size={size} /></span>;
+});
+
+/** Memoised row: defined outside the page so rows (and their logos) do not
+ *  remount on every render/keystroke. */
+const ConnectorRow = memo(function ConnectorRow({ item, label, withDesc, onOpen }: {
+  item: Integration; label: string; withDesc?: boolean; onOpen: (app: string) => void;
+}) {
+  return (
+    <button type="button" className="cn-row" onClick={() => onOpen(item.app)}>
+      <Logo item={item} size={withDesc ? 52 : 40} />
+      <span className="cn-row-copy"><strong>{item.name}</strong>{withDesc && <small>{item.description}</small>}</span>
+      <span className="cn-link">{label}</span>
+    </button>
+  );
+});
+/** Allow / Ask / Deny selector opening an options menu (reference UI). */
+function PermSelector({ label, value, onChange }: { label: string; value: PermissionMode; onChange: (mode: PermissionMode) => void }) {
+  const [open, setOpen] = useState(false);
+  const text = value === "allow" ? "Allow" : value === "ask" ? "Ask" : "Deny";
+  return (
+    <span className="cn-menu-wrap">
+      <button type="button" className="cn-select-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {text}<ChevronsUpDown size={15} />
+      </button>
+      {open && <>
+        <button type="button" className="cn-menu-backdrop" aria-label="Close menu" onClick={() => setOpen(false)} />
+        <span className="cn-menu" role="menu" aria-label={`${label} options`}>
+          {(["allow", "ask", "deny"] as PermissionMode[]).map((mode) => (
+            <button key={mode} type="button" role="menuitemradio" aria-checked={value === mode}
+              onClick={() => { setOpen(false); onChange(mode); }}>
+              <span>{mode === "allow" ? "Allow" : mode === "ask" ? "Ask" : "Deny"}</span>
+              {value === mode && <Check size={16} />}
+            </button>
+          ))}
+        </span>
+      </>}
+    </span>
+  );
+}
 let appsCache: { ownerId: string | null; updatedAt: number; connected: Record<string, boolean>; accounts: IntegrationAccount[] } | null = null;
 
 function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub?: string; categorySlug?: string }) {
@@ -24,7 +71,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   const [tab, setTab] = useState<"available" | "connected">("available");
   const [busy, setBusy] = useState("");
   const [query, setQuery] = useState("");
-  const [visibleCount, setVisibleCount] = useState(30);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [oauthNeeds, setOauthNeeds] = useState<NeedsOAuthApp | null>(null);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -32,12 +79,12 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   const [autoApprove, setAutoApprove] = useState<string[]>([]);
   const [menuFor, setMenuFor] = useState("");
   const moreRef = useRef<HTMLDivElement>(null);
-  const [catalog, setCatalog] = useState<Integration[]>(CATALOG);
+  const [catalog, setCatalog] = useState<Integration[]>(catalogCache || CATALOG);
   const catalogRef = useRef(catalog);
   catalogRef.current = catalog;
   useEffect(() => {
     let live = true;
-    loadToolkitCatalog(CATALOG).then((items) => { if (live && items.length) { setCatalog(items); void refresh(); } }).catch(() => { /* keep static catalogue */ });
+    if (!catalogCache) loadToolkitCatalog(CATALOG).then((items) => { if (live && items.length) { catalogCache = items; setCatalog(items); } }).catch(() => { /* keep static catalogue */ });
     loadIntegrationPermissions().then((r) => { if (live) { setPerms(r.permissions as IntegrationPermissions); setAutoApprove(r.autoApproveApps); } }).catch(() => { /* defaults apply */ });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -46,12 +93,23 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     try { const state = await loadIntegrationConnections(catalogRef.current); setConnected(state.connectedApps); setAccounts(state.accounts); setError(state.providerWarning || ""); return !state.providerWarning; } catch (e) { setError(e instanceof Error ? e.message : "Could not load accounts"); return false; }
   };
   useEffect(() => {
-    if (!appsCache || Date.now() - appsCache.updatedAt > 30_000) void refresh();
+    // Detail page always re-checks real connection state; home may use the
+    // 30s cache. Never show a stale/fake connected account.
+    if (appId || !appsCache || Date.now() - appsCache.updatedAt > 30_000) void refresh();
     const unsubscribe = subscribeAuthState((state) => { if (state.userId !== ownerId) appsCache = null; });
     return () => { unsubscribe(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ownerId]);
+  }, [ownerId, appId]);
 
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setVisibleCount((c) => c + PAGE_SIZE);
+    }, { rootMargin: "600px" });
+    io.observe(el);
+    return () => io.disconnect();
+  });
   const finishConnect = async (item: Integration, popup: Window | null, before: number) => {
     if (popup) await waitForConnectionRefresh(async () => {
       const state = await loadIntegrationConnections(catalogRef.current);
@@ -82,7 +140,12 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   };
   const disconnect = (item: Integration, account: IntegrationAccount) => {
     setMenuFor(""); setBusy(item.app);
-    void disconnectIntegration(item, account.id).then(refresh).catch((e) => toast.error(e.message)).finally(() => setBusy(""));
+    // Optimistic: the row disappears at once; refresh reconciles.
+    setAccounts(accounts.filter((a) => a.id !== account.id));
+    void disconnectIntegration(item, account.id)
+      .then(async () => { toast.success(`${item.name} disconnected`); await refresh(); })
+      .catch(async (e) => { toast.error(e instanceof Error ? e.message : "Could not disconnect"); await refresh(); })
+      .finally(() => setBusy(""));
   };
   const changePermission = async (item: Integration, kind: keyof AppPermissions, mode: PermissionMode) => {
     const slug = integrationSlug(item.app);
@@ -91,11 +154,13 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not save permission"); }
   };
 
-  const Logo = ({ item, size, large }: { item: Integration; size: number; large?: boolean }) => (
-    <span className={large ? "cn-logo cn-logo-lg" : "cn-logo"}><IntegrationLogo item={item} size={size} /></span>
-  );
   const detail = appId ? catalog.find((item) => item.app === appId) : undefined;
-  const detailAccounts = detail ? accounts.filter((a) => a.app === integrationSlug(detail.app)) : [];
+  // Only a real ACTIVE Composio account counts as connected. INITIATED /
+  // EXPIRED leftovers from abandoned connect attempts must never render as
+  // a connected account (owner bug Dec 12 02:31).
+  const detailAccounts = detail ? accounts.filter((a) => a.app === integrationSlug(detail.app) && a.status === "ACTIVE") : [];
+  const accountLabel = (account: IntegrationAccount) =>
+    account.label && !/^[a-z0-9_]+-[a-z0-9]{6,}$/i.test(account.label) ? account.label : detail?.name || account.label;
   const isConnected = (item: Integration) => !!connected[item.app];
   const linkLabel = (item: Integration) => item.available === false ? "Unavailable" : isConnected(item) ? "View" : "Connect";
 
@@ -106,53 +171,47 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     </div>
   );
 
-  // ── Permissions page ──────────────────────────────────────────────────
-  if (detail && sub === "permissions") {
+  const deferredQuery = useDeferredValue(query);
+  const openApp = useCallback((app: string) => nav(`/settings/apps/${encodeURIComponent(app)}`), [nav]);
+  const searchText = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of catalog) map.set(item.id, `${item.name} ${item.description} ${item.app} ${item.category}`.toLowerCase());
+    return map;
+  }, [catalog]);
+  const sectionSlugOf = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of catalog) map.set(item.id, sectionOf(item).slug);
+    return map;
+  }, [catalog]);
+  const q = deferredQuery.trim().toLowerCase();
+  const pool = useMemo(() => sortConnectors(
+    catalog.filter((item) => (!q || searchText.get(item.id)?.includes(q)) && (tab === "available" || connected[item.app])),
+    (item) => !!connected[item.app],
+  ), [catalog, q, tab, connected, searchText]);
+  const featured = useMemo(() => FEATURED_SLUGS
+    .map((slug) => catalog.find((i) => integrationSlug(i.app) === slug))
+    .filter((i): i is Integration => !!i), [catalog]);
+  const sectionsWithItems = useMemo(() => CONNECTOR_SECTIONS
+    .map((section) => ({ section, items: pool.filter((item) => sectionSlugOf.get(item.id) === section.slug) }))
+    .filter(({ items }) => items.length > 0), [pool, sectionSlugOf]);
+
+  // ── App detail page (one page: accounts + permissions + disconnect).
+  // The old /permissions sub-route renders this same page.
+  if (detail) {
     const slug = integrationSlug(detail.app);
     const p = resolvePermissions(perms, slug, autoApprove);
-    const hasAccount = detailAccounts.some((a) => a.status === "ACTIVE");
+    const hasAccount = detailAccounts.length > 0;
+    const needsOAuthForm = detail.available !== false && (detail.authType === "oauth_app" || oauthNeeds?.slug === slug);
     const selector = (kind: keyof AppPermissions, label: string) => (
-      <span className="cn-select">
-        <select aria-label={label} value={p[kind]} onChange={(e) => void changePermission(detail, kind, e.target.value as PermissionMode)}>
-          <option value="allow">Allow</option><option value="ask">Ask</option>
-        </select><ChevronsUpDown size={15} />
-      </span>
+      <PermSelector label={label} value={p[kind]} onChange={(mode) => void changePermission(detail, kind, mode)} />
     );
     const permRow = (title: string, subText: string, control: React.ReactNode, dim = false) => (
       <div className={dim ? "cn-perm-row cn-dim" : "cn-perm-row"} key={title}>
         <div className="cn-perm-copy"><strong>{title}</strong>{subText && <small>{subText}</small>}</div>{control}
       </div>
     );
-    const addBtn = <button type="button" className="cn-link" style={{ border: 0, background: "transparent", cursor: "pointer" }} onClick={() => void toggle(detail)}>Add</button>;
-    return <div className="cn-page">
-      {head(detail.name, () => nav(`/settings/apps/${encodeURIComponent(detail.app)}`))}
-      <div className="cn-scroll">
-        {error && <p className="cn-note" role="alert">{error}</p>}
-        <p className="cn-label">Read permissions</p>
-        <section className="cn-card" aria-label="Read permissions">
-          {permRow(`Access ${detail.name} data`, "", hasAccount ? selector("read", "Access data") : addBtn, !hasAccount)}
-          {permRow("Search and list", hasAccount ? "" : "Needs additional access", hasAccount ? selector("read", "Search and list") : addBtn, !hasAccount)}
-        </section>
-        <p className="cn-label">Write and delete permissions</p>
-        <section className="cn-card" aria-label="Write and delete permissions">
-          {permRow("Create and edit", hasAccount ? "" : "Needs additional access", hasAccount ? selector("write", "Create and edit") : addBtn, !hasAccount)}
-          {permRow("Send on your behalf", "", hasAccount ? selector("write", "Send on your behalf") : addBtn, !hasAccount)}
-          {permRow("Delete and move to trash", "Needs additional access", addBtn, true)}
-        </section>
-        <p className="cn-label">Background actions</p>
-        <section className="cn-card" aria-label="Background actions">
-          {permRow("Background sync", "", selector("background", "Background sync"))}
-        </section>
-        {hasAccount && <div className="cn-disconnect">
-          <button type="button" disabled={!!busy} onClick={() => detailAccounts.filter((a) => a.status === "ACTIVE").forEach((a) => disconnect(detail, a))}>Disconnect</button>
-        </div>}
-      </div>
-    </div>;
-  }
-
-  // ── App detail page ───────────────────────────────────────────────────
-  if (detail) {
-    const needsOAuthForm = detail.available !== false && (detail.authType === "oauth_app" || oauthNeeds?.slug === integrationSlug(detail.app));
+    const addBtn = <button type="button" className="cn-link" style={{ border: 0, background: "transparent", cursor: "pointer" }} disabled={busy === detail.app} onClick={() => needsOAuthForm ? undefined : void toggle(detail)}>Add</button>;
+    const permControl = (kind: keyof AppPermissions, label: string) => hasAccount ? selector(kind, label) : addBtn;
     return <div className="cn-page">
       {head("", () => backToPrevious(() => nav("/settings/apps")))}
       <div className="cn-scroll">
@@ -160,69 +219,85 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
           <Logo item={detail} size={76} large /><h2>{detail.name}</h2><p>{detail.description}</p>
         </div>
         {error && <p className="cn-note" role="alert">{error}</p>}
-        <p className="cn-label">Accounts</p>
-        <section className="cn-card" aria-label="Accounts">
-          {detailAccounts.map((account) => (
-            <div className="cn-perm-row" key={account.id}>
-              <span className="cn-avatar" aria-hidden="true">{(account.label || detail.name).trim()[0]?.toUpperCase() || "?"}</span>
-              <div className="cn-perm-copy"><strong dir="auto">{account.label || detail.name}</strong>
-                <small>{account.status === "ACTIVE" ? "Connected" : account.status}</small></div>
-              {menuFor === account.id
-                ? <button type="button" className="cn-link" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#e0655f" }} aria-label={`Disconnect ${account.label || detail.name}`} disabled={!!busy} onClick={() => disconnect(detail, account)}>Disconnect</button>
-                : <button type="button" className="cn-dots" aria-label={`Account options ${account.label || detail.name}`} onClick={() => setMenuFor(account.id)}>•••</button>}
-            </div>
-          ))}
-          {detail.available !== false && (
-            <button type="button" className="cn-row" disabled={busy === detail.app} onClick={() => needsOAuthForm ? undefined : void toggle(detail)}>
-              <span className="cn-row-copy"><strong className="cn-add">{busy === detail.app ? "…" : "Add new account"}</strong></span>
-            </button>
-          )}
-        </section>
-        <section className="cn-card" style={{ marginTop: 18 }} aria-label="Permissions">
-          <button type="button" className="cn-row" onClick={() => nav(`/settings/apps/${encodeURIComponent(detail.app)}/permissions`)}>
-            <span className="cn-row-copy"><strong>Manage permissions</strong></span><ChevronRight size={18} />
+        {hasAccount ? <>
+          <p className="cn-label">Accounts</p>
+          <section className="cn-card" aria-label="Accounts">
+            {detailAccounts.map((account) => (
+              <div className="cn-perm-row" key={account.id}>
+                <span className="cn-avatar" aria-hidden="true">{accountLabel(account).trim()[0]?.toUpperCase() || "?"}</span>
+                <div className="cn-perm-copy"><strong dir="auto">{accountLabel(account)}</strong>
+                  <small>Connected</small></div>
+                {menuFor === account.id
+                  ? <button type="button" className="cn-disconnect-inline" aria-label={`Disconnect ${accountLabel(account)}`} disabled={!!busy} onClick={() => disconnect(detail, account)}><X size={16} />Disconnect</button>
+                  : <button type="button" className="cn-dots" aria-label={`Account options ${accountLabel(account)}`} aria-haspopup="menu" onClick={() => setMenuFor(account.id)}>•••</button>}
+              </div>
+            ))}
+            {detail.available !== false && (
+              <button type="button" className="cn-row" disabled={busy === detail.app} onClick={() => needsOAuthForm ? undefined : void toggle(detail)}>
+                <span className="cn-row-copy"><strong className="cn-add">{busy === detail.app ? "…" : "Add new account"}</strong></span>
+              </button>
+            )}
+          </section>
+        </> : detail.available !== false && !needsOAuthForm && (
+          <button type="button" className="cn-connect-big" disabled={busy === detail.app} onClick={() => void toggle(detail)}>
+            {busy === detail.app ? "…" : `Connect ${detail.name}`}
           </button>
+        )}
+        <p className="cn-label">Read permissions</p>
+        <section className="cn-card" aria-label="Read permissions">
+          {permRow(`Access ${detail.name} data`, hasAccount ? "" : "Needs additional access", permControl("read", "Access data"), !hasAccount)}
+          {permRow("Search and list", hasAccount ? "" : "Needs additional access", permControl("read", "Search and list"), !hasAccount)}
+        </section>
+        <p className="cn-label">Write and delete permissions</p>
+        <section className="cn-card" aria-label="Write and delete permissions">
+          {permRow("Create and edit", hasAccount ? "" : "Needs additional access", permControl("write", "Create and edit"), !hasAccount)}
+          {permRow("Send on your behalf", hasAccount ? "" : "Needs additional access", permControl("write", "Send on your behalf"), !hasAccount)}
+          {permRow("Delete and move to trash", "Needs additional access", addBtn, true)}
+        </section>
+        <p className="cn-label">Background actions</p>
+        <section className="cn-card" aria-label="Background actions">
+          {permRow("Background sync", "", selector("background", "Background sync"))}
         </section>
         {detail.available === false && <p className="cn-note">This app can't be connected yet.</p>}
-        {detail.available !== false && detail.authType === "own_credentials" && <p className="cn-note">You'll enter your own API key on the secure connect page.</p>}
+        {detail.available !== false && detail.authType === "own_credentials" && !hasAccount && <p className="cn-note">You'll enter your own API key on the secure connect page.</p>}
         {needsOAuthForm && <>
           <p className="cn-note">{detail.name} connects through your own developer app. Create an app in {detail.name}'s developer settings, then paste its Client ID and Client Secret here. They are sent only to the connection service and never stored by Ceyo.{(oauthNeeds?.docsUrl || detail.docsUrl) && <> <a href={oauthNeeds?.docsUrl || detail.docsUrl} target="_blank" rel="noreferrer">How to create the app</a></>}</p>
           <div className="cn-oauth">
             <input aria-label="Client ID" placeholder="Client ID" autoComplete="off" value={clientId} onChange={(e) => setClientId(e.target.value)} />
             <input aria-label="Client Secret" placeholder="Client Secret" type="password" autoComplete="off" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} />
           </div>
-          <button type="button" className="cn-connect-big" disabled={busy === detail.app} onClick={() => void submitOAuthApp(detail)}>{busy === detail.app ? "…" : detailAccounts.length ? "Add account" : "Connect"}</button>
+          <button type="button" className="cn-connect-big" disabled={busy === detail.app} onClick={() => void submitOAuthApp(detail)}>{busy === detail.app ? "…" : hasAccount ? "Add account" : "Connect"}</button>
         </>}
+        {hasAccount && <div className="cn-disconnect">
+          <button type="button" disabled={!!busy} onClick={() => detailAccounts.forEach((a) => disconnect(detail, a))}>Disconnect</button>
+        </div>}
       </div>
     </div>;
   }
 
   // ── Connectors home + category page ───────────────────────────────────
-  const q = query.trim().toLowerCase();
-  const matches = (item: Integration) => !q || `${item.name} ${item.description} ${item.app} ${item.category}`.toLowerCase().includes(q);
-  const pool = sortConnectors(catalog.filter(matches).filter((item) => tab === "available" || isConnected(item)), isConnected);
-  const featured = FEATURED_SLUGS.map((slug) => catalog.find((i) => integrationSlug(i.app) === slug)).filter((i): i is Integration => !!i && matches(i));
-  const row = (item: Integration, withDesc = false) => (
-    <button type="button" key={item.id} className="cn-row" onClick={() => nav(`/settings/apps/${encodeURIComponent(item.app)}`)}>
-      <Logo item={item} size={withDesc ? 52 : 40} />
-      <span className="cn-row-copy"><strong>{item.name}</strong>{withDesc && <small>{item.description}</small>}</span>
-      <span className="cn-link">{busy === item.app ? "…" : linkLabel(item)}</span>
-    </button>
-  );
+  // All heavy work (search index, section map, sort of 2,259 apps) is
+  // memoised and keyed on the deferred query, so typing/scrolling never
+  // re-sorts the catalogue on the main thread.
+  const rowLabel = (item: Integration) => busy === item.app ? "…" : linkLabel(item);
   const searchBox = (
-    <div className="cn-search"><Search size={19} /><input aria-label="Search connectors" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setVisibleCount(40); }} /></div>
+    <div className="cn-search"><Search size={19} /><input aria-label="Search connectors" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setVisibleCount(PAGE_SIZE); }} /></div>
   );
+  // Paginated list (50/page) with infinite scroll; only rendered rows mount
+  // logos, and logos lazy-load — the full catalogue never hits the DOM.
   const listWithMore = (items: Integration[], emptyText: string) => <>
     {items.length
-      ? <section className="cn-card">{items.slice(0, visibleCount).map((item) => row(item))}</section>
+      ? <section className="cn-card">{items.slice(0, visibleCount).map((item) => (
+          <ConnectorRow key={item.id} item={item} label={rowLabel(item)} onOpen={openApp} />
+        ))}</section>
       : <p className="cn-empty">{emptyText}</p>}
     {visibleCount < items.length && <div ref={moreRef} style={{ textAlign: "center", padding: 16 }}>
-      <button type="button" className="cn-link" style={{ border: 0, background: "transparent", cursor: "pointer" }} onClick={() => setVisibleCount((c) => c + 40)}>More apps</button></div>}
+      <button type="button" className="cn-link" style={{ border: 0, background: "transparent", cursor: "pointer" }} onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}>More apps</button></div>}
   </>;
 
   const category = categorySlug ? sectionBySlug(categorySlug) : undefined;
   if (categorySlug) {
-    const items = category ? pool.filter((item) => sectionOf(item).slug === category.slug) : [];
+    const items = category ? pool.filter((item) => sectionSlugOf.get(item.id) === category.slug) : [];
     return <div className="cn-page">
       {head(category?.name || "Category", () => nav("/settings/apps"))}
       <div className="cn-scroll">
@@ -246,18 +321,20 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
       {searching ? listWithMore(pool, tab === "connected" ? "No connected apps yet" : "No apps match your search") : <>
         {featured.length > 0 && <>
           <div className="cn-sec"><h2>Featured</h2></div>
-          <section className="cn-card cn-featured">{featured.map((item) => row(item, true))}</section>
+          <section className="cn-card cn-featured">{featured.map((item) => (
+            <ConnectorRow key={item.id} item={item} label={rowLabel(item)} withDesc onOpen={openApp} />
+          ))}</section>
         </>}
-        {CONNECTOR_SECTIONS.map((section) => {
-          const items = pool.filter((item) => sectionOf(item).slug === section.slug);
-          if (!items.length) return null;
-          return <div key={section.slug}>
+        {sectionsWithItems.map(({ section, items }) => (
+          <div key={section.slug} className="cn-sec-wrap">
             <div className="cn-sec"><h2>{section.name}</h2>
-              {items.length > 5 && <button type="button" onClick={() => nav(`/settings/apps/category/${section.slug}`)}>See all <ChevronRight size={16} /></button>}
+              {items.length > HOME_PER_SECTION && <button type="button" onClick={() => nav(`/settings/apps/category/${section.slug}`)}>See all <ChevronRight size={16} /></button>}
             </div>
-            <section className="cn-card">{items.slice(0, 5).map((item) => row(item))}</section>
-          </div>;
-        })}
+            <section className="cn-card">{items.slice(0, HOME_PER_SECTION).map((item) => (
+              <ConnectorRow key={item.id} item={item} label={rowLabel(item)} onOpen={openApp} />
+            ))}</section>
+          </div>
+        ))}
       </>}
     </div>
   </div>;
@@ -266,8 +343,9 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
 export default function CeyoAppsSettings() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const nav = useCallback((to: string) => navigate(to), [navigate]);
   const parts = pathname.split("/");
-  if (parts[3] === "category") return <Apps nav={(to) => navigate(to)} categorySlug={parts[4] ? decodeURIComponent(parts[4]) : ""} />;
+  if (parts[3] === "category") return <Apps nav={nav} categorySlug={parts[4] ? decodeURIComponent(parts[4]) : ""} />;
   const appId = parts[3] ? decodeURIComponent(parts[3]) : undefined;
-  return <Apps nav={(to) => navigate(to)} appId={appId} sub={parts[4]} />;
+  return <Apps nav={nav} appId={appId} sub={parts[4]} />;
 }

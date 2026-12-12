@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ load: vi.fn(), disconnect: vi.fn() }));
 vi.mock("@/lib/integrationBackend", () => ({
@@ -31,4 +31,42 @@ it("disconnects only the selected account and refreshes the remaining accounts",
   await waitFor(() => expect(screen.queryByText("work@example.com")).not.toBeInTheDocument());
   expect(screen.getByText("personal@example.com")).toBeInTheDocument();
   expect(accounts.map((account) => account.id)).toEqual(["personal"]);
+});
+describe("connected state honesty", () => {
+  beforeEach(() => { api.load.mockReset(); api.disconnect.mockReset(); });
+  it("never-connected app shows Connect only, no Accounts card or fake row", async () => {
+    api.load.mockImplementation(async () => ({ connectedApps: {}, accounts: [] }));
+    render(<MemoryRouter initialEntries={["/settings/apps/gmail"]}><CeyoAppsSettings /></MemoryRouter>);
+    expect(await screen.findByRole("button", { name: "Connect Gmail" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Accounts")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add new account")).not.toBeInTheDocument();
+    expect(screen.queryByText("Connected")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
+  });
+  it("abandoned INITIATED account is not shown as connected", async () => {
+    api.load.mockImplementation(async () => ({
+      connectedApps: {},
+      accounts: [{ id: "stale", app: "gmail", label: "gmail-ab12cd34", status: "INITIATED" }],
+    }));
+    render(<MemoryRouter initialEntries={["/settings/apps/gmail"]}><CeyoAppsSettings /></MemoryRouter>);
+    expect(await screen.findByRole("button", { name: "Connect Gmail" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Accounts")).not.toBeInTheDocument();
+    expect(screen.queryByText(/gmail-ab12cd34/)).not.toBeInTheDocument();
+  });
+  it("detail is one page: permissions + bottom Disconnect; selector offers Deny", async () => {
+    api.load.mockImplementation(async () => ({
+      connectedApps: { gmail: true },
+      accounts: [{ id: "work", app: "gmail", label: "work@example.com", status: "ACTIVE" }],
+    }));
+    render(<MemoryRouter initialEntries={["/settings/apps/gmail"]}><CeyoAppsSettings /></MemoryRouter>);
+    expect(await screen.findByText("work@example.com")).toBeInTheDocument();
+    expect(screen.getByLabelText("Read permissions")).toBeInTheDocument();
+    expect(screen.getByLabelText("Write and delete permissions")).toBeInTheDocument();
+    expect(screen.getByLabelText("Background actions")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Access data" }));
+    expect(screen.getByRole("menuitemradio", { name: /Allow/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: /Ask/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: /Deny/ })).toBeInTheDocument();
+  });
 });
