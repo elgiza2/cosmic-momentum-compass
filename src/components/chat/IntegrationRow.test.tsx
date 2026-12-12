@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import IntegrationRow, { IntegrationLogo } from "./integrations/IntegrationRow";
+import IntegrationRow, { IntegrationLogo, integrationDomain, logoSources } from "./integrations/IntegrationRow";
 import type { Integration } from "@/lib/integrationsData";
 
 const item = (over: Partial<Integration> = {}): Integration => ({
@@ -105,5 +105,32 @@ describe("wrong-icon fixes (visual audit Dec 12 2026)", () => {
     Object.defineProperty(img, "naturalWidth", { value: 23, configurable: true });
     fireEvent.load(img);
     expect(img.getAttribute("src")).toContain("logos.composio.dev/api/whatsapp");
+  });
+});
+
+describe("favicon from official website domain (owner Dec 12 03:38)", () => {
+  it("unknown app uses its catalogue website domain, not a name guess", () => {
+    const app = item({ id: "some_new_app", app: "some_new_app", name: "Some New App", domain: "somenewapp.example.com", pipedreamSlug: "some_new_app", logoUrl: undefined });
+    expect(integrationDomain(app)).toBe("somenewapp.example.com");
+    const sources = logoSources(app);
+    expect(sources).toContain("https://www.google.com/s2/favicons?domain=somenewapp.example.com&sz=128");
+    expect(sources).toContain("https://icons.duckduckgo.com/ip3/somenewapp.example.com.ico");
+    expect(sources).toContain("https://somenewapp.example.com/favicon.ico");
+  });
+  it("curated domain beats parent-company catalogue domain (jira)", () => {
+    const jira = item({ id: "jira", app: "jira", name: "Jira", domain: "atlassian.com", pipedreamSlug: "jira" });
+    expect(integrationDomain(jira)).toBe("jira.atlassian.com");
+  });
+  it("no domain anywhere -> no favicon sources, letter tile only", () => {
+    const app = item({ id: "mystery", app: "mystery", name: "Mystery", domain: undefined, pipedreamSlug: "mystery", logoUrl: undefined });
+    expect(integrationDomain(app)).toBeUndefined();
+    expect(logoSources(app).some((x) => x.includes("favicons") || x.includes("favicon.ico"))).toBe(false);
+  });
+  it("broken-logo apps resolve a real favicon domain (stripe/productboard/opentable)", () => {
+    for (const [slug, domain] of [["stripe", "stripe.com"], ["productboard", "productboard.com"], ["open_table", "opentable.com"]] as const) {
+      const app = item({ id: slug, app: slug, name: slug, domain: undefined, pipedreamSlug: slug, logoUrl: `https://logos.composio.dev/api/${slug}` });
+      expect(integrationDomain(app)).toBe(domain);
+      expect(logoSources(app)).toContain(`https://www.google.com/s2/favicons?domain=${domain}&sz=128`);
+    }
   });
 });
