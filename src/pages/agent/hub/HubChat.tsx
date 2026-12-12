@@ -368,9 +368,12 @@ export function HubChat({
   }, [demo, s.running, lastAgent, orb, ar, agent.id, agent.name, group?.id, sessionId]);
 
 
-  useEffect(() => { setMenuOpen(false); setFindOpen(false); setFindQuery(""); setSheet(null); setReplyTo(null); setPinOverrides({}); }, [agent.id, sessionId]);
+  useEffect(() => { setMenuOpen(false); setFindOpen(false); setFindQuery(""); setSheet(null); setReplyTo(null); setPinOverrides({}); seenBubbleKeys.current = null; }, [agent.id, sessionId]);
   // Auto-follow state lives in a ref: scrolling never re-renders the message list.
   const pinnedRef = useRef(true);
+  // Entrance animation only for messages that arrive after history loads —
+  // never replay it for the whole history on open/return.
+  const seenBubbleKeys = useRef<Set<string> | null>(null);
   const restoredKey = useRef<string | null>(null);
   const scrollKeyRef = useRef(scrollKey); scrollKeyRef.current = scrollKey;
   // Returning to a chat restores where the reader left off instead of
@@ -407,7 +410,14 @@ export function HubChat({
     el.addEventListener("wheel", onWheel, { passive: true });
     return () => { el.removeEventListener("scroll", onScroll); el.removeEventListener("touchstart", onTouchStart); el.removeEventListener("touchmove", onTouchMove); el.removeEventListener("wheel", onWheel); };
   }, []);
-  useLayoutEffect(() => { const el = scroller.current; if (el && pinnedRef.current) el.scrollTop = el.scrollHeight; }, [s.turns, s.queue]);
+  const followRaf = useRef(0);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !pinnedRef.current || followRaf.current) return;
+    // One scroll per frame while streaming: tokens can land many times a
+    // frame and each instant jump read as jitter.
+    followRaf.current = requestAnimationFrame(() => { followRaf.current = 0; if (pinnedRef.current) el.scrollTop = el.scrollHeight; });
+  }, [s.turns, s.queue]);
   useEffect(() => {
     const el = scroller.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -573,6 +583,12 @@ export function HubChat({
     return out;
   }, [s.turns, group, agents, agent, demo, ar, firstMessage, sessionId, pinOverrides]);
   const lastAgentIndex = (() => { for (let k = bubbles.length - 1; k >= 0; k--) if (bubbles[k].role === "agent") return k; return -1; })();
+  useEffect(() => {
+    if (s.loading) return;
+    if (seenBubbleKeys.current === null) seenBubbleKeys.current = new Set(bubbles.map((b) => b.key));
+    else bubbles.forEach((b) => seenBubbleKeys.current!.add(b.key));
+  }, [bubbles, s.loading]);
+
 
   const pinnedBubbles = useMemo(() => {
     const seen = new Set<string>();
@@ -742,8 +758,9 @@ export function HubChat({
               const showAvatar = !next || next.role !== "agent" || (next.speaker || agent).id !== speaker.id;
               const interrupted = isInterruptedReply(b.text);
               const copyLabel = ar ? "اتنسخ" : "Copied";
+              const enter = seenBubbleKeys.current !== null && !seenBubbleKeys.current.has(b.key);
               return (
-                <div key={b.key} id={`cx-${b.key}`} className="cx-row-wrap">
+                <div key={b.key} id={`cx-${b.key}`} className="cx-row-wrap" data-enter={enter || undefined}>
                   {showDay && <p className="cx-day">{new Date(b.at || "").toDateString() === new Date().toDateString() ? (ar ? "النهارده " : "Today ") : ""}{time}</p>}
                   {b.role === "user" ? (
                     <div className="cx-row cx-row-user" {...swipeReply(b.text)}>
@@ -777,6 +794,7 @@ export function HubChat({
                               {q ? <p><Highlight text={b.text} q={q} /></p> : (
                                 <FormattedAnswer text={b.text} decorate={decorateAnswer} onSend={sendAnswer} />
                               )}
+                              {b.turn.running && isLastAgent && <span className="cx-stream-caret" aria-hidden />}
                               {reaction && <em className="cx-reaction">{reaction}</em>}
                             </div>
                             {isLastAgent && <ReplyMoreMenu text={b.text} onCopy={() => void copy(b.text, copyLabel)} />}
@@ -939,6 +957,7 @@ function WorkingStatus({ steps, state, ar, groupName, others }: {
     <span dir="auto" className="cx-working-text">
       {groupName && <b>{groupName}{others > 0 && <span className="cx-working-others"> +{others} {ar ? "آخرون" : "others"}</span>} </b>}
       <span key={label} className="cx-shimmer cx-label-swap">{label}</span>
+      <span className="cx-typing-dots" aria-hidden><i /><i /><i /></span>
     </span>
   );
 }
