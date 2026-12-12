@@ -6,6 +6,7 @@ import { toast } from "sonner";
 /** Grok-style home for Ceyo bots and multi-bot groups, backed by real AgentSky chats. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { backToPrevious } from "@/hooks/useSmartBack";
 import { capturePhonePrompt, phoneBotIdentity } from "@/lib/native/assistantBridge";
 import {
   ChevronDown,
@@ -231,7 +232,19 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       const key = itemKey(chatTarget.kind, chatTarget.id);
       updateLocal((current) => ({ ...current, unread: current.unread.filter((k) => k !== key), seen: { ...current.seen, [key]: new Date().toISOString() } }));
     }
-    go({}, false);
+    go({}, true);
+  }, [go, chatTarget, updateLocal]);
+
+  // Back buttons: return to the actual previous screen (home list, profile,
+  // wherever the user came from) — same as hardware back. Pushing home here
+  // made hardware back reopen the chat, trapping the user. Only a deep link
+  // with no in-app history falls back to the home list.
+  const backHome = useCallback(() => {
+    if (chatTarget) {
+      const key = itemKey(chatTarget.kind, chatTarget.id);
+      updateLocal((current) => ({ ...current, unread: current.unread.filter((k) => k !== key), seen: { ...current.seen, [key]: new Date().toISOString() } }));
+    }
+    backToPrevious(() => go({}, true));
   }, [go, chatTarget, updateLocal]);
 
   // A chat that no longer exists (deleted bot/group, stale link) drops back to the home list.
@@ -240,7 +253,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
     if (!activeAgent) goHome();
   }, [activeTarget, activeAgent, goHome, storageReady, ws.ready]);
 
-  const openChat = useCallback((kind: "bot" | "group", id: string, latest = true, sessionId?: string | null) => {
+  const openChat = useCallback((kind: "bot" | "group", id: string, latest = true, sessionId?: string | null, replace = false) => {
     const next: Record<string, string> = { chat: itemKey(kind, id) };
     const group = kind === "group" ? local.groups.find((item) => item.id === id) : undefined;
     const agentId = group?.coordinatorId || id;
@@ -249,7 +262,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
     if (chosen) next.session = chosen;
     const key = itemKey(kind, id);
     updateLocal((current) => ({ ...current, unread: current.unread.filter((k) => k !== key), seen: { ...current.seen, [key]: new Date().toISOString() } }));
-    go(next);
+    go(next, replace);
   }, [go, local.groups, ws.sessions, updateLocal]);
 
   // Assistant/widget prompts continue the same bot thread.
@@ -507,12 +520,12 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
 
   if (newKind === "bot") content = <AgentForm lang={lang} busy={busy} error={formError} onSubmit={(value) => void saveAgent(value)} onCancel={goHome} />;
   else if (newKind === "dm" || newKind === "pgroup") content = <NewPeopleChat lang={lang} mode={newKind === "dm" ? "dm" : "group"} agents={directoryAgents} onCancel={goHome} onOpened={(id) => go({ people: id })} />;
-  else if (params.get("people")) content = <PeopleChat key={params.get("people")!} lang={lang} threadId={params.get("people")!} agents={directoryAgents} onBack={goHome} />;
+  else if (params.get("people")) content = <PeopleChat key={params.get("people")!} lang={lang} threadId={params.get("people")!} agents={directoryAgents} onBack={backHome} />;
   else if (newKind === "group") content = <GroupForm lang={lang} agents={groupMembersAgents} busy={busy} error={formError} onSubmit={(value) => void saveGroup(value)} onCancel={goHome} />;
-  else if (profileTarget && activeAgent) content = <ProfilePanel lang={lang} agent={activeAgent} group={activeGroup} agents={ws.agents} sessions={activeSessions} onBack={() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession) : goHome()} onEdit={() => go({ edit: itemKey(profileTarget.kind, profileTarget.id) })} onOpenChat={() => openChat(profileTarget.kind, profileTarget.id)} onRename={activeGroup ? (name) => void saveGroup({ name, memberIds: activeGroup.memberIds, category: activeGroup.category || "Unassigned" }, activeGroup) : undefined} onMakePrimary={!demo && !activeGroup && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => nav("/settings/computer")} onDelete={!activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} />;
+  else if (profileTarget && activeAgent) content = <ProfilePanel lang={lang} agent={activeAgent} group={activeGroup} agents={ws.agents} sessions={activeSessions} onBack={() => backToPrevious(() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession, true) : go({}, true))} onEdit={() => go({ edit: itemKey(profileTarget.kind, profileTarget.id) })} onOpenChat={() => openChat(profileTarget.kind, profileTarget.id)} onRename={activeGroup ? (name) => void saveGroup({ name, memberIds: activeGroup.memberIds, category: activeGroup.category || "Unassigned" }, activeGroup) : undefined} onMakePrimary={!demo && !activeGroup && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => nav("/settings/computer")} onDelete={!activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} />;
   else if (editTarget?.kind === "bot" && activeAgent) content = <AgentForm lang={lang} initial={activeAgent} category={categoryFor("bot", activeAgent.id)} voice={activeAgent.voiceSettings || voiceFor(local, activeAgent.id)} busy={busy} error={formError} onSubmit={(value) => void saveAgent(value, activeAgent)} onCancel={() => go({ profile: itemKey("bot", activeAgent.id) })} />;
   else if (editTarget?.kind === "group" && activeGroup) content = <GroupForm lang={lang} initial={activeGroup} agents={groupMembersAgents} busy={busy} error={formError} onSubmit={(value) => void saveGroup(value, activeGroup)} onCancel={() => go({ profile: itemKey("group", activeGroup.id) })} />;
-  else if (chatTarget && activeAgent) content = <HubChat lang={lang} voiceSettings={activeAgent.voiceSettings || voiceFor(local, activeAgent.id)} voicePreferences={local.voices} agent={activeAgent} group={activeGroup} agents={ws.agents} sessions={activeSessions} sessionId={demo ? "demo" : selectedSession} tier={ws.tier} models={ws.models} demo={demo} onSession={(id) => openChat(chatTarget.kind, chatTarget.id, false, id)} onBack={goHome} onProfile={() => go({ profile: itemKey(chatTarget.kind, chatTarget.id) })} onHide={() => toggleHidden(itemKey(chatTarget.kind, chatTarget.id), true)} onDelete={!activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} onMarkUnread={() => { const k = itemKey(chatTarget.kind, chatTarget.id); updateLocal((c) => ({ ...c, unread: [...new Set([...c.unread, k])] })); }}  onSwitchBot={(id) => openChat("bot", id)} />;
+  else if (chatTarget && activeAgent) content = <HubChat lang={lang} voiceSettings={activeAgent.voiceSettings || voiceFor(local, activeAgent.id)} voicePreferences={local.voices} agent={activeAgent} group={activeGroup} agents={ws.agents} sessions={activeSessions} sessionId={demo ? "demo" : selectedSession} tier={ws.tier} models={ws.models} demo={demo} onSession={(id) => openChat(chatTarget.kind, chatTarget.id, false, id, true)} onBack={backHome} onProfile={() => go({ profile: itemKey(chatTarget.kind, chatTarget.id) })} onHide={() => toggleHidden(itemKey(chatTarget.kind, chatTarget.id), true)} onDelete={!activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} onMarkUnread={() => { const k = itemKey(chatTarget.kind, chatTarget.id); updateLocal((c) => ({ ...c, unread: [...new Set([...c.unread, k])] })); }}  onSwitchBot={(id) => openChat("bot", id)} />;
   const contentOpen = content !== null;
 
   return (
