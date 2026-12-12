@@ -1,0 +1,56 @@
+/* Smooth-motion layer (Dec 12, 2026 — Hamza: app movement not smooth).
+   Imported in app.css before glass-controls.css (house rule: glass last). Design unchanged; only paint/compositor cost cut
+   on phones (coarse pointer), where the expensive effects were running at
+   full desktop strength:
+   - 95 backdrop-filter blur rules (up to blur(28px)+saturate) re-sampled the
+     layer beneath on every scroll frame -> capped at blur(8px) on phone.
+   - Every bot orb animated border-radius morph (paint, not compositor) for
+     every row in the list, forever -> keep the transform float + blink,
+     drop the morph paint on phone.
+   - Infinite decorative gradient/aurora animations repaint full-screen
+     backgrounds -> paused on phone (static gradient remains).
+   - Animations keep running in a hidden tab -> paused via data-hidden
+     (set in spaBoot on visibilitychange). */
+
+@media (hover: none) and (pointer: coarse) {
+  .agent-hub, .bb-card, .bb-page, .bb-search, .bb-toolbar, .cp-top,
+  .cx-attachment-backdrop, .cx-circle, .cx-composer, .cx-glass,
+  .cx-head, .cx-head-actions, .cx-head-calls, .cx-mentions, .cx-persona,
+  .cx-sheet-backdrop, .cx-sheet-tiles, .cx-switch, .cx-switcher,
+  .glass-input, .glass-ios, .glass-panel, .hub-apps-menu, .hub-chat-header,
+  .hub-home-bottom, .hub-home-header, .hub-menu, .hub-menu-chev,
+  .hub-row-menu, .ig-call-pill, .ig-call-waiting, .ig-float-call,
+  .ios-card, .ios-fab, .ios-glass, .ios-glass-strong, .liquid-glass,
+  .liquid-glass-button, .liquid-glass-input, .liquid-glass-milk,
+  .liquid-glass-pill, .liquid-glass-subtle, .mobile-plus-glass-menu,
+  .pp-action-menu, .pp-action-preview, .pp-action-scrim, .pp-action-time,
+  .pp-actions, .pp-react-bar, .pp-reactions, .wt-limited, .wt-pro-card {
+    backdrop-filter: blur(8px) saturate(1.25) !important;
+  }
+
+  /* Orb: transform float stays (compositor), border-radius morph goes. */
+  .ag-orb__body { animation: ag-float 4.5s ease-in-out infinite; }
+  .ag-orb[data-state="sleeping"] .ag-orb__body { animation: ag-breathe 4s ease-in-out infinite; }
+  .ag-orb__dots { animation: none; }
+
+  /* Full-screen decorative background drift: static on phone. */
+  .auth-bg, .auth-stars, .ambient-bg, .dark-veil-css,
+  .chat-mobile-blue-bg, .chat-mobile-blue-bg::before, .chat-mobile-blue-bg::after,
+  .oil-bg, .oil-bg::before, .oil-bg::after,
+  .ig-call-aurora::after {
+    animation: none !important;
+  }
+
+  /* Scroll containers: momentum + no scroll chaining jank. */
+  .cx-scroll, .hub-content, .pp-scroll {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+}
+
+/* Hidden tab: freeze every animation instead of burning GPU/battery. */
+html[data-hidden="true"] *,
+html[data-hidden="true"] *::before,
+html[data-hidden="true"] *::after {
+  animation-play-state: paused !important;
+}

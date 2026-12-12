@@ -49,7 +49,6 @@ a,
   transition-property: transform;
   transition-duration: 140ms;
   transition-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  will-change: transform;
 }
 
 /* 4. iOS-style focus ring. Only for keyboard users, and never on text fields
@@ -61,10 +60,8 @@ a,
   transition: outline-offset 120ms ease;
 }
 
-/* 5. Smooth in-page anchor scrolling (CSS native — safe on mobile). */
-html {
-  scroll-behavior: smooth;
-}
+/* 5. No global scroll-behavior:smooth — it animated every programmatic
+      scrollTop jump (chat follow/restore) and fought the user's finger. */
 
 /* 6. iOS-style safe area helpers. */
 .pt-safe {
