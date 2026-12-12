@@ -57,13 +57,13 @@ afterEach(() => {
 });
 
 describe("isKeyFailure", () => {
-  it.each([200, 201, 204, 301, 400, 404, 405, 408, 410, 418, 422, 0, -1])(
+  it.each([200, 201, 204, 301, 400, 404, 405, 410, 418, 422, -1])(
     "isKeyFailure(%s) = false",
     (status) => {
       expect(isKeyFailure(status as number)).toBe(false);
     },
   );
-  it.each([401, 402, 403, 429, 500, 502, 503, 504, 599, 600])(
+  it.each([0, 401, 402, 403, 408, 429, 500, 502, 503, 504, 599, 600])(
     "isKeyFailure(%s) = true",
     (status) => {
       expect(isKeyFailure(status as number)).toBe(true);
@@ -167,18 +167,19 @@ describe("markProviderKeyFailed (database mocked)", () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-11T10:00:00Z"));
+    vi.spyOn(Math, "random").mockReturnValue(0.5); // jitter centre
   });
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("402 cools the key down for 60 minutes", async () => {
+  it("402 opens the breaker long (1st strike: 30 minutes)", async () => {
     fixture.failRow = { id: "k1", failure_count: 0 };
     await markProviderKeyFailed("apify", "key-a", 402, "out of credit");
     const write = fixture.writes[0] as Record<string, unknown>;
     expect(write.failure_count).toBe(1);
     expect(write.last_error).toBe("402 out of credit");
-    expect(write.cooldown_until).toBe("2026-12-11T11:00:00.000Z");
+    expect(write.cooldown_until).toBe("2026-12-11T10:30:00.000Z");
     expect(write.status).toBeUndefined();
   });
   it("401/403 disable the key only after 3 strikes", async () => {
@@ -187,7 +188,7 @@ describe("markProviderKeyFailed (database mocked)", () => {
     const write = fixture.writes[0] as Record<string, unknown>;
     expect(write.failure_count).toBe(3);
     expect(write.status).toBe("disabled");
-    expect(write.cooldown_until).toBe("2026-12-11T10:30:00.000Z");
+    expect(write.cooldown_until).toBe("2026-12-11T12:00:00.000Z"); // 3rd strike: 2h
     fixture.writes = [];
     fixture.failRow = { id: "k1", failure_count: 0 };
     await markProviderKeyFailed("apify", "key-a", 403);
@@ -196,11 +197,11 @@ describe("markProviderKeyFailed (database mocked)", () => {
       "2026-12-11T10:30:00.000Z",
     );
   });
-  it("a 500 cools the key down for 2 minutes", async () => {
+  it("a 500 cools short (2nd strike: 60s)", async () => {
     fixture.failRow = { id: "k1", failure_count: 1 };
     await markProviderKeyFailed("apify", "key-a", 500);
     expect((fixture.writes[0] as Record<string, unknown>).cooldown_until).toBe(
-      "2026-12-11T10:02:00.000Z",
+      "2026-12-11T10:01:00.000Z",
     );
   });
   it("truncates a long error to 300 chars", async () => {
@@ -216,6 +217,6 @@ describe("markProviderKeyFailed (database mocked)", () => {
   it("markProviderKeyOk resets the failure count", async () => {
     await markProviderKeyOk("apify", "key-a");
     expect(fixture.writes).toHaveLength(1);
-    expect(fixture.writes[0]).toEqual({ failure_count: 0, last_error: null });
+    expect(fixture.writes[0]).toEqual({ failure_count: 0, last_error: null, cooldown_until: null });
   });
 });

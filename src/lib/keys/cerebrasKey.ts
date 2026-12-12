@@ -1,19 +1,27 @@
-/** @doc Server-only loader for the Cerebras API key — the base text model.
+/** @doc Server-only loader for the model key pool — every text provider.
  *
- *  Cerebras serves the default chat turn because it is the fastest text path by
- *  a wide margin (measured at roughly 900 output tokens/second after the first
- *  token, against seconds-per-turn on the agent harness). Keys live in the
- *  shared `provider_api_keys` pool with provider "cerebras"; the environment
- *  variable is only a fallback so a deploy can be brought up before the row
- *  exists.
+ *  Keys live in the shared `provider_api_keys` pool; environment variables
+ *  are only a fallback so a deploy can be brought up before rows exist.
+ *  Adding a key is a data change, never a code change: insert a pool row
+ *  with a known provider name (meta, coarena, cerebras, gemini, groq,
+ *  openrouter, mistral, github, deepseek, openai, xai, together,
+ *  fireworks, sambanova, nvidia, huggingface) and it joins the rotation.
+ *  A brand-new OpenAI-compatible source needs no code either: describe it
+ *  in CEYO_COMPAT_PROVIDERS (JSON array of {name,url,models,env?}) and
+ *  add pool rows (or the named env var) under that name.
  *
- *  Load is spread across every active key: candidates are ordered by
- *  least-recently-used, and each use stamps `last_used_at` so the next request
- *  picks a different key. Failures put a key on cooldown (or mark it disabled)
- *  so the pool self-heals without a deploy.
+ *  Candidates are health-ordered (providerFailover.ts): healthy first
+ *  (Meta primary, then round-robin across provider groups, keys
+ *  least-recently-used first), half-open probes next, cooling keys as a
+ *  bounded last resort so a request probes instead of dying. Failures
+ *  open a per-key circuit breaker in the pool columns (failure_count /
+ *  cooldown_until / last_error); success resets it. Env-only keys keep
+ *  the same breaker state in process memory.
  *  Never import this from client code.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { cooldownMsForStatus, distributeCandidates, healthBucket } from "../ceyo/providerFailover";
+import { providerTier } from "../models/modelRouter";
 
 export interface CerebrasKey {
   id: string;
@@ -25,21 +33,27 @@ export interface CerebrasKey {
   /** For "compat" keys: the OpenAI-compatible endpoint and the models to try on it, in order. */
   url?: string;
   models?: string[];
-  /** For "compat" keys: which free provider this is (gemini, groq, openrouter…), for logs. */
+  /** For "compat" keys: which provider this is (meta, gemini, groq…), for routing/logs. */
   name?: string;
+  /** Pool health metadata (never key material), when the row carries it. */
+  last_used_at?: string | null;
+  cooldown_until?: string | null;
 }
 
 /**
  * OpenAI-compatible providers. Meta Model API is the PRIMARY provider (owner order
  * 2026-12-12): its keys are tried before CoArena, Cerebras and the free
- * providers, and every failure falls through to them. The rest are free
- * fallbacks, so one provider being down, rate limited or out of quota moves
- * the reply to the next one at once.
+ * providers whenever healthy, and every failure falls through to them. The
+ * rest are fallbacks, so one provider being down, rate limited or out of
+ * quota moves the reply to the next one at once.
  * Keys come from `provider_api_keys` rows with this provider name, or from the env var.
- * Models can be overridden per provider with <NAME>_MODELS (comma separated).
+ * Models can be overridden per provider with <NAME>_MODELS (comma separated)
+ * and the endpoint with <NAME>_URL.
  * Gemini leads the free ones with the flash-lite models: on the free tier they
  * carry far higher daily quotas than flash (500 vs 20 requests/day), so a
  * quota-dead pool still gets answered instead of dying on the second model.
+ * Providers after github are code-supported but need a key from the owner
+ * (pool row or env var) before they can serve anything.
  */
 export const PRIMARY_PROVIDER_NAME = "meta";
 export const META_URL = "https://api.meta.ai/v1/chat/completions";
@@ -51,6 +65,69 @@ export const FREE_PROVIDERS = [
   { name: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", env: "OPENROUTER_API_KEY", models: ["openrouter/free"] },
   { name: "mistral", url: "https://api.mistral.ai/v1/chat/completions", env: "MISTRAL_API_KEY", models: ["mistral-medium-latest", "mistral-small-latest"] },
   { name: "github", url: "https://models.github.ai/inference/chat/completions", env: "GITHUB_MODELS_TOKEN", models: ["openai/gpt-4.1", "openai/gpt-4.1-mini"] },
+  { name: "deepseek", url: "https://api.deepseek.com/chat/completions", env: "DEEPSEEK_API_KEY", models: ["deepseek-chat"] },
+  { name: "openai", url: "https://api.openai.com/v1/chat/completions", env: "OPENAI_API_KEY", models: ["gpt-4o-mini"] },
+  { name: "xai", url: "https://api.x.ai/v1/chat/completions", env: "XAI_API_KEY", models: ["grok-3-mini"] },
+  { name: "together", url: "https://api.together.xyz/v1/chat/completions", env: "TOGETHER_API_KEY", models: ["meta-llama/Llama-3.3-70B-Instruct-Turbo"] },
+  { name: "fireworks", url: "https://api.fireworks.ai/inference/v1/chat/completions", env: "FIREWORKS_API_KEY", models: ["accounts/fireworks/models/llama-v3p3-70b-instruct"] },
+  { name: "sambanova", url: "https://api.sambanova.ai/v1/chat/completions", env: "SAMBANOVA_API_KEY", models: ["Meta-Llama-3.3-70B-Instruct"] },
+  { name: "nvidia", url: "https://integrate.api.nvidia.com/v1/chat/completions", env: "NVIDIA_API_KEY", models: ["meta/llama-3.3-70b-instruct"] },
+  { name: "huggingface", url: "https://router.huggingface.co/v1/chat/completions", env: "HUGGINGFACE_API_KEY", models: ["meta-llama/Llama-3.3-70B-Instruct"] },
+] as const;
+
+export interface CompatProviderDef {
+  name: string;
+  url: string;
+  env: string;
+  models: string[];
+}
+
+/**
+ * Generic OpenAI-compatible sources from CEYO_COMPAT_PROVIDERS, e.g.
+ * [{"name":"myhost","url":"https://…/v1/chat/completions",
+ *   "models":["model-a"],"env":"MYHOST_API_KEY"}]
+ * Pool rows with provider="myhost" (or that env var) then work with no
+ * code change. Invalid entries are ignored, never fatal; a generic entry
+ * cannot shadow a known provider name.
+ */
+export function genericCompatProviders(): CompatProviderDef[] {
+  const raw = (process.env.CEYO_COMPAT_PROVIDERS || "").trim();
+  if (!raw) return [];
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return []; }
+  if (!Array.isArray(parsed)) return [];
+  const known = new Set<string>(FREE_PROVIDERS.map((p) => p.name));
+  const out: CompatProviderDef[] = [];
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as Record<string, unknown>;
+    const name = typeof e.name === "string" ? e.name.trim().toLowerCase() : "";
+    const url = typeof e.url === "string" ? e.url.trim() : "";
+    const models = Array.isArray(e.models)
+      ? e.models.map((m) => String(m).trim()).filter(Boolean)
+      : typeof e.model === "string" && e.model.trim() ? [e.model.trim()] : [];
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(name) || known.has(name) || out.some((p) => p.name === name)) continue;
+    if (!url.startsWith("https://") || !models.length) continue;
+    const env = typeof e.env === "string" && /^[A-Z][A-Z0-9_]*$/.test(e.env.trim())
+      ? e.env.trim()
+      : `${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+    out.push({ name, url, env, models });
+  }
+  return out;
+}
+
+/** Every compat provider the code can route to right now (known + generic). */
+export function allCompatProviders(): CompatProviderDef[] {
+  return [
+    ...FREE_PROVIDERS.map((p) => ({ name: p.name, url: p.url, env: p.env, models: [...p.models] })),
+    ...genericCompatProviders(),
+  ];
+}
+
+/** Provider names a pool row can use today without a code change. */
+export const SUPPORTED_PROVIDER_NAMES = [
+  "meta", "coarena", "cerebras",
+  ...FREE_PROVIDERS.map((p) => p.name).filter((n) => n !== "meta"),
 ] as const;
 
 /** Env vars may hold several keys, comma separated; each is its own pool entry.
@@ -59,44 +136,108 @@ export function envKeys(name: string): string[] {
   return [...new Set((process.env[name] || "").split(",").map((k) => k.trim()).filter(Boolean))];
 }
 
-function providerModels(p: (typeof FREE_PROVIDERS)[number]): string[] {
+function providerModels(p: CompatProviderDef): string[] {
   const override = (process.env[`${p.name.toUpperCase()}_MODELS`] || "").split(",").map((m) => m.trim()).filter(Boolean);
   return override.length ? override : [...p.models];
 }
 
-/** Every free-provider key that is active and not cooling down, in FREE_PROVIDERS order. */
-export async function getFreeProviderKeys(supabase: SupabaseClient | null = adminClient()): Promise<CerebrasKey[]> {
-  const out: CerebrasKey[] = [];
+function providerUrl(p: CompatProviderDef): string {
+  const override = (process.env[`${p.name.toUpperCase()}_URL`] || "").trim();
+  return override.startsWith("https://") ? override : p.url;
+}
+
+/**
+ * Breaker state for env-only keys (no pool row to persist to). Without
+ * this a dead env key was retried first on every request forever.
+ * Process-local: serverless instances each learn independently, which
+ * still bounds the damage to one probe per instance per cooldown.
+ */
+const envHealth = new Map<string, { failures: number; cooldownUntil: number; lastUsedAt: number }>();
+function envKeyHealth(id: string): Partial<CerebrasKey> {
+  const h = envHealth.get(id);
+  if (!h) return {};
+  return {
+    failure_count: h.failures,
+    ...(h.cooldownUntil > Date.now() ? { cooldown_until: new Date(h.cooldownUntil).toISOString() } : {}),
+    ...(h.lastUsedAt ? { last_used_at: new Date(h.lastUsedAt).toISOString() } : {}),
+  };
+}
+
+const groupOf = (k: CerebrasKey) => k.name ?? k.provider ?? "cerebras";
+const distribute = (keys: CerebrasKey[], primaryGroup?: string) =>
+  distributeCandidates(keys, {
+    groupOf,
+    tierOf: (k) => providerTier(groupOf(k)),
+    healthOf: (k) => k,
+    primaryGroup,
+  });
+
+/** Cooling candidates kept as a bounded last-resort tail (soonest first). */
+const COOLING_TAIL_MAX = 3;
+function withCoolingTail(ordered: CerebrasKey[]): CerebrasKey[] {
   const now = Date.now();
-  let rows: Array<Record<string, unknown>> = [];
+  const ready = ordered.filter((k) => healthBucket(k, now) < 2);
+  const cooling = ordered.filter((k) => healthBucket(k, now) === 2).slice(0, COOLING_TAIL_MAX);
+  return [...ready, ...cooling];
+}
+
+type PoolRow = Record<string, unknown>;
+function rowKey(r: PoolRow, base: Partial<CerebrasKey>): CerebrasKey | null {
+  const api_key = String(r.api_key ?? "").trim();
+  if (!api_key) return null;
+  return {
+    id: String(r.id),
+    table: "provider_api_keys",
+    api_key,
+    failure_count: Number(r.failure_count ?? 0),
+    ...(r.last_used_at ? { last_used_at: String(r.last_used_at) } : {}),
+    ...(r.cooldown_until ? { cooldown_until: String(r.cooldown_until) } : {}),
+    ...base,
+  } as CerebrasKey;
+}
+
+/**
+ * Every compat-provider key (Meta + free + generic), health-ordered.
+ * Cooling keys are excluded unless `includeCooling` — callers that only
+ * want a ready key (e.g. Telegram's Gemini lookup) keep that contract,
+ * while the main rotation appends a bounded cooling tail as last resort.
+ */
+export async function getFreeProviderKeys(
+  supabase: SupabaseClient | null = adminClient(),
+  includeCooling = false,
+): Promise<CerebrasKey[]> {
+  const providers = allCompatProviders();
+  const out: CerebrasKey[] = [];
+  let rows: PoolRow[] = [];
   if (supabase) {
     const { data } = await supabase
       .from("provider_api_keys")
-      .select("id,api_key,provider,cooldown_until,failure_count")
-      .in("provider", FREE_PROVIDERS.map((p) => p.name))
+      .select("id,api_key,provider,cooldown_until,failure_count,last_used_at")
+      .in("provider", providers.map((p) => p.name))
       .eq("status", "active")
       .order("last_used_at", { ascending: true, nullsFirst: true });
-    rows = (data ?? []) as Array<Record<string, unknown>>;
+    rows = (data ?? []) as PoolRow[];
   }
-  for (const p of FREE_PROVIDERS) {
-    const base = { provider: "compat" as const, url: p.url, models: providerModels(p), name: p.name };
-    const mine = rows.filter((r) => r.provider === p.name);
+  for (const p of providers) {
+    const base = { provider: "compat" as const, url: providerUrl(p), models: providerModels(p), name: p.name };
     const seen = new Set<string>();
-    for (const r of mine) {
-      const api_key = String(r.api_key ?? "").trim();
-      const cd = r.cooldown_until as string | null;
-      if (!api_key || seen.has(api_key) || (cd && new Date(cd).getTime() > now)) continue;
-      seen.add(api_key);
-      out.push({ id: String(r.id), table: "provider_api_keys", api_key, failure_count: Number(r.failure_count ?? 0), ...base });
+    for (const r of rows.filter((row) => row.provider === p.name)) {
+      const key = rowKey(r, base);
+      if (!key || seen.has(key.api_key)) continue;
+      seen.add(key.api_key);
+      out.push(key);
     }
     // Env keys are the last fallback for this provider: they are reached when
     // every pool key failed (or is cooling down), instead of never being
     // tried because a pool row exists.
     [...new Set([...envKeys(p.env), ...(p.name === "meta" ? envKeys("MODEL_API_KEY") : [])])].forEach((api_key, i) => {
-      if (!seen.has(api_key)) out.push({ id: i ? `env-${p.name}-${i + 1}` : `env-${p.name}`, table: "env", api_key, failure_count: 0, ...base });
+      if (seen.has(api_key)) return;
+      const id = i ? `env-${p.name}-${i + 1}` : `env-${p.name}`;
+      out.push({ id, table: "env", api_key, failure_count: 0, ...base, ...envKeyHealth(id) });
     });
   }
-  return out;
+  const ordered = distribute(out, PRIMARY_PROVIDER_NAME);
+  return includeCooling ? ordered : ordered.filter((k) => healthBucket(k) < 2);
 }
 
 /** CoArena (OpenAI-compatible) serves the strongest model first; Cerebras keys follow as the automatic fallback. */
@@ -124,100 +265,95 @@ function adminClient(): SupabaseClient | null {
   return createClient(url, serviceKey, { auth: { persistSession: false } });
 }
 
-/** Active CoArena keys not on cooldown (primary text model). */
-async function getCoarenaKeys(supabase: SupabaseClient | null): Promise<CerebrasKey[]> {
+/** Active CoArena keys, health-ordered (cooling only when asked). */
+async function getCoarenaKeys(supabase: SupabaseClient | null, includeCooling = false): Promise<CerebrasKey[]> {
   const out: CerebrasKey[] = [];
+  const seen = new Set<string>();
   if (supabase) {
-    const now = Date.now();
     const { data } = await supabase
       .from("provider_api_keys")
-      .select("id,api_key,cooldown_until,failure_count")
+      .select("id,api_key,cooldown_until,failure_count,last_used_at")
       .eq("provider", "coarena")
       .eq("status", "active")
       .order("last_used_at", { ascending: true, nullsFirst: true });
-    const seen = new Set<string>();
-    for (const r of (data ?? []) as Array<Record<string, unknown>>) {
-      const api_key = String(r.api_key ?? "").trim();
-      const cd = r.cooldown_until as string | null;
-      if (!api_key || seen.has(api_key) || (cd && new Date(cd).getTime() > now)) continue;
-      seen.add(api_key);
-      out.push({ id: String(r.id), table: "provider_api_keys", api_key, failure_count: Number(r.failure_count ?? 0), provider: "coarena" });
+    for (const r of (data ?? []) as PoolRow[]) {
+      const key = rowKey(r, { provider: "coarena" });
+      if (!key || seen.has(key.api_key)) continue;
+      seen.add(key.api_key);
+      out.push(key);
     }
-    // Env keys last (see getFreeProviderKeys): reached after pool keys fail.
-    envKeys("COARENA_API_KEY").forEach((api_key, i) => {
-      if (!seen.has(api_key)) out.push({ id: i ? `env-coarena-${i + 1}` : "env-coarena", table: "env", api_key, failure_count: 0, provider: "coarena" });
-    });
-    return out;
   }
+  // Env keys last (see getFreeProviderKeys): reached after pool keys fail.
   envKeys("COARENA_API_KEY").forEach((api_key, i) => {
-    out.push({ id: i ? `env-coarena-${i + 1}` : "env-coarena", table: "env", api_key, failure_count: 0, provider: "coarena" });
+    if (seen.has(api_key)) return;
+    const id = i ? `env-coarena-${i + 1}` : "env-coarena";
+    out.push({ id, table: "env", api_key, failure_count: 0, provider: "coarena", ...envKeyHealth(id) });
   });
-  return out;
+  const ordered = distribute(out);
+  return includeCooling ? ordered : ordered.filter((k) => healthBucket(k) < 2);
 }
 
-/** Every usable key: Meta Model API (primary) first, then CoArena, then Cerebras least-recently-used first, then the free providers (Gemini first). */
+/**
+ * Every usable key across ALL configured providers, health-ordered with
+ * smart distribution: healthy Meta first, then round-robin across
+ * CoArena/Cerebras/free/generic groups (LRU inside a group), then
+ * half-open probes, then a bounded cooling tail. A provider whose
+ * breaker is open never blocks a healthy fallback, and when everything
+ * is cooling the soonest-expiring keys are still probed instead of the
+ * reply dying as "not configured".
+ */
 export async function getCerebrasKeys(): Promise<CerebrasKey[]> {
   const supabase = adminClient();
   // Independent pool queries: run them together instead of serially delaying
   // every reply's first token by three round trips.
   const [coarena, compat, cerebras] = await Promise.all([
-    getCoarenaKeys(supabase).catch(() => [] as CerebrasKey[]),
-    getFreeProviderKeys(supabase).catch(() => [] as CerebrasKey[]),
-    getCerebrasOnlyKeys(supabase).catch(() => [] as CerebrasKey[]),
+    getCoarenaKeys(supabase, true).catch(() => [] as CerebrasKey[]),
+    getFreeProviderKeys(supabase, true).catch(() => [] as CerebrasKey[]),
+    getCerebrasOnlyKeys(supabase, true).catch(() => [] as CerebrasKey[]),
   ]);
-  const primary = compat.filter((k) => k.name === PRIMARY_PROVIDER_NAME);
-  const free = compat.filter((k) => k.name !== PRIMARY_PROVIDER_NAME);
-  return [...primary, ...coarena, ...cerebras, ...free];
+  return withCoolingTail(distribute([...compat, ...coarena, ...cerebras], PRIMARY_PROVIDER_NAME));
 }
 
-/** Fallback keys (no Meta Model API, no CoArena): Cerebras first, then the free providers — the independent backup used when the primary model returns nothing. */
+/** Fallback keys (no Meta Model API, no CoArena): Cerebras and the free/generic providers, health-ordered — the independent backup used when the primary model returns nothing. */
 export async function getCerebrasFallbackKeys(): Promise<CerebrasKey[]> {
   const supabase = adminClient();
   const [compat, cerebras] = await Promise.all([
-    getFreeProviderKeys(supabase).catch(() => [] as CerebrasKey[]),
-    getCerebrasOnlyKeys(supabase).catch(() => [] as CerebrasKey[]),
+    getFreeProviderKeys(supabase, true).catch(() => [] as CerebrasKey[]),
+    getCerebrasOnlyKeys(supabase, true).catch(() => [] as CerebrasKey[]),
   ]);
-  return [...cerebras, ...compat.filter((k) => k.name !== PRIMARY_PROVIDER_NAME)];
+  const pool = [...cerebras, ...compat.filter((k) => k.name !== PRIMARY_PROVIDER_NAME)];
+  return withCoolingTail(distribute(pool));
 }
 
-async function getCerebrasOnlyKeys(supabase: SupabaseClient | null): Promise<CerebrasKey[]> {
+async function getCerebrasOnlyKeys(supabase: SupabaseClient | null, includeCooling = false): Promise<CerebrasKey[]> {
   const rows: CerebrasKey[] = [];
+  const seen = new Set<string>();
   if (supabase) {
-    const now = Date.now();
-    const cooling: { until: number; key: CerebrasKey }[] = [];
     const { data } = await supabase
       .from("provider_api_keys")
       .select("id,api_key,last_used_at,cooldown_until,failure_count")
       .eq("provider", "cerebras")
       .eq("status", "active")
       .order("last_used_at", { ascending: true, nullsFirst: true });
-    const seen = new Set<string>();
-    for (const r of (data ?? []) as Array<Record<string, unknown>>) {
-      const api_key = String(r.api_key ?? "").trim();
-      if (!api_key || seen.has(api_key)) continue;
-      seen.add(api_key);
-      const cd = r.cooldown_until as string | null;
-      if (cd && new Date(cd).getTime() > now) { cooling.push({ until: new Date(cd).getTime(), key: { id: String(r.id), table: "provider_api_keys", api_key, failure_count: Number(r.failure_count ?? 0) } }); continue; }
-      rows.push({
-        id: String(r.id),
-        table: "provider_api_keys",
-        api_key,
-        failure_count: Number(r.failure_count ?? 0),
-      });
+    for (const r of (data ?? []) as PoolRow[]) {
+      const key = rowKey(r, {});
+      if (!key || seen.has(key.api_key)) continue;
+      seen.add(key.api_key);
+      rows.push(key);
     }
-    // Env keys after ready pool keys (reached when every pool key fails),
-    // before cooling keys: a ready env key beats waiting out a cooldown.
-    envKeys("CEREBRAS_API_KEY").forEach((api_key, i) => {
-      if (!seen.has(api_key)) rows.push({ id: i ? `env-${i + 1}` : "env", table: "env", api_key, failure_count: 0 });
-    });
-    // Only rate-limited keys left: still use them (soonest first); the request waits out Retry-After instead of failing the reply.
-    if (!rows.length) rows.push(...cooling.sort((x, y) => x.until - y.until).map((c) => c.key));
-    return rows;
   }
+  // Env keys after ready pool keys (reached when every pool key fails),
+  // before cooling keys: a ready env key beats waiting out a cooldown.
   envKeys("CEREBRAS_API_KEY").forEach((api_key, i) => {
-    rows.push({ id: i ? `env-${i + 1}` : "env", table: "env", api_key, failure_count: 0 });
+    if (seen.has(api_key)) return;
+    const id = i ? `env-${i + 1}` : "env";
+    rows.push({ id, table: "env", api_key, failure_count: 0, ...envKeyHealth(id) });
   });
-  return rows;
+  const ordered = distribute(rows);
+  if (includeCooling) return ordered;
+  const ready = ordered.filter((k) => healthBucket(k) < 2);
+  // Only rate-limited keys left: still use them (soonest first); the request waits out Retry-After instead of failing the reply.
+  return ready.length ? ready : ordered;
 }
 
 export async function hasCerebrasKey(): Promise<boolean> {
@@ -225,26 +361,36 @@ export async function hasCerebrasKey(): Promise<boolean> {
 }
 
 export async function markCerebrasUse(key: CerebrasKey): Promise<void> {
-  if (key.table === "env") return;
+  if (key.table === "env") {
+    // Success closes the env breaker and stamps LRU for distribution.
+    envHealth.set(key.id, { failures: 0, cooldownUntil: 0, lastUsedAt: Date.now() });
+    return;
+  }
   const supabase = adminClient();
   if (!supabase) return;
-  await supabase
-    .from("provider_api_keys")
-    .update({ last_used_at: new Date().toISOString(), failure_count: 0, last_error: null })
-    .eq("id", key.id);
+  try {
+    await supabase
+      .from("provider_api_keys")
+      .update({ last_used_at: new Date().toISOString(), failure_count: 0, last_error: null, cooldown_until: null })
+      .eq("id", key.id);
+  } catch { /* bookkeeping must never break a reply */ }
 }
 
 /**
  * Key bookkeeping for a failed request. Only key/account-shaped failures
  * count against the key:
- * - 402 (out of credit), 429 (rate limited) and 5xx are temporary: cooldown.
- * - 401/403 (revoked/forbidden) cool down for 30 minutes and disable the key
- *   only after 3 strikes, so one transient WAF/geo 403 cannot permanently
- *   shrink the pool.
+ * - 402 (out of credit) and 401/403 (revoked/forbidden) open the breaker
+ *   long (30m doubling to 6h — billing/auth cannot heal by retrying);
+ *   401/403 also disables the key after 3 strikes, so one transient
+ *   WAF/geo 403 cannot permanently shrink the pool.
+ * - 429 cools medium (5m doubling to 1h, Retry-After honoured).
+ * - 5xx/network cools short (30s doubling to 10m).
  * - Request-shaped errors (400/404/409/413/422/…) say nothing about the key —
  *   a malformed request or unknown model must never disable or cool down a
  *   healthy key. (Callers that marked every non-OK response used to disable
  *   pool keys on a single 400.)
+ * Env keys persist the same breaker in process memory. Fail-soft: a
+ * bookkeeping error never breaks the reply that already failed over.
  */
 export async function markCerebrasFailure(
   key: CerebrasKey,
@@ -252,28 +398,32 @@ export async function markCerebrasFailure(
   error: string,
   retryAfterSeconds?: number,
 ): Promise<void> {
-  if (key.table === "env") return;
   const auth = status === 401 || status === 403;
-  const temporary = status === 402 || status === 429 || status >= 500;
+  const temporary = status === 402 || status === 429 || status >= 500 || status === 0 || status === 408;
   if (!auth && !temporary) return;
+  const failures = key.failure_count + 1;
+  const cooldownMs = cooldownMsForStatus(status, failures, retryAfterSeconds);
+  if (key.table === "env") {
+    const prev = envHealth.get(key.id);
+    envHealth.set(key.id, {
+      failures,
+      cooldownUntil: Date.now() + cooldownMs,
+      lastUsedAt: prev?.lastUsedAt ?? 0,
+    });
+    return;
+  }
   const supabase = adminClient();
   if (!supabase) return;
-  const failures = key.failure_count + 1;
   const disabled = auth && failures >= 3;
-  // CoArena busy (5xx) clears in seconds; its daily quota 429 resets at midnight UTC but a short cooldown re-probes cheaply.
-  const fallbackSeconds = auth ? 1800 : key.provider === "coarena" || key.provider === "compat" ? (status >= 500 ? 20 : 120) : status === 429 ? 60 : 300;
-  // A provider Retry-After can be hours (daily quota); cap it so the key is
-  // re-probed within the hour instead of vanishing from the pool all day.
-  const cooldownSeconds = retryAfterSeconds && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
-    ? Math.min(retryAfterSeconds, 3600)
-    : fallbackSeconds;
-  await supabase
-    .from("provider_api_keys")
-    .update({
-      failure_count: failures,
-      last_error: `upstream_${status}`,
-      status: disabled ? "disabled" : "active",
-      cooldown_until: disabled ? null : new Date(Date.now() + cooldownSeconds * 1000).toISOString(),
-    })
-    .eq("id", key.id);
+  try {
+    await supabase
+      .from("provider_api_keys")
+      .update({
+        failure_count: failures,
+        last_error: `upstream_${status}`,
+        status: disabled ? "disabled" : "active",
+        cooldown_until: disabled ? null : new Date(Date.now() + cooldownMs).toISOString(),
+      })
+      .eq("id", key.id);
+  } catch { /* fail-soft */ }
 }

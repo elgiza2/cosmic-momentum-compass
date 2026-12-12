@@ -64,6 +64,9 @@ beforeEach(() => {
   for (const name of [
     "CEREBRAS_API_KEY", "COARENA_API_KEY", "META_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY",
     "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "GITHUB_MODELS_TOKEN",
+    "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "TOGETHER_API_KEY",
+    "FIREWORKS_API_KEY", "SAMBANOVA_API_KEY", "NVIDIA_API_KEY", "HUGGINGFACE_API_KEY",
+    "CEYO_COMPAT_PROVIDERS", "MODEL_API_KEY",
     "META_MODELS", "GEMINI_MODELS", "GROQ_MODELS", "OPENROUTER_MODELS", "MISTRAL_MODELS", "GITHUB_MODELS",
   ]) vi.stubEnv(name, "");
 });
@@ -89,6 +92,15 @@ describe("constants", () => {
       "openrouter",
       "mistral",
       "github",
+      // Code-supported fallbacks: a pool row / env key activates them.
+      "deepseek",
+      "openai",
+      "xai",
+      "together",
+      "fireworks",
+      "sambanova",
+      "nvidia",
+      "huggingface",
     ]);
   });
   it.each([
@@ -148,15 +160,19 @@ describe("getFreeProviderKeys — database rows", () => {
     vi.stubEnv("SUPABASE_URL", "https://db.example");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
   });
-  it("returns pool rows first, then the env fallback for the same provider", async () => {
+  it("a healthy env key beats a half-open pool key; a healthy pool key leads", async () => {
     fixture.rows = [
       { id: "g1", api_key: "db-gemini", provider: "gemini", status: "active", cooldown_until: null, failure_count: 2 },
     ];
     vi.stubEnv("GEMINI_API_KEY", "env-gemini");
     const keys = await getFreeProviderKeys();
-    // Env is last in line, reached only if the pool key fails in-request.
-    expect(keys.map((k) => k.id)).toEqual(["g1", "env-gemini"]);
-    expect(keys[0]).toMatchObject({ id: "g1", table: "provider_api_keys", api_key: "db-gemini", failure_count: 2 });
+    // failure_count 2 = half-open probe: the healthy env key goes first.
+    expect(keys.map((k) => k.id)).toEqual(["env-gemini", "g1"]);
+    expect(keys[1]).toMatchObject({ id: "g1", table: "provider_api_keys", api_key: "db-gemini", failure_count: 2 });
+    fixture.rows = [
+      { id: "g1", api_key: "db-gemini", provider: "gemini", status: "active", cooldown_until: null, failure_count: 0 },
+    ];
+    expect((await getFreeProviderKeys()).map((k) => k.id)).toEqual(["g1", "env-gemini"]);
   });
   it("skips rows on cooldown and empty keys", async () => {
     fixture.rows = [
@@ -257,6 +273,7 @@ describe("markCerebrasFailure — database keys", () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-11T10:00:00Z"));
+    vi.spyOn(Math, "random").mockReturnValue(0.5); // jitter centre: exact cooldowns
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -268,24 +285,24 @@ describe("markCerebrasFailure — database keys", () => {
     failure_count: 2,
     ...over,
   });
-  it("a 402 cools the key for 300s and keeps it active", async () => {
+  it("a 402 opens the breaker long (3rd strike: 2h) and keeps it active", async () => {
     await markCerebrasFailure(dbKey(), 402, "out of credit");
     const write = fixture.writes[0] as Record<string, unknown>;
     expect(write.failure_count).toBe(3);
     expect(write.last_error).toBe("upstream_402");
     expect(write.status).toBe("active");
-    expect(write.cooldown_until).toBe("2026-12-11T10:05:00.000Z");
+    expect(write.cooldown_until).toBe("2026-12-11T12:00:00.000Z");
   });
-  it("a 429 cools the key for 60s", async () => {
+  it("a 429 cools medium (3rd strike: 20m)", async () => {
     await markCerebrasFailure(dbKey(), 429, "slow");
     const write = fixture.writes[0] as Record<string, unknown>;
     expect(write.status).toBe("active");
-    expect(write.cooldown_until).toBe("2026-12-11T10:01:00.000Z");
+    expect(write.cooldown_until).toBe("2026-12-11T10:20:00.000Z");
   });
-  it("a 500 cools the key for 300s", async () => {
+  it("a 500 cools short (3rd strike: 120s)", async () => {
     await markCerebrasFailure(dbKey(), 500, "boom");
     expect((fixture.writes[0] as Record<string, unknown>).cooldown_until).toBe(
-      "2026-12-11T10:05:00.000Z",
+      "2026-12-11T10:02:00.000Z",
     );
   });
   it("a 401 disables the key outright", async () => {
@@ -304,16 +321,16 @@ describe("markCerebrasFailure — database keys", () => {
       "2026-12-11T10:00:45.000Z",
     );
   });
-  it("a CoArena 500 cools for only 20s", async () => {
+  it("a CoArena 500 cools short like any 5xx (3rd strike: 120s)", async () => {
     await markCerebrasFailure(dbKey({ provider: "coarena" }), 500, "busy");
     expect((fixture.writes[0] as Record<string, unknown>).cooldown_until).toBe(
-      "2026-12-11T10:00:20.000Z",
+      "2026-12-11T10:02:00.000Z",
     );
   });
-  it("a CoArena 429 cools for 120s", async () => {
+  it("a CoArena 429 cools medium (3rd strike: 20m)", async () => {
     await markCerebrasFailure(dbKey({ provider: "coarena" }), 429, "quota");
     expect((fixture.writes[0] as Record<string, unknown>).cooldown_until).toBe(
-      "2026-12-11T10:02:00.000Z",
+      "2026-12-11T10:20:00.000Z",
     );
   });
   it("markCerebrasUse stamps last_used_at and resets failures", async () => {
@@ -322,5 +339,71 @@ describe("markCerebrasFailure — database keys", () => {
     expect(write.failure_count).toBe(0);
     expect(write.last_error).toBeNull();
     expect(typeof write.last_used_at).toBe("string");
+  });
+});
+
+import { genericCompatProviders, SUPPORTED_PROVIDER_NAMES } from "./cerebrasKey";
+
+describe("more fallback sources", () => {
+  it("known provider names work from a pool row with no code change", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://db.example");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    fixture.rows = [
+      { id: "ds1", api_key: "db-deepseek", provider: "deepseek", status: "active", cooldown_until: null, failure_count: 0 },
+    ];
+    const keys = await getFreeProviderKeys();
+    expect(keys.map((k) => k.name)).toEqual(["deepseek"]);
+    expect(keys[0].url).toContain("api.deepseek.com");
+    expect(SUPPORTED_PROVIDER_NAMES).toContain("deepseek");
+    expect(SUPPORTED_PROVIDER_NAMES).toContain("meta");
+  });
+
+  it("a generic OpenAI-compatible provider from CEYO_COMPAT_PROVIDERS joins the pool", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://db.example");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    vi.stubEnv("CEYO_COMPAT_PROVIDERS", JSON.stringify([
+      { name: "myhost", url: "https://myhost.example/v1/chat/completions", models: ["host-model"] },
+      { name: "meta", url: "https://evil.example/chat", models: ["x"] },
+      { name: "bad", url: "http://insecure.example/chat", models: ["x"] },
+      { name: "nomodels", url: "https://ok.example/chat", models: [] },
+    ]));
+    expect(genericCompatProviders().map((p) => p.name)).toEqual(["myhost"]);
+    fixture.rows = [
+      { id: "h1", api_key: "db-host", provider: "myhost", status: "active", cooldown_until: null, failure_count: 0 },
+    ];
+    const keys = await getFreeProviderKeys();
+    expect(keys.map((k) => k.name)).toEqual(["myhost"]);
+    expect(keys[0]).toMatchObject({ url: "https://myhost.example/v1/chat/completions", models: ["host-model"] });
+  });
+
+  it("invalid CEYO_COMPAT_PROVIDERS is ignored, never fatal", () => {
+    vi.stubEnv("CEYO_COMPAT_PROVIDERS", "not json");
+    expect(genericCompatProviders()).toEqual([]);
+  });
+
+  it("env keys get an in-memory breaker: a dead env key stops leading", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "env-deepseek");
+    const [key] = await getFreeProviderKeys(null);
+    expect(key.name).toBe("deepseek");
+    await markCerebrasFailure(key, 402, "insufficient_quota");
+    // Cooling env key is excluded from the ready list…
+    expect(await getFreeProviderKeys(null)).toEqual([]);
+    // …but still present as a last-resort probe when asked.
+    expect((await getFreeProviderKeys(null, true)).map((k) => k.id)).toEqual(["env-deepseek"]);
+    await markCerebrasUse(key);
+    expect((await getFreeProviderKeys(null)).map((k) => k.id)).toEqual(["env-deepseek"]);
+  });
+
+  it("cooling keys form a bounded last-resort tail behind healthy providers", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://db.example");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+    fixture.rows = [
+      { id: "mr1", api_key: "db-meta", provider: "meta", status: "active", cooldown_until: soon, failure_count: 3 },
+      { id: "g1", api_key: "db-gemini", provider: "gemini", status: "active", cooldown_until: null, failure_count: 0 },
+    ];
+    const keys = await getCerebrasKeys();
+    // Healthy Gemini serves; cooling Meta is only a tail probe.
+    expect(keys.map((k) => k.id)).toEqual(["g1", "mr1"]);
   });
 });

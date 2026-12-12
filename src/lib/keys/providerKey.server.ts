@@ -1,8 +1,11 @@
 /** Server-only key pool for `provider_api_keys`. Spreads load across every
- *  usable key (random pick among the least-recently-used), and
- *  `markProviderKeyFailed` puts a rejected key on cooldown so the next call
- *  switches to another key automatically. Env vars are the last fallback. */
+ *  usable key (health-ordered: healthy first, then half-open probes,
+ *  least-recently-used inside each bucket), and `markProviderKeyFailed`
+ *  opens a per-key circuit breaker (cooldown in the pool columns) so the
+ *  next call switches to another key automatically. Env vars are the
+ *  fallback; a cooling pool key is probed only when nothing ready exists. */
 import { createClient } from "@supabase/supabase-js";
+import { compareCandidateHealth, cooldownMsForStatus, healthBucket } from "../ceyo/providerFailover";
 
 export type KeyProvider = "apify" | "cerebras" | "browserbase" | "browser_use" | "hyperbrowser" | "composio" | "anam" | "telnyx" | "kashier_merchant_id" | "kashier_api_key" | "e2b" | "pexels" | "pixabay" | "nimble" | "livekit";
 
@@ -33,7 +36,7 @@ function adminDb() {
 // Hot-path cache: the pool was re-queried (and last_used_at rewritten and
 // awaited) on every model step. Rows are cached 10s per provider and
 // invalidated the moment a key fails; last_used_at is throttled + unawaited.
-type PoolRow = { id: string; api_key: string; cooldown_until: string | null };
+type PoolRow = { id: string; api_key: string; cooldown_until: string | null; failure_count?: number | null; last_used_at?: string | null };
 const poolCache = new Map<KeyProvider, { at: number; rows: PoolRow[] }>();
 const lastUsedWritten = new Map<string, number>();
 export function invalidateProviderKeyCache(provider?: KeyProvider) {
@@ -54,7 +57,7 @@ export async function getProviderKeyChoice(provider: KeyProvider, exclude: strin
     if (!data) {
       const res = await db
         .from("provider_api_keys")
-        .select("id,api_key,cooldown_until")
+        .select("id,api_key,cooldown_until,failure_count,last_used_at")
         .eq("provider", provider)
         .eq("status", "active")
         .order("last_used_at", { ascending: true, nullsFirst: true })
@@ -65,13 +68,28 @@ export async function getProviderKeyChoice(provider: KeyProvider, exclude: strin
       if (!res.error) poolCache.set(provider, { at: Date.now(), rows: data });
     }
     const excluded = new Set(exclude.map((k) => k.trim()));
-    const usable = (data ?? [])
+    const now = Date.now();
+    // Health order: healthy keys first, half-open probes (cooldown expired
+    // after failures) next, cooling keys last (soonest expiry first);
+    // fewer failures then least-recently-used inside each bucket.
+    const candidates = (data ?? [])
       .map((r) => ({ ...r, api_key: typeof r.api_key === "string" ? r.api_key.trim() : r.api_key }))
-      .filter(
-        (r) => r.api_key && !excluded.has(r.api_key) && (!r.cooldown_until || new Date(r.cooldown_until).getTime() <= Date.now()),
-      );
+      .filter((r) => r.api_key && !excluded.has(r.api_key))
+      .sort((a, b) => compareCandidateHealth(a, b, now));
+    const usable = candidates.filter((r) => healthBucket(r, now) < 2);
+    // Spread load randomly among the three healthiest ready keys.
     const pool = usable.slice(0, 3);
     const row = usable.find((r) => preferredIds.includes(r.id)) ?? pool[Math.floor(Math.random() * pool.length)];
+    // Nothing ready: fall through to the env fallback below; if that is
+    // empty too, the soonest-expiring cooling key is probed (half-open)
+    // instead of the call dying while a key exists.
+    if (!row?.api_key) {
+      const envReady = envKeyChoice(provider, exclude);
+      if (envReady) return envReady;
+      const probe = candidates.find((r) => healthBucket(r, now) === 2);
+      if (probe?.api_key) return { id: probe.id, key: probe.api_key };
+      return null;
+    }
     if (row?.api_key) {
       if (Date.now() - (lastUsedWritten.get(row.id) ?? 0) > 60_000) {
         lastUsedWritten.set(row.id, Date.now());
@@ -80,6 +98,10 @@ export async function getProviderKeyChoice(provider: KeyProvider, exclude: strin
       return { id: row.id, key: row.api_key };
     }
   }
+  return envKeyChoice(provider, exclude);
+}
+
+function envKeyChoice(provider: KeyProvider, exclude: string[] = []): { id: string; key: string } | null {
   // Env vars may hold several keys, comma separated; never send "k1,k2" as
   // one. (livekit's env value is a JSON document, commas and all.)
   const envParts = provider === "livekit"
@@ -100,7 +122,9 @@ export async function getProviderKeyById(provider: KeyProvider, id: string): Pro
   return typeof data?.api_key === "string" ? data.api_key.trim() || null : null;
 }
 
-/** 401/403 = key disabled after 3 strikes; 402/429/5xx = short cooldown. */
+/** Circuit breaker: 401/403/402 long cooldown (auth/billing cannot heal by
+ *  retrying; auth also disables after 3 strikes), 429 medium, 5xx/network
+ *  short — all escalating per consecutive failure with jitter. */
 export async function markProviderKeyFailed(provider: KeyProvider, key: string, status: number, error = ""): Promise<void> {
   invalidateProviderKeyCache(provider);
   const db = adminDb();
@@ -109,21 +133,25 @@ export async function markProviderKeyFailed(provider: KeyProvider, key: string, 
   if (!data) return;
   const failures = (data.failure_count ?? 0) + 1;
   const auth = status === 401 || status === 403;
-  const minutes = status === 402 ? 60 : auth ? 30 : 2;
-  await db.from("provider_api_keys").update({
-    failure_count: failures,
-    // Provider error text can echo the credential back; never persist it.
-    last_error: `${status} ${key ? error.split(key).join("[redacted]") : error}`.slice(0, 300),
-    cooldown_until: new Date(Date.now() + minutes * 60_000).toISOString(),
-    ...(auth && failures >= 3 ? { status: "disabled" } : {}),
-  }).eq("id", data.id);
+  const cooldownMs = cooldownMsForStatus(status, failures);
+  try {
+    await db.from("provider_api_keys").update({
+      failure_count: failures,
+      // Provider error text can echo the credential back; never persist it.
+      last_error: `${status} ${key ? error.split(key).join("[redacted]") : error}`.slice(0, 300),
+      cooldown_until: new Date(Date.now() + cooldownMs).toISOString(),
+      ...(auth && failures >= 3 ? { status: "disabled" } : {}),
+    }).eq("id", data.id);
+  } catch { /* fail-soft: bookkeeping never breaks the caller */ }
 }
 
 export async function markProviderKeyOk(provider: KeyProvider, key: string): Promise<void> {
   const db = adminDb();
   if (!db) return;
-  await db.from("provider_api_keys").update({ failure_count: 0, last_error: null }).eq("provider", provider).eq("api_key", key).gt("failure_count", 0);
+  try {
+    await db.from("provider_api_keys").update({ failure_count: 0, last_error: null, cooldown_until: null }).eq("provider", provider).eq("api_key", key).gt("failure_count", 0);
+  } catch { /* fail-soft */ }
 }
 
 /** True for statuses where another key may succeed. */
-export const isKeyFailure = (status: number) => [401, 402, 403, 429].includes(status) || status >= 500;
+export const isKeyFailure = (status: number) => [0, 401, 402, 403, 408, 429].includes(status) || status >= 500;

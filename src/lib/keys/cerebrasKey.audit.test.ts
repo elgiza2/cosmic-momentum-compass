@@ -36,7 +36,7 @@ beforeEach(() => {
   fixture.writes = [];
   for (const name of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "CEREBRAS_API_KEY", "COARENA_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "GITHUB_MODELS_TOKEN"]) vi.stubEnv(name, "");
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("env key pool", () => {
   it("splits a comma-separated CEREBRAS_API_KEY into separate keys", async () => {
@@ -76,6 +76,7 @@ describe("markCerebrasFailure bookkeeping", () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-11T10:00:00Z"));
+    vi.spyOn(Math, "random").mockReturnValue(0.5); // jitter centre
   });
 
   it("never disables or cools a key for request-shaped errors", async () => {

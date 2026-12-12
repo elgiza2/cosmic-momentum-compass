@@ -19,10 +19,11 @@ describe("Hyperbrowser key distribution", () => {
     expect((await getProviderKeyChoice("hyperbrowser"))?.id).toBe("b");
     expect(fixture.writes).toHaveBeenCalledTimes(2);
   });
-  it("rotates past failed and cooling keys", async () => {
+  it("rotates past cooling keys, probing one only when nothing ready exists", async () => {
     const first = fixture.rows[0]; if (first) first.cooldown_until = new Date(Date.now() + 60000).toISOString();
     expect((await getProviderKeyChoice("hyperbrowser"))?.id).toBe("b");
-    expect(await getProviderKeyChoice("hyperbrowser", ["fixture-b"])).toBeNull();
+    // Half-open probe instead of dying while a key exists.
+    expect((await getProviderKeyChoice("hyperbrowser", ["fixture-b"]))?.id).toBe("a");
   });
   it("keeps a returning bot on its usable saved-profile account", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
