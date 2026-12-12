@@ -96,8 +96,10 @@ import { Route as ApiPublicRemindersTickRouteImport } from './routes/api/public/
 import { Route as ApiPublicTelegramKeysRouteImport } from './routes/api/public/telegram-keys'
 import { Route as ApiPublicTelnyxVoiceRouteImport } from './routes/api/public/telnyx-voice'
 import { Route as ApiSbSplatRouteImport } from './routes/api/sb.$'
+import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram/webhook'
 import { Route as ApiPublicAgentToolsTokenRouteImport } from './routes/api/public/agent-tools.$token'
 import { Route as ApiPublicChannelsTelegramRouteImport } from './routes/api/public/channels/telegram'
+import { Route as ApiPublicChannelsTelegramAuthRouteImport } from './routes/api/public/channels/telegram-auth'
 import { Route as ApiPublicChannelsXPollRouteImport } from './routes/api/public/channels/x-poll'
 import { Route as ApiPublicChannelsXchatRouteImport } from './routes/api/public/channels/xchat'
 import { Route as ApiPublicMediaStatusRunIdRouteImport } from './routes/api/public/media-status.$runId'
@@ -544,6 +546,11 @@ const ApiSbSplatRoute = ApiSbSplatRouteImport.update({
   path: '/api/sb/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
+  id: '/api/telegram/webhook',
+  path: '/api/telegram/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicAgentToolsTokenRoute =
   ApiPublicAgentToolsTokenRouteImport.update({
     id: '/api/public/agent-tools/$token',
@@ -554,6 +561,12 @@ const ApiPublicChannelsTelegramRoute =
   ApiPublicChannelsTelegramRouteImport.update({
     id: '/api/public/channels/telegram',
     path: '/api/public/channels/telegram',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicChannelsTelegramAuthRoute =
+  ApiPublicChannelsTelegramAuthRouteImport.update({
+    id: '/api/public/channels/telegram-auth',
+    path: '/api/public/channels/telegram-auth',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicChannelsXPollRoute = ApiPublicChannelsXPollRouteImport.update({
@@ -699,8 +712,10 @@ export interface FileRoutesByFullPath {
   '/api/public/telegram-keys': typeof ApiPublicTelegramKeysRoute
   '/api/public/telnyx-voice': typeof ApiPublicTelnyxVoiceRoute
   '/api/sb/$': typeof ApiSbSplatRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/public/agent-tools/$token': typeof ApiPublicAgentToolsTokenRoute
   '/api/public/channels/telegram': typeof ApiPublicChannelsTelegramRoute
+  '/api/public/channels/telegram-auth': typeof ApiPublicChannelsTelegramAuthRoute
   '/api/public/channels/x-poll': typeof ApiPublicChannelsXPollRoute
   '/api/public/channels/xchat': typeof ApiPublicChannelsXchatRoute
   '/api/public/media-status/$runId': typeof ApiPublicMediaStatusRunIdRoute
@@ -800,8 +815,10 @@ export interface FileRoutesByTo {
   '/api/public/telegram-keys': typeof ApiPublicTelegramKeysRoute
   '/api/public/telnyx-voice': typeof ApiPublicTelnyxVoiceRoute
   '/api/sb/$': typeof ApiSbSplatRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/public/agent-tools/$token': typeof ApiPublicAgentToolsTokenRoute
   '/api/public/channels/telegram': typeof ApiPublicChannelsTelegramRoute
+  '/api/public/channels/telegram-auth': typeof ApiPublicChannelsTelegramAuthRoute
   '/api/public/channels/x-poll': typeof ApiPublicChannelsXPollRoute
   '/api/public/channels/xchat': typeof ApiPublicChannelsXchatRoute
   '/api/public/media-status/$runId': typeof ApiPublicMediaStatusRunIdRoute
@@ -902,8 +919,10 @@ export interface FileRoutesById {
   '/api/public/telegram-keys': typeof ApiPublicTelegramKeysRoute
   '/api/public/telnyx-voice': typeof ApiPublicTelnyxVoiceRoute
   '/api/sb/$': typeof ApiSbSplatRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
   '/api/public/agent-tools/$token': typeof ApiPublicAgentToolsTokenRoute
   '/api/public/channels/telegram': typeof ApiPublicChannelsTelegramRoute
+  '/api/public/channels/telegram-auth': typeof ApiPublicChannelsTelegramAuthRoute
   '/api/public/channels/x-poll': typeof ApiPublicChannelsXPollRoute
   '/api/public/channels/xchat': typeof ApiPublicChannelsXchatRoute
   '/api/public/media-status/$runId': typeof ApiPublicMediaStatusRunIdRoute
@@ -1005,8 +1024,10 @@ export interface FileRouteTypes {
     | '/api/public/telegram-keys'
     | '/api/public/telnyx-voice'
     | '/api/sb/$'
+    | '/api/telegram/webhook'
     | '/api/public/agent-tools/$token'
     | '/api/public/channels/telegram'
+    | '/api/public/channels/telegram-auth'
     | '/api/public/channels/x-poll'
     | '/api/public/channels/xchat'
     | '/api/public/media-status/$runId'
@@ -1106,8 +1127,10 @@ export interface FileRouteTypes {
     | '/api/public/telegram-keys'
     | '/api/public/telnyx-voice'
     | '/api/sb/$'
+    | '/api/telegram/webhook'
     | '/api/public/agent-tools/$token'
     | '/api/public/channels/telegram'
+    | '/api/public/channels/telegram-auth'
     | '/api/public/channels/x-poll'
     | '/api/public/channels/xchat'
     | '/api/public/media-status/$runId'
@@ -1207,8 +1230,10 @@ export interface FileRouteTypes {
     | '/api/public/telegram-keys'
     | '/api/public/telnyx-voice'
     | '/api/sb/$'
+    | '/api/telegram/webhook'
     | '/api/public/agent-tools/$token'
     | '/api/public/channels/telegram'
+    | '/api/public/channels/telegram-auth'
     | '/api/public/channels/x-poll'
     | '/api/public/channels/xchat'
     | '/api/public/media-status/$runId'
@@ -1309,8 +1334,10 @@ export interface RootRouteChildren {
   ApiPublicTelegramKeysRoute: typeof ApiPublicTelegramKeysRoute
   ApiPublicTelnyxVoiceRoute: typeof ApiPublicTelnyxVoiceRoute
   ApiSbSplatRoute: typeof ApiSbSplatRoute
+  ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
   ApiPublicAgentToolsTokenRoute: typeof ApiPublicAgentToolsTokenRoute
   ApiPublicChannelsTelegramRoute: typeof ApiPublicChannelsTelegramRoute
+  ApiPublicChannelsTelegramAuthRoute: typeof ApiPublicChannelsTelegramAuthRoute
   ApiPublicChannelsXPollRoute: typeof ApiPublicChannelsXPollRoute
   ApiPublicChannelsXchatRoute: typeof ApiPublicChannelsXchatRoute
   ApiPublicMediaStatusRunIdRoute: typeof ApiPublicMediaStatusRunIdRoute
@@ -1934,6 +1961,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSbSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/telegram/webhook': {
+      id: '/api/telegram/webhook'
+      path: '/api/telegram/webhook'
+      fullPath: '/api/telegram/webhook'
+      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/agent-tools/$token': {
       id: '/api/public/agent-tools/$token'
       path: '/api/public/agent-tools/$token'
@@ -1946,6 +1980,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/channels/telegram'
       fullPath: '/api/public/channels/telegram'
       preLoaderRoute: typeof ApiPublicChannelsTelegramRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/channels/telegram-auth': {
+      id: '/api/public/channels/telegram-auth'
+      path: '/api/public/channels/telegram-auth'
+      fullPath: '/api/public/channels/telegram-auth'
+      preLoaderRoute: typeof ApiPublicChannelsTelegramAuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/channels/x-poll': {
@@ -2109,8 +2150,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicTelegramKeysRoute: ApiPublicTelegramKeysRoute,
   ApiPublicTelnyxVoiceRoute: ApiPublicTelnyxVoiceRoute,
   ApiSbSplatRoute: ApiSbSplatRoute,
+  ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
   ApiPublicAgentToolsTokenRoute: ApiPublicAgentToolsTokenRoute,
   ApiPublicChannelsTelegramRoute: ApiPublicChannelsTelegramRoute,
+  ApiPublicChannelsTelegramAuthRoute: ApiPublicChannelsTelegramAuthRoute,
   ApiPublicChannelsXPollRoute: ApiPublicChannelsXPollRoute,
   ApiPublicChannelsXchatRoute: ApiPublicChannelsXchatRoute,
   ApiPublicMediaStatusRunIdRoute: ApiPublicMediaStatusRunIdRoute,
