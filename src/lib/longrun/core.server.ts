@@ -207,9 +207,9 @@ async function syncRun(supabase: SupabaseClient, run: Record<string, any>) {
           ? "Task failed"
           : nextStatus === "canceled"
             ? "Task stopped"
-            : nextStatus === "running"
-              ? "Computer is working"
-              : "Task queued";
+            : nextStatus === "paused"
+              ? "Task paused"
+              : "Computer is working";
     await addEvent(supabase, run.id, label, "status", task.output ?? null);
   }
 
