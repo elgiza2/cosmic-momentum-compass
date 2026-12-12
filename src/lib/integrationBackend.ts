@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Integration } from "./integrationsData";
 import { integrationAccounts, integrationConnect, integrationConnectOAuthApp, integrationDisconnect, integrationPermissions, integrationPermissionSet, integrationToolkits } from "./ceyo/integrations.functions";
 
-export type ToolkitInfo = { slug: string; name: string; description: string; logo: string; categories: string[]; available: boolean; authType?: Integration["authType"]; docsUrl?: string };
+export type ToolkitInfo = { slug: string; name: string; description: string; logo?: string; categories: string[]; available?: boolean; authType?: Integration["authType"]; docsUrl?: string };
 export type NeedsOAuthApp = { slug: string; scheme: string; fields: { name: string; label: string; secret?: boolean }[]; docsUrl?: string };
 
 /** Map one Composio toolkit onto the catalogue row shape, enriching from the
@@ -17,8 +17,8 @@ export function toolkitToIntegration(toolkit: ToolkitInfo, enrichment?: Integrat
     app: toolkit.slug,
     type: "oauth",
     domain: enrichment?.domain,
-    logoUrl: toolkit.logo || undefined,
-    available: toolkit.available,
+    logoUrl: toolkit.logo || `https://logos.composio.dev/api/${toolkit.slug}`,
+    available: toolkit.available !== false,
     authType: toolkit.authType,
     docsUrl: toolkit.docsUrl,
   };
@@ -32,8 +32,13 @@ export function toolkitToIntegration(toolkit: ToolkitInfo, enrichment?: Integrat
 export async function loadToolkitCatalog(staticCatalog: Integration[]): Promise<Integration[]> {
   const { toolkits } = await integrationToolkits();
   if (!toolkits.length) throw new Error("Toolkit catalog is empty");
-  const bySlug = new Map(staticCatalog.map((item) => [integrationSlug(item.app), item]));
-  return toolkits.map((toolkit) => toolkitToIntegration(toolkit, bySlug.get(toolkit.slug)));
+  const bySlug = new Map<string, Integration>();
+  for (const item of staticCatalog) {
+    bySlug.set(integrationSlug(item.app), item);
+    bySlug.set(integrationSlug(item.app).replace(/_/g, ""), item);
+  }
+  return toolkits.map((toolkit) => toolkitToIntegration(toolkit,
+    bySlug.get(toolkit.slug) || bySlug.get(toolkit.slug.replace(/_/g, ""))));
 }
 
 export type IntegrationMeta = Record<string, any>;
