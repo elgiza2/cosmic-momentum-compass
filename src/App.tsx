@@ -280,15 +280,17 @@ const App = () => {
                     </Suspense>
 
                     <Suspense fallback={<LazyFallback />}>
-                      <RouteErrorBoundary>
-                        <DesktopAppShell signedIn={Boolean(currentUserId)}>
-                        <SettingsShell>
+                      <DesktopAppShell signedIn={Boolean(currentUserId)}>
+                      <SettingsShell>
+                        {/* Per-screen boundary: one page crashing must not
+                            take the shell/navigation down with it. */}
+                        <RouteErrorBoundary>
                           <DeferredRoutes>
                             {AppRoutes({ currentUserId })}
                           </DeferredRoutes>
-                        </SettingsShell>
-                        </DesktopAppShell>
-                      </RouteErrorBoundary>
+                        </RouteErrorBoundary>
+                      </SettingsShell>
+                      </DesktopAppShell>
                     </Suspense>
                     </DynamicNotifications>
                   </ConfirmProvider>
