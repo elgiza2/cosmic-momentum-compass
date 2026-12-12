@@ -65,6 +65,16 @@ export const DeferredRoutes = ({ children }: { children: React.ReactNode }) => {
 // New screens start at the top; going back (POP — in-app back button or
 // hardware back) restores where the user left that screen.
 const scrollByKey = new Map<string, number>();
+const rememberScroll = (key: string, top: number) => {
+  scrollByKey.delete(key);
+  scrollByKey.set(key, top);
+  // Bound the map: a long session must not grow it without limit.
+  while (scrollByKey.size > 50) {
+    const oldest = scrollByKey.keys().next().value;
+    if (oldest === undefined) break;
+    scrollByKey.delete(oldest);
+  }
+};
 export const ScrollToTop = () => {
   const { pathname, key } = useLocation();
   const navType = useNavigationType();
@@ -72,7 +82,7 @@ export const ScrollToTop = () => {
     let raf = 0;
     const save = () => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => scrollByKey.set(key, window.scrollY));
+      raf = requestAnimationFrame(() => rememberScroll(key, window.scrollY));
     };
     window.addEventListener("scroll", save, { passive: true });
     return () => { window.removeEventListener("scroll", save); cancelAnimationFrame(raf); };
@@ -167,6 +177,12 @@ export const ProtectedRoute = ({ children, guestEntry }: { children: React.React
   }, []);
 
   const location = useLocation();
+  const [slowAuth, setSlowAuth] = useState(false);
+  useEffect(() => {
+    if (state.resolved) { setSlowAuth(false); return; }
+    const timer = setTimeout(() => setSlowAuth(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [state.resolved]);
 
   // A returning account opens instantly from its cached screens; if the session
   // turns out to be gone, resolution below redirects to sign-in.
@@ -178,6 +194,12 @@ export const ProtectedRoute = ({ children, guestEntry }: { children: React.React
           <div className="h-5 w-32 animate-pulse rounded bg-muted" />
           <div className="h-3 w-full animate-pulse rounded bg-muted/70" />
           <div className="h-3 w-4/5 animate-pulse rounded bg-muted/70" />
+          {slowAuth && (
+            <div className="space-y-3 pt-2 text-center">
+              <p role="alert" className="text-sm text-muted-foreground">التحميل طول شوية. اتأكد من النت وجرّب تاني.</p>
+              <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground">جرّب تاني</button>
+            </div>
+          )}
         </div>
       </div>
     );

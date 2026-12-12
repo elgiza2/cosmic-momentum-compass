@@ -7,6 +7,13 @@ import { cachedOwner, readCache, writeCache } from "@/lib/offlineCache";
 
 const completedAccounts = new Set<string>();
 
+/** A hung account read must surface the retry screen, not pulse forever. */
+const withTimeout = <T,>(promise: PromiseLike<T>, ms = 8_000): Promise<T> =>
+  Promise.race([
+    Promise.resolve(promise),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms)),
+  ]);
+
 /** Sends signed-in users who haven't finished first-run setup to /onboarding. */
 export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<"wait" | "ok" | "setup" | "error">(() => {
@@ -19,17 +26,17 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     let active = true;
     void (async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error } = await withTimeout(supabase.auth.getSession());
         if (error) throw error;
         const user = data.session?.user;
         if (!user) { if (active) setState("ok"); return; }
         if (completedAccounts.has(user.id)) { if (active) setState("ok"); return; }
-        const { data: p, error: profileError } = await supabase.from("profiles").select("onboarding_completed").eq("id", user.id).maybeSingle();
+        const { data: p, error: profileError } = await withTimeout(supabase.from("profiles").select("onboarding_completed").eq("id", user.id).maybeSingle());
         if (profileError) throw profileError;
         let done = !!p?.onboarding_completed;
         // Accounts that already own bots were set up before the setup flag existed.
         if (!done) {
-          const { count } = await supabase.from("bots").select("id", { count: "exact", head: true }).eq("owner_id", user.id);
+          const { count } = await withTimeout(supabase.from("bots").select("id", { count: "exact", head: true }).eq("owner_id", user.id));
           done = (count ?? 0) > 0;
         }
         if (done) { completedAccounts.add(user.id); writeCache("onboarded", true, user.id); }
@@ -39,6 +46,6 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, [attempt]);
   if (state === "setup") return <Navigate to="/onboarding" replace />;
-  if (state === "error") return <main className="grid min-h-dvh place-content-center gap-4 bg-background p-6 text-foreground"><p role="alert">Couldn't load your account. Please try again.</p><Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button></main>;
+  if (state === "error") return <main className="grid min-h-dvh place-content-center gap-4 bg-background p-6 text-foreground"><p role="alert">مش قادرين نحمّل حسابك دلوقتي. اتأكد من النت وجرّب تاني.</p><Button onClick={() => setAttempt((value) => value + 1)}>جرّب تاني</Button></main>;
   return state === "ok" ? <>{children}</> : <div aria-label="Preparing workspace" role="status" className="grid min-h-dvh place-content-center bg-background"><div className="h-8 w-8 animate-pulse rounded-full bg-muted" /></div>;
 }

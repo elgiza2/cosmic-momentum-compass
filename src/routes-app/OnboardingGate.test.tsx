@@ -19,7 +19,7 @@ describe("account loading recovery", () => {
     render(<MemoryRouter initialEntries={["/"]}><OnboardingGate><div>Workspace loaded</div></OnboardingGate></MemoryRouter>);
     await screen.findByRole("alert");
     expect(screen.queryByText("Workspace loaded")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "جرّب تاني" }));
     await screen.findByText("Workspace loaded");
     expect(mocks.profile).toHaveBeenCalledTimes(2);
   });
