@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/legacyClient";
 import { getCachedUser } from "@/lib/cachedUser";
+import { debounced } from "@/lib/realtimeGuard";
 import {
   setActiveWorkspaceId,
   hydrateActiveWorkspaceFromDB,
@@ -67,18 +68,24 @@ export function useWorkspaces() {
 
   // Realtime: update credits / new workspaces / removals
   useEffect(() => {
-    const channelName = `workspaces-list-${Math.random().toString(36).slice(2, 10)}`;
-    const channel = supabase
-      .channel(channelName)
-      .on("postgres_changes", { event: "*", schema: "public", table: "workspaces" }, () =>
-        refresh(),
-      )
-      .on("postgres_changes", { event: "*", schema: "public", table: "workspace_members" }, () =>
-        refresh(),
-      )
-      .subscribe();
+    // Membership changes are filtered to this user; workspace rows cannot be
+    // membership-filtered in one postgres_changes filter, so bursts are
+    // coalesced into a single refetch instead of one per row event.
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let alive = true;
+    const refreshSoon = debounced(() => void refresh(), 500, 2_500);
+    void getCachedUser().then((user) => {
+      if (!alive || !user) return;
+      channel = supabase
+        .channel(`workspaces-list-${user.id}-${Math.random().toString(36).slice(2, 10)}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "workspaces" }, refreshSoon)
+        .on("postgres_changes", { event: "*", schema: "public", table: "workspace_members", filter: `user_id=eq.${user.id}` }, refreshSoon)
+        .subscribe();
+    }).catch(() => {});
     return () => {
-      supabase.removeChannel(channel);
+      alive = false;
+      refreshSoon.cancel();
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [refresh]);
 
