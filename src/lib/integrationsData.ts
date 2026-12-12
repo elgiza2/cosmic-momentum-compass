@@ -10,6 +10,7 @@ export interface Integration {
   name: string;
   description: string;
   category: string;
+  categories?: string[]; // raw provider tags (Composio), section mapping source
   app: string;
   type: IntegrationType;
   pipedreamSlug?: string;
