@@ -35,3 +35,14 @@ describe("landing host routing", () => {
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 });
+
+describe("telegram host routing", () => {
+  it("does not serve the landing or redirect on telegram.ceyo.si", async () => {
+    expect(await landingHostResponse(new Request("https://telegram.ceyo.si/"))).toBeNull();
+    expect(await landingHostResponse(new Request("https://telegram.ceyo.si/settings"))).toBeNull();
+  });
+  it("tags telegram pages as not indexable", () => {
+    const res = withRobotsTag(new Request("https://telegram.ceyo.si/"), new Response("<p>x</p>", { headers: { "content-type": "text/html" } }));
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+});
