@@ -14,7 +14,7 @@ type Nav = (to: string) => void;
 /** Live catalogue cached for the session: reopening Connectors must not
  *  refetch/rebuild 2,259 rows (owner lag report Dec 12 02:29). */
 let catalogCache: Integration[] | null = null;
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
 const HOME_PER_SECTION = 5;
 
 const Logo = memo(function Logo({ item, size, large }: { item: Integration; size: number; large?: boolean }) {
@@ -23,14 +23,22 @@ const Logo = memo(function Logo({ item, size, large }: { item: Integration; size
 
 /** Memoised row: defined outside the page so rows (and their logos) do not
  *  remount on every render/keystroke. */
-const ConnectorRow = memo(function ConnectorRow({ item, label, withDesc, onOpen }: {
-  item: Integration; label: string; withDesc?: boolean; onOpen: (app: string) => void;
+const ConnectorRow = memo(function ConnectorRow({ item, connected, featured, onOpen }: {
+  item: Integration; connected?: boolean; featured?: boolean; onOpen: (app: string) => void;
 }) {
+  // Whole row is the tap target — no Connect/View button clutter (owner
+  // Dec 12 02:46). Connected state is a subtle check only.
   return (
-    <button type="button" className="cn-row" onClick={() => onOpen(item.app)}>
-      <Logo item={item} size={withDesc ? 52 : 40} />
-      <span className="cn-row-copy"><strong>{item.name}</strong>{withDesc && <small>{item.description}</small>}</span>
-      <span className="cn-link">{label}</span>
+    <button type="button" className={featured ? "cn-row cn-row-featured" : "cn-row"}
+      aria-label={connected ? `${item.name}, connected` : item.name}
+      onClick={() => onOpen(item.app)}>
+      <Logo item={item} size={featured ? 54 : 42} />
+      <span className="cn-row-copy"><strong>{item.name}</strong>{featured && <small>{item.description}</small>}</span>
+      {item.available === false
+        ? <span className="cn-row-state">Unavailable</span>
+        : connected
+          ? <span className="cn-connected-check" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
+          : !featured && <ChevronRight size={18} className="cn-row-chevron" aria-hidden="true" />}
     </button>
   );
 });
@@ -84,7 +92,13 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   catalogRef.current = catalog;
   useEffect(() => {
     let live = true;
-    if (!catalogCache) loadToolkitCatalog(CATALOG).then((items) => { if (live && items.length) { catalogCache = items; setCatalog(items); } }).catch(() => { /* keep static catalogue */ });
+    // Static catalogue paints instantly; the 2,259-row live catalogue
+    // loads at idle so opening the page never blocks on fetch+parse.
+    if (!catalogCache) {
+      const load = () => { if (live) loadToolkitCatalog(CATALOG).then((items) => { if (live && items.length) { catalogCache = items; setCatalog(items); } }).catch(() => { /* keep static catalogue */ }); };
+      if ("requestIdleCallback" in window) (window as any).requestIdleCallback(load, { timeout: 1500 });
+      else setTimeout(load, 300);
+    }
     loadIntegrationPermissions().then((r) => { if (live) { setPerms(r.permissions as IntegrationPermissions); setAutoApprove(r.autoApproveApps); } }).catch(() => { /* defaults apply */ });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,7 +123,8 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     }, { rootMargin: "600px" });
     io.observe(el);
     return () => io.disconnect();
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleCount, query, tab, categorySlug]);
   const finishConnect = async (item: Integration, popup: Window | null, before: number) => {
     if (popup) await waitForConnectionRefresh(async () => {
       const state = await loadIntegrationConnections(catalogRef.current);
@@ -162,7 +177,6 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   const accountLabel = (account: IntegrationAccount) =>
     account.label && !/^[a-z0-9_]+-[a-z0-9]{6,}$/i.test(account.label) ? account.label : detail?.name || account.label;
   const isConnected = (item: Integration) => !!connected[item.app];
-  const linkLabel = (item: Integration) => item.available === false ? "Unavailable" : isConnected(item) ? "View" : "Connect";
 
   const head = (title: string, back: () => void) => (
     <div className="cn-head">
@@ -184,16 +198,32 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     return map;
   }, [catalog]);
   const q = deferredQuery.trim().toLowerCase();
-  const pool = useMemo(() => sortConnectors(
-    catalog.filter((item) => (!q || searchText.get(item.id)?.includes(q)) && (tab === "available" || connected[item.app])),
-    (item) => !!connected[item.app],
-  ), [catalog, q, tab, connected, searchText]);
+  const connectedKey = useMemo(() => Object.keys(connected).filter((k) => connected[k]).sort().join(","), [connected]);
+  // Sort once per catalogue/connected-set; searching only filters the
+  // pre-sorted list (no 2,259-row localeCompare sort per keystroke).
+  const sortedCatalog = useMemo(() => sortConnectors(catalog, (item) => !!connected[item.app]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [catalog, connectedKey]);
+  const pool = useMemo(() => sortedCatalog.filter((item) =>
+    (!q || searchText.get(item.id)?.includes(q)) && (tab === "available" || connected[item.app])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sortedCatalog, q, tab, connectedKey, searchText]);
+  useEffect(() => {
+    for (const slug of FEATURED_SLUGS) { const img = new Image(); img.src = `https://logos.composio.dev/api/${slug}`; }
+  }, []);
   const featured = useMemo(() => FEATURED_SLUGS
     .map((slug) => catalog.find((i) => integrationSlug(i.app) === slug))
     .filter((i): i is Integration => !!i), [catalog]);
-  const sectionsWithItems = useMemo(() => CONNECTOR_SECTIONS
-    .map((section) => ({ section, items: pool.filter((item) => sectionSlugOf.get(item.id) === section.slug) }))
-    .filter(({ items }) => items.length > 0), [pool, sectionSlugOf]);
+  const sectionsWithItems = useMemo(() => {
+    const bySlug = new Map<string, Integration[]>();
+    for (const item of pool) {
+      const slug = sectionSlugOf.get(item.id) || "";
+      const list = bySlug.get(slug); if (list) list.push(item); else bySlug.set(slug, [item]);
+    }
+    return CONNECTOR_SECTIONS
+      .map((section) => ({ section, items: bySlug.get(section.slug) || [] }))
+      .filter(({ items }) => items.length > 0);
+  }, [pool, sectionSlugOf]);
 
   // ── App detail page (one page: accounts + permissions + disconnect).
   // The old /permissions sub-route renders this same page.
@@ -279,7 +309,6 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   // All heavy work (search index, section map, sort of 2,259 apps) is
   // memoised and keyed on the deferred query, so typing/scrolling never
   // re-sorts the catalogue on the main thread.
-  const rowLabel = (item: Integration) => busy === item.app ? "…" : linkLabel(item);
   const searchBox = (
     <div className="cn-search"><Search size={19} /><input aria-label="Search connectors" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setVisibleCount(PAGE_SIZE); }} /></div>
   );
@@ -288,7 +317,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   const listWithMore = (items: Integration[], emptyText: string) => <>
     {items.length
       ? <section className="cn-card">{items.slice(0, visibleCount).map((item) => (
-          <ConnectorRow key={item.id} item={item} label={rowLabel(item)} onOpen={openApp} />
+          <ConnectorRow key={item.id} item={item} connected={isConnected(item)} onOpen={openApp} />
         ))}</section>
       : <p className="cn-empty">{emptyText}</p>}
     {visibleCount < items.length && <div ref={moreRef} style={{ textAlign: "center", padding: 16 }}>
@@ -322,7 +351,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
         {featured.length > 0 && <>
           <div className="cn-sec"><h2>Featured</h2></div>
           <section className="cn-card cn-featured">{featured.map((item) => (
-            <ConnectorRow key={item.id} item={item} label={rowLabel(item)} withDesc onOpen={openApp} />
+            <ConnectorRow key={item.id} item={item} connected={isConnected(item)} featured onOpen={openApp} />
           ))}</section>
         </>}
         {sectionsWithItems.map(({ section, items }) => (
@@ -331,7 +360,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
               {items.length > HOME_PER_SECTION && <button type="button" onClick={() => nav(`/settings/apps/category/${section.slug}`)}>See all <ChevronRight size={16} /></button>}
             </div>
             <section className="cn-card">{items.slice(0, HOME_PER_SECTION).map((item) => (
-              <ConnectorRow key={item.id} item={item} label={rowLabel(item)} onOpen={openApp} />
+              <ConnectorRow key={item.id} item={item} connected={isConnected(item)} onOpen={openApp} />
             ))}</section>
           </div>
         ))}

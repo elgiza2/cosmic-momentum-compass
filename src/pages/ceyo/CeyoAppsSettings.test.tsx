@@ -32,6 +32,21 @@ it("disconnects only the selected account and refreshes the remaining accounts",
   expect(screen.getByText("personal@example.com")).toBeInTheDocument();
   expect(accounts.map((account) => account.id)).toEqual(["personal"]);
 });
+describe("connectors home", () => {
+  it("featured apps have no Connect button; whole row opens detail", async () => {
+    api.load.mockImplementation(async () => ({ connectedApps: {}, accounts: [] }));
+    render(<MemoryRouter initialEntries={["/settings/apps"]}><CeyoAppsSettings /></MemoryRouter>);
+    const featured = await screen.findByText("Featured");
+    const card = featured.closest(".cn-scroll")?.querySelector(".cn-featured");
+    expect(card).toBeTruthy();
+    expect(card?.textContent).not.toContain("Connect");
+    expect(card?.textContent).not.toContain("View");
+    const rows = card?.querySelectorAll("button.cn-row") || [];
+    expect(rows.length).toBeGreaterThan(0);
+    fireEvent.click(rows[0]);
+    expect(await screen.findByRole("button", { name: /Connect / })).toBeInTheDocument();
+  });
+});
 describe("connected state honesty", () => {
   beforeEach(() => { api.load.mockReset(); api.disconnect.mockReset(); });
   it("never-connected app shows Connect only, no Accounts card or fake row", async () => {
