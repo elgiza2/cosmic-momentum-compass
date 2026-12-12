@@ -1,10 +1,13 @@
 import { marketerCodeForHost } from "@/lib/referrals/rules";
-/** Which Ceyo surface this host serves. Browser-safe.
- *  ceyo.si and ceyo.app = landing (web only), web.ceyo.si = web app,
- *  app.ceyo.si = Android app shell (Google Play). Other hosts (preview, localhost) act as the web app. */
-export type Surface = "landing" | "web" | "android";
+/** Which Ceyo surface this host serves. Browser-safe. Hamza's structure (Dec 12, 2026):
+ *  ceyo.si = landing + SEO/search pages only, web.ceyo.si = web version,
+ *  app.ceyo.si = Android app, telegram.ceyo.si = Telegram version (Mini App;
+ *  Stars payments + Telegram auto-registration exist ONLY there).
+ *  ceyo.app also serves the landing (301s public pages to ceyo.si).
+ *  Other hosts (preview, localhost) act as the web app. */
+export type Surface = "landing" | "web" | "android" | "telegram";
 
-export const DOMAINS = { landing: "ceyo.si", web: "web.ceyo.si", android: "app.ceyo.si" } as const;
+export const DOMAINS = { landing: "ceyo.si", web: "web.ceyo.si", android: "app.ceyo.si", telegram: "telegram.ceyo.si" } as const;
 
 /** Every host that serves the public landing pages. */
 export const LANDING_HOSTS = ["ceyo.si", "ceyo.app", "matra.ceyo.app"] as const;
@@ -23,13 +26,28 @@ export function surfaceFor(host: string): Surface {
   const h = bare(host);
   if ((LANDING_HOSTS as readonly string[]).includes(h)) return "landing";
   if (h === DOMAINS.android) return "android";
+  if (h === DOMAINS.telegram) return "telegram";
   return "web";
 }
 
-/** True on a production Ceyo domain (landing, web or Android). */
+/** True only on the Telegram version's host (telegram.ceyo.si). */
+export function isTelegramSurface(host: string): boolean {
+  return surfaceFor(host) === "telegram";
+}
+
+/** Gate for Telegram-only features (Stars payments, Telegram auto-registration):
+ *  allowed on telegram.ceyo.si, and on non-production hosts (preview/localhost)
+ *  so they can be developed/tested; never on ceyo.si, web.ceyo.si or app.ceyo.si.
+ *  Bot-webhook calls have no browser host — those verify Telegram's own signature
+ *  instead and must not use this gate. */
+export function telegramFeaturesAllowed(host: string): boolean {
+  return isTelegramSurface(host) || !isProductionHost(host);
+}
+
+/** True on a production Ceyo domain (landing, web, Android or Telegram). */
 export function isProductionHost(host: string): boolean {
   const h = bare(host);
-  return (LANDING_HOSTS as readonly string[]).includes(h) || h === DOMAINS.web || h === DOMAINS.android;
+  return (LANDING_HOSTS as readonly string[]).includes(h) || h === DOMAINS.web || h === DOMAINS.android || h === DOMAINS.telegram;
 }
 
 /** Whether "/" should show the landing page. Previews can opt in with ?landing=1. */
@@ -68,10 +86,12 @@ export function isPublicPath(path: string): boolean {
   return path === "/" || PUBLIC_PATHS.test(path);
 }
 
-/** X-Robots-Tag for a page: the Android app shell is never indexed, and private app screens on the web host stay out of search. */
+/** X-Robots-Tag for a page: the Android shell and the Telegram version are never
+ *  indexed (SEO lives on ceyo.si only), and private app screens on the web host
+ *  stay out of search. */
 export function robotsTagFor(host: string, path: string): string | null {
   const surface = surfaceFor(host);
-  if (surface === "android") return "noindex, nofollow";
+  if (surface === "android" || surface === "telegram") return "noindex, nofollow";
   if (surface === "web" && isProductionHost(host) && (path === "/" || !PUBLIC_PATHS.test(path))) return "noindex";
   return null;
 }

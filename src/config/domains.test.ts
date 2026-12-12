@@ -29,3 +29,24 @@ describe("search engine addresses", () => {
   it("public pages on the web app stay indexable", () => expect(robotsTagFor("web.ceyo.si", "/privacy")).toBeNull());
   it("the landing is indexable", () => expect(robotsTagFor("ceyo.app", "/")).toBeNull());
 });
+
+import { isTelegramSurface, telegramFeaturesAllowed } from "./domains";
+describe("telegram surface (Dec 12 structure)", () => {
+  it("telegram.ceyo.si is the telegram version", () => expect(surfaceFor("telegram.ceyo.si")).toBe("telegram"));
+  it("landing never shows on telegram/app/web hosts", () => {
+    for (const h of ["telegram.ceyo.si", "app.ceyo.si", "web.ceyo.si"]) expect(showsLanding(h, "?landing=1")).toBe(false);
+  });
+  it("telegram-only features are blocked on landing/web/android production hosts", () => {
+    for (const h of ["ceyo.si", "ceyo.app", "web.ceyo.si", "app.ceyo.si"]) expect(telegramFeaturesAllowed(h)).toBe(false);
+    expect(telegramFeaturesAllowed("telegram.ceyo.si")).toBe(true);
+    expect(isTelegramSurface("telegram.ceyo.si")).toBe(true);
+    expect(isTelegramSurface("web.ceyo.si")).toBe(false);
+  });
+  it("telegram version is never indexed; SEO stays on ceyo.si", () => {
+    expect(robotsTagFor("telegram.ceyo.si", "/")).toBe("noindex, nofollow");
+    expect(robotsTagFor("telegram.ceyo.si", "/pricing")).toBe("noindex, nofollow");
+    expect(canonicalOrigin("telegram.ceyo.si", "https://telegram.ceyo.si")).toBe("https://ceyo.si");
+  });
+  it("app paths on ceyo.si still move to the web version", () =>
+    expect(landingRedirect("ceyo.si", "/chat")).toBe("https://web.ceyo.si/chat"));
+});
