@@ -124,8 +124,10 @@ vi.mock("./runtimeCredentials.server", () => ({ schedulerSecret: async () => "te
 vi.mock("./usage.server", () => ({ chargeUsage: vi.fn(async () => undefined), recordDailyTokens: vi.fn(async () => undefined) }));
 
 import {
-  botTaskUpdateText, buildVoiceTaskUpdate, compareQueuedTasks, completionGate,
-  detectActionRequest, friendlyFailureText, parseVoiceTaskUpdate, taskUpdateMessageId,
+  botTaskUpdateText, buildVoiceTaskUpdate, classifyToolResult, compareQueuedTasks, completionGate,
+  detectActionRequest, detectCompletionClaims, friendlyFailureText, ledgerReport,
+  looksLikeCancelRequest, looksLikePrioritizeRequest, noEvidenceGateText,
+  parseVoiceTaskUpdate, taskUpdateMessageId, toolLedgerFromEvents,
 } from "./taskReliability";
 import { handleTaskControlMessage, registerActionTask, resetTaskRegistryProbe, updateTrackedTask } from "./taskRegistry.server";
 import { resetBackgroundSlicingProbe, runJob, startLongTask } from "./backgroundJobs.server";
@@ -208,7 +210,11 @@ describe("phase 2 detection + gate (pure)", () => {
   });
 
   it("bot updates are short, deterministic-id, and voice packets round-trip", () => {
-    expect(botTaskUpdateText("queued", "ar")).toContain("هتبدأ لوحدها");
+    // Silent queueing: plain got-it, no queue/order/"when current finishes".
+    expect(botTaskUpdateText("queued", "ar")).toContain("وصلتني وهعملها لك");
+    expect(botTaskUpdateText("queued", "ar")).not.toContain("أول ما اللي شغالة تخلص");
+    expect(botTaskUpdateText("queued", "en").toLowerCase()).not.toContain("queue");
+    expect(botTaskUpdateText("queued", "en")).not.toContain("current task finishes");
     expect(taskUpdateMessageId(JOB_ID, "milestone", "plan-1")).toBe(taskUpdateMessageId(JOB_ID, "milestone", "plan-1"));
     expect(taskUpdateMessageId(JOB_ID, "milestone", "plan-1")).not.toBe(taskUpdateMessageId(JOB_ID, "milestone", "plan-2"));
     const packet = buildVoiceTaskUpdate(JOB_ID, "failed", "ar", "network");
@@ -217,6 +223,17 @@ describe("phase 2 detection + gate (pure)", () => {
     expect(parseVoiceTaskUpdate('{"type":"nope"}')).toBeNull();
     const sorted = [{ priority: 0, created_at: "2026-01-01" }, { priority: 10, created_at: "2026-01-02" }].sort(compareQueuedTasks);
     expect(sorted[0].priority).toBe(10);
+  });
+
+  it("cancel words include أوقف/إيقاف/pause/أجلها; prioritize words are detected", () => {
+    for (const t of ["أوقف", "اوقف", "إيقاف المهمة", "أجلها", "pause", "pause the task"]) {
+      expect(looksLikeCancelRequest(t), t).toBe(true);
+    }
+    expect(looksLikeCancelRequest("اعمل بحث عن السوق")).toBe(false);
+    for (const t of ["دي الأول", "قدمها", "خليها الأول", "اعمل دي الأول", "do this first", "prioritize this"]) {
+      expect(looksLikePrioritizeRequest(t), t).toBe(true);
+    }
+    expect(looksLikePrioritizeRequest("اعمل بحث عن السوق")).toBe(false);
   });
 });
 
@@ -379,7 +396,7 @@ describe("phase 2 slice interruption + completion gate in the loop", () => {
     expect(first.done).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
     if (first.done) throw new Error("unreachable");
-    expect(first.checkpoint.toolLedger).toEqual([{ name: "send_thing", status: "ok" }]);
+    expect(first.checkpoint.toolLedger).toEqual([{ name: "send_thing", status: "ok", category: "send", evidence: true }]);
 
     // Resume re-issues the identical call: ledger replays, no second send.
     fetcher.mockReset();
@@ -416,5 +433,147 @@ describe("phase 2 slice interruption + completion gate in the loop", () => {
     const text = await actual.runAgentLoop("Partner", [{ role: "user", content: "ابعت رسالة لسارة" }], () => {}, new AbortController().signal, async () => [], { maxSteps: 6 });
     expect(text).toContain("لسه ما نفذتش");
     expect(text).not.toContain("بعتها لسارة خلاص");
+  });
+});
+
+describe("item 8: semantic completion gate", () => {
+  it("JSON failures, approval cards, blocked pages, disabled tools and empty searches are non-evidence", () => {
+    const cases: [string, string][] = [
+      ["remember", JSON.stringify({ saved: false, note: "refused" })],
+      ["request_integration_action", JSON.stringify({ executed: false, denied: true, note: "denied" })],
+      ["request_integration_action", JSON.stringify({ type: "ceyo.widget", widget: "integration_approval", data: { id: "r1" } })],
+      ["connect_app", JSON.stringify({ type: "ceyo.widget", widget: "connect_app", data: {} })],
+      ["browser", "Just a moment... Verify you are human. captcha"],
+      ["delegate_to_bot", JSON.stringify({ delegated: false, note: "paused" })],
+      ["web_search", JSON.stringify({ results: [] })],
+      ["web_search", "No results found"],
+      ["http_request", JSON.stringify({ error: "upstream 500" })],
+      ["browser", "This tool is disabled for this bot"],
+    ];
+    for (const [name, result] of cases) {
+      expect(classifyToolResult(name, "ok", result).evidence, `${name}: ${result}`).toBe(false);
+    }
+    expect(classifyToolResult("message_person", "ok", JSON.stringify({ sent: true, to: "@sara" })).evidence).toBe(true);
+    expect(classifyToolResult("web_search", "ok", "ticket 3000 EGP Thursday").evidence).toBe(true);
+    // Ledger built from events carries the semantic verdict.
+    const ledger = toolLedgerFromEvents([
+      { type: "agent.tool_result", part: { tool_name: "remember", status: "ok", result: '{"saved":false}' } },
+      { type: "agent.tool_result", part: { tool_name: "web_search", status: "ok", result: "results here" } },
+    ] as never);
+    expect(ledger[0].evidence).toBe(false);
+    expect(ledgerReport(ledger, "en")).toContain("What didn’t");
+  });
+
+  it("widened claims need matching evidence: search/calculate never prove send/book", () => {
+    for (const text of ["تم الحجز خلاص", "عملتها", "جاهز.", "أرسلت الرسالة", "I sent it", "The site is live"]) {
+      expect(detectCompletionClaims(text).length, text).toBeGreaterThan(0);
+    }
+    const searchOnly = [{ name: "web_search", status: "ok" as const }];
+    expect(completionGate({ text: "بعتها لسارة خلاص.", ledger: searchOnly, actionAsk: true, lang: "ar" }).allowed).toBe(false);
+    expect(completionGate({ text: "تم الحجز.", ledger: [{ name: "calculate", status: "ok" }], actionAsk: true, lang: "ar" }).allowed).toBe(false);
+    expect(completionGate({ text: "The site is live.", ledger: searchOnly, actionAsk: true, lang: "en" }).allowed).toBe(false);
+    // Matching / action evidence satisfies the claim.
+    expect(completionGate({ text: "بعتها لسارة خلاص.", ledger: [{ name: "message_person", status: "ok" }], actionAsk: true, lang: "ar" }).allowed).toBe(true);
+    expect(completionGate({ text: "تم الحجز.", ledger: [{ name: "request_integration_action", status: "ok" }], actionAsk: true, lang: "ar" }).allowed).toBe(true);
+    expect(completionGate({ text: "خلصت البحث.", ledger: searchOnly, actionAsk: true, lang: "ar" }).allowed).toBe(true);
+  });
+
+  it("admitting incompleteness no longer rescues a zero-evidence claim; negated claims pass", () => {
+    const gate = completionGate({ text: "بعتها بس لسه ما وصلتش.", ledger: [], actionAsk: true, lang: "ar" });
+    expect(gate.allowed).toBe(false);
+    expect(gate.text).toContain("لسه ما نفذتش");
+    const honest = completionGate({ text: "لسه ما بعتش الرسالة، محتاج عنوانها.", ledger: [], actionAsk: true, lang: "ar" });
+    expect(honest.allowed).toBe(true);
+    const honestEn = completionGate({ text: "Not done yet — I still need the address.", ledger: [], actionAsk: true, lang: "en" });
+    expect(honestEn.allowed).toBe(true);
+  });
+
+  it("background job whose final claim is gate-blocked delivers failed, no finished notice", async () => {
+    seedJob({ goal: "ابعت رسالة لسارة" });
+    mockSlice.mockResolvedValueOnce({ done: true, text: "خلصت، بعتها لسارة خلاص.", stepsUsed: 4, toolLedger: [{ name: "web_search", status: "ok" }] });
+    expect(await runJob(JOB_ID, "https://app.example")).toBe("failed");
+    expect(jobRow().status).toBe("failed");
+    expect(jobRow().error).toBe("completion_gate_no_evidence");
+    expect(store.messages.find((m) => m.id === JOB_ID).content).toContain("لسه ما نفذتش");
+    expect(mockEmail).not.toHaveBeenCalled();
+  });
+
+  it("background job delivering the gate replacement text is failed, not completed", async () => {
+    seedJob({ goal: "ابعت رسالة لسارة" });
+    mockSlice.mockResolvedValueOnce({ done: true, text: noEvidenceGateText("ar"), stepsUsed: 4, toolLedger: [] });
+    expect(await runJob(JOB_ID, "https://app.example")).toBe("failed");
+    expect(jobRow().status).toBe("failed");
+    expect(mockEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("items 4: stop / prioritize / continue wiring", () => {
+  it("cancel acts on a RUNNING background task (stop recorded, honest note)", async () => {
+    seedJob({ status: "running", lease_until: new Date(Date.now() + 60_000).toISOString() });
+    const res = await handleTaskControlMessage(fakeDb, { userId: "user-1", conversationId: "conv-1", text: "وقفها" });
+    expect(res.action).toBe("cancelled");
+    expect(jobRow().cancel_requested_at).toBeTruthy();
+    expect(res.note).toContain("بتقف");
+  });
+
+  it("cancel acts on a QUEUED background task and confirms in chat", async () => {
+    seedJob({ status: "queued" });
+    const res = await handleTaskControlMessage(fakeDb, { userId: "user-1", conversationId: "conv-1", text: "الغيها" });
+    expect(res.action).toBe("cancelled");
+    expect(jobRow().status).toBe("cancelled");
+    expect(updates()).toContain("cancelled");
+  });
+
+  it("prioritize bumps the LATEST queued task above the others", async () => {
+    seedJob({ status: "queued", priority: 5, created_at: new Date(Date.now() - 120_000).toISOString() });
+    const latest = seedJob({
+      id: "223e4567-e89b-12d3-a456-426614174000", status: "queued", priority: 0,
+      created_at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const res = await handleTaskControlMessage(fakeDb, { userId: "user-1", conversationId: "conv-1", text: "دي الأول" });
+    expect(res.action).toBe("prioritized");
+    expect(res.jobId).toBe(latest.id);
+    expect(jobRow(latest.id).priority).toBeGreaterThan(5);
+    expect(res.note).not.toContain("queue");
+  });
+
+  it("continue reopens a FAILED tracked task with goal + tool log + plan in the note", async () => {
+    seedJob({
+      kind: "tracked", status: "failed", goal: "اعمل تقرير السوق وانشره",
+      tool_log: [{ name: "web_search", status: "ok" }, { name: "publish_website", status: "error" }],
+      progress: { phase: "failed", plan: ["[x] جمع البيانات", "نشر التقرير"] },
+      result: "جزء من التقرير",
+    });
+    const res = await handleTaskControlMessage(fakeDb, { userId: "user-1", conversationId: "conv-1", text: "كمل" });
+    expect(res.action).toBe("resumed");
+    expect(jobRow().status).toBe("running");
+    expect(res.note).toContain("اعمل تقرير السوق وانشره");
+    expect(res.note).toContain("البحث");
+    expect(res.note).toContain("نشر التقرير");
+  });
+
+  it("continue reopens a STALE running tracked task; ordinary replies do not", async () => {
+    seedJob({
+      kind: "tracked", status: "running", goal: "راجع كل الملفات",
+      updated_at: new Date(Date.now() - 30 * 60_000).toISOString(),
+      created_at: new Date(Date.now() - 40 * 60_000).toISOString(),
+    });
+    const ordinary = await handleTaskControlMessage(fakeDb, { userId: "user-1", conversationId: "conv-1", text: "تمام شكرا" });
+    expect(ordinary.handled).toBe(false);
+    const res = await handleTaskControlMessage(fakeDb, { userId: "user-1", conversationId: "conv-1", text: "حاول تاني" });
+    expect(res.action).toBe("resumed");
+    expect(res.note).toContain("راجع كل الملفات");
+  });
+
+  it("continue reopens a FAILED background job as queued from its checkpoint", async () => {
+    seedJob({ status: "failed", error: "boom", attempts: 3, checkpoint: checkpoint() });
+    store.messages.push({ id: JOB_ID, user_id: "user-1", conversation_id: "conv-1", role: "assistant", content: "نتيجة جزئية" });
+    const res = await handleTaskControlMessage(fakeDb, { userId: "user-1", conversationId: "conv-1", text: "كمل", origin: "https://app.example" });
+    expect(res.action).toBe("resumed");
+    expect(jobRow().status).toBe("queued");
+    expect(jobRow().attempts).toBe(0);
+    expect(jobRow().checkpoint).toBeTruthy();
+    // Old delivered final removed so the new result can land under the same id.
+    expect(store.messages.find((m) => m.id === JOB_ID)).toBeUndefined();
   });
 });

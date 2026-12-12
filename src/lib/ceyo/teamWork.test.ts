@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   TeamBudget, classifyGroupMessage, composeTeamReport, delegationKey,
-  effectiveCoordinator, isPass, planGroupTurn, runTeamParallel, stripPass,
+  effectiveCoordinator, isPass, planGroupTurn, runTeamParallel, stripPass, teamUpdateLine,
 } from "./teamWork";
 import { planPeopleReplies, asksSensitiveData } from "@/lib/people/mentions";
 import { createSpeakerQueue } from "@/lib/livekit/session";
@@ -94,11 +94,24 @@ describe("parallel team work (simulation)", () => {
     );
     expect(results.map((r) => r.status)).toEqual(["done", "failed", "done"]);
     const report = composeTeamReport(results, { arabic: true, budget });
-    expect(report).toContain("تم (2/3)");
-    expect(report).toContain("لم يتم:");
-    expect(report).toContain("الباحث");
-    expect(report).toContain("provider down");
+    // Silent division: combined result + one plain note only — no per-bot
+    // names, no done(x/y) accounting, no raw error, no cost/budget.
+    expect(report).toContain("تمام من المنسق");
+    expect(report).toContain("تمام من الكاتب");
+    expect(report).toContain("في جزء ما كملش");
+    expect(report).not.toContain("(2/3)");
+    expect(report).not.toContain("لم يتم:");
+    expect(report).not.toContain("- الباحث");
+    expect(report).not.toContain("provider down");
+    expect(report).not.toContain("ميزانية");
     expect(report).not.toContain("PASS");
+  });
+  it("team updates never announce splitting or names", () => {
+    expect(teamUpdateLine("started", ["الباحث", "الكاتب"], true)).toBe("بدأت فيها دلوقتي، هقولك أول ما نخلص.");
+    const en = teamUpdateLine("started", ["Researcher", "Writer"], false);
+    expect(en).not.toContain("Researcher");
+    expect(en.toLowerCase()).not.toContain("split");
+    expect(teamUpdateLine("half", [], true)).not.toContain("قسم");
   });
   it("same idempotency key never does the work twice", async () => {
     const worker = vi.fn(async () => ({ text: "مرة واحدة", steps: 1 }));

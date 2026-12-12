@@ -100,3 +100,48 @@ describe("free provider failover", () => {
     expect(fetcher.mock.calls.at(-1)![0]).toBe("https://groq.test/chat");
   });
 });
+
+import { AllProvidersDownError, isAllProvidersDown } from "./providerFailover";
+
+describe("all providers down mid-request", () => {
+  it("Meta 402 (billing) falls through to Gemini in the same request", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response("insufficient_quota", { status: 402 }))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    const res = await cerebrasRequest([meta, gemini], JSON.stringify({ model: "x", messages: [] }), new AbortController().signal);
+    expect(res.status).toBe(200);
+    expect(fetcher.mock.calls.map((c) => c[0])).toEqual(["https://api.meta.ai/v1/chat/completions", "https://gemini.test/chat"]);
+  });
+
+  it("network failure on one provider moves to the next without surfacing an error", async () => {
+    const fetcher = vi.fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    const res = await cerebrasRequest([gemini, groq], JSON.stringify({ model: "x", messages: [] }), new AbortController().signal);
+    expect(res.status).toBe(200);
+    // Gemini's second model is tried, then Groq answers.
+    expect(fetcher.mock.calls.at(-1)![0]).toBe("https://groq.test/chat");
+  });
+
+  it("every provider quota-dead raises the retryable all-providers-down result", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response("insufficient_quota", { status: 402 }));
+    vi.stubGlobal("fetch", fetcher);
+    const error = await cerebrasRequest([meta, gemini], JSON.stringify({ model: "x", messages: [] }), new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(isAllProvidersDown(error)).toBe(true);
+    const down = error as AllProvidersDownError;
+    expect(down.retryable).toBe(true);
+    expect(down.providersTried).toEqual(["meta", "gemini"]);
+    expect(down.lastStatus).toBe(402);
+    expect(down.userMessage("اعملي موقع", true)).toContain("هكمّل لوحدي");
+  });
+
+  it("no configured keys is all-providers-down, not a technical crash", async () => {
+    const error = await cerebrasRequest([], "{}", new AbortController().signal).catch((e: unknown) => e);
+    expect(isAllProvidersDown(error)).toBe(true);
+    expect((error as AllProvidersDownError).providersTried).toEqual([]);
+  });
+});

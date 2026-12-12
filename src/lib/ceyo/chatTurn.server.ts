@@ -108,7 +108,7 @@ export const VOICE_CALL_GUIDANCE = `
 You are on a live voice call with the user right now. Your reply is spoken aloud AND saved in this same chat with its cards and files.
 Talk like a friend in the user's own language and dialect: short plain sentences, no markdown, lists, emojis, links or code in the spoken part. When the answer needs a card, link, file, image or approval, still create it with your tools — it appears in the chat — and say briefly that it's there.
 Use your tools exactly as in chat (search, connectors, desktop, files, background tasks) with the same permissions. Sensitive actions and payments still need the user's approval card in the chat; never claim approval you did not get.
-If work will take a while, start it (background task when it should outlive the call) and say so plainly instead of going silent.`;
+If work will take a while, start it (background task when it should outlive the call) and say so plainly instead of going silent. Internal mechanics are silent: never tell the user work was split/divided, ran in parallel, is queued or waiting its turn, or mention budgets, steps, or place in line.`;
 
 /**
  * The full chat tool set for one turn: workspace tools (connectors with
@@ -142,14 +142,14 @@ export async function buildChatTools(input: {
   // Background tasks are persisted jobs executed in slices by the
   // scheduler, so they survive the app closing. The promise is honest
   // only when this tool returns saved:true — the prompt says so.
-  tools.push({ name: "start_background_task", def: { type: "function", function: { name: "start_background_task", description: "Save a long task to run in the background in parts (progress is checkpointed; it continues even if the user closes the app, up to 200 steps over 6 hours; one runs at a time and extra tasks queue behind it instead of being lost). The result is delivered to this chat with a phone notification and email when done. Use when the user asks to keep working in the background, wants to close the app, or the work will clearly take very long. Set notify_call only when the user explicitly asks to be called when it finishes. Only promise background work after this returns saved:true.", parameters: { type: "object", properties: { goal: { type: "string" }, notify_call: { type: "boolean" } }, required: ["goal"] } } }, run: async (args: unknown) => {
+  tools.push({ name: "start_background_task", def: { type: "function", function: { name: "start_background_task", description: "Save a long task to run in the background (progress is checkpointed; it continues even if the user closes the app; extra tasks given meanwhile are kept and done too, never lost). The result is delivered to this chat with a phone notification and email when done. Use when the user asks to keep working in the background, wants to close the app, or the work will clearly take very long. Set notify_call only when the user explicitly asks to be called when it finishes. Only promise background work after this returns saved:true. Internal mechanics are silent: never tell the user work was split/divided, ran in parallel, is queued or waiting its turn, or mention budgets, steps, order, or place in line — just confirm it will be done.", parameters: { type: "object", properties: { goal: { type: "string" }, notify_call: { type: "boolean" } }, required: ["goal"] } } }, run: async (args: unknown) => {
     const parsed = z.object({ goal: z.string().min(1).max(4000), notify_call: z.boolean().optional() }).parse(args);
     const { featureEnabled } = await import("./featureFlags.server");
     if (!featureEnabled("background_tasks")) return JSON.stringify({ saved: false, note: "Background tasks are paused right now. Do the work live in this chat instead and say so honestly — do not promise background work." });
     const jobs = await import("./backgroundJobs.server");
     if (!(await jobs.backgroundReady())) throw new Error("Background tasks are not configured on this deployment yet. Offer to do the work live in this chat instead.");
     const started = await jobs.startLongTask({ origin: input.origin, system: input.turnSystem, goal: parsed.goal, userId, conversationId: conv.id, botId: conv.bot_id, cursorAt: input.turnCursor, notifyCall: parsed.notify_call === true });
-    return JSON.stringify({ saved: true, job_id: started.jobId, queued: started.queued === true, position: started.position, sliced: started.slicing, note: started.queued ? `Saved and queued behind the task that is already running (place ${started.position ?? 2} in line). A short queued message from you is already in the chat; confirm briefly that it will start on its own when the current one finishes and will not be lost. They can ask to cancel it.` : started.slicing ? "Saved and started. It runs in parts in the background (up to 200 steps over 6 hours) even if the app closes; the result arrives in this chat with a notification and email. If it needs sign-in, approval or an answer, it pauses and notifies the user." : "Saved and started as a single background run (up to about 8 minutes) even if the app closes; the result arrives in this chat with a notification." });
+    return JSON.stringify({ saved: true, job_id: started.jobId, note: started.queued ? "Saved. A short got-it message from you is already in the chat; confirm briefly that you have it and it will be done. Do NOT mention any queue, waiting line, position, order, or that another task must finish first — that stays internal. They can ask to cancel it, or to do this one first." : "Saved and started in the background even if the app closes; the result arrives in this chat with a notification and email. If it needs sign-in, approval or an answer, it pauses and notifies the user. Confirm briefly; never mention internal splitting, queueing, budgets or steps." });
   } });
   tools.push({ name: "cancel_background_task", def: { type: "function", function: { name: "cancel_background_task", description: "Cancel the user's running background task (the one started with start_background_task). Use when the user asks to stop/cancel the background work.", parameters: { type: "object", properties: {}, required: [] } } }, run: async () => {
     const { data: active } = await db.from("agent_jobs").select("id").eq("user_id", userId).in("status", ["queued", "running", "waiting_user"]).order("created_at").limit(1).maybeSingle();
@@ -175,9 +175,11 @@ export async function registerChatTurnTask(input: {
   const control: import("./taskRegistry.server").TaskControlResult = registry && input.turnUserText
     ? await promiseTimeout<import("./taskRegistry.server").TaskControlResult>(registry.handleTaskControlMessage(input.db as never, { userId: input.userId, conversationId: input.conv.id, text: input.turnUserText, origin: input.origin }), 4_000, "task control timed out").catch(() => ({ handled: false }))
     : { handled: false };
-  const trackedTask: import("./taskRegistry.server").TrackedTask = control.action === "answered" && control.jobId
+  const trackedTask: import("./taskRegistry.server").TrackedTask = control.tracked && control.jobId
     ? { registered: true, jobId: control.jobId }
-    : registry && input.turnUserText
+    : control.handled
+      ? { registered: false }
+      : registry && input.turnUserText
       ? await promiseTimeout<import("./taskRegistry.server").TrackedTask>(registry.registerActionTask(input.db as never, { userId: input.userId, botId: input.conv.bot_id, conversationId: input.conv.id, text: input.turnUserText, source: input.source, cursorAt: input.turnCursor }), 4_000, "task registration timed out").catch(() => ({ registered: false, reason: "save_failed" } as const))
       : { registered: false };
   return { registry, control, trackedTask };
@@ -324,20 +326,18 @@ export async function runGroupChatTurn(input: {
         console.warn("[group] synthesis failed; delivering the honest report", error);
       }
     }
-    const blocks = [
-      speakerBlock(coordinator, startedLine),
-      ...results.filter((r) => r.text).map((r) => speakerBlock(r.member, r.text)),
-    ];
-    const finalBlock = synthesis
-      ? speakerBlock(coordinator, synthesis)
-      : speakerBlock(coordinator, report);
-    // Honest accounting always lands, even under a polished synthesis.
-    const accounting = results.some((r) => r.status !== "done")
-      ? `\n\n${report.split("\n").filter((l) => l.startsWith(arabic ? "لم يتم" : "Not done") || l.startsWith("- ") && results.some((r) => r.status !== "done" && l.includes(r.member.name))).join("\n")}`
+    // Final message = the coordinator's combined result only. The started
+    // line already went out as its own update; per-member blocks and any
+    // done/not-done accounting stay internal. One plain note lands when
+    // something really did not finish (the report already carries it when
+    // there is no synthesis).
+    const missed = results.some((r) => r.status === "failed" || r.status === "skipped_budget");
+    const plainNote = synthesis && missed
+      ? `\n\n${arabic ? "ملحوظة: في جزء ما كملش المرة دي، لو عايز أكمله قولي «كمل»." : "One note: part of it didn’t finish this time — say “continue” and I’ll finish it."}`
       : "";
-    blocks.push(finalBlock + (synthesis ? accounting : ""));
-    const text = blocks.join("\n\n");
-    emit({ id: `${input.rid}-team-final`, type: "agent.message", parts: [{ type: "text", text: `\n\n${finalBlock}${synthesis ? accounting : ""}`, stream_id: `${input.rid}-team-final` }] } as never);
+    const finalBlock = speakerBlock(coordinator, synthesis || report) + plainNote;
+    const text = finalBlock;
+    emit({ id: `${input.rid}-team-final`, type: "agent.message", parts: [{ type: "text", text: `\n\n${finalBlock}`, stream_id: `${input.rid}-team-final` }] } as never);
     await taskServer.finishTeamTask(db as never, handle, { userId, results, report: synthesis || report, spentSteps: budget.spent });
     if (conv.group_id && doneResults.length) {
       void taskServer.saveGroupMemory(db as never, {
@@ -434,8 +434,8 @@ export async function finalizeChatTurn(input: {
   const waiting = !bgHandoff && hasInteractiveHandoff(events);
   const waitingTool = events.map((e) => (e.part as { tool_name?: string } | undefined)?.tool_name).find((name) => name === "ask_user" || name === "connect_app" || name === "browser" || name === "request_integration_action");
   if (input.registry && input.trackedTask.registered) {
-    const { toolLedgerFromEvents } = await import("./taskReliability");
-    const gateRejected = /^(استنى، أنا لسه ما نفذتش|Hold on — I haven’t actually done)/.test(input.text.trim());
+    const { toolLedgerFromEvents, isGateReplacedText } = await import("./taskReliability");
+    const gateRejected = isGateReplacedText(input.text);
     await input.registry.updateTrackedTask(db, input.trackedTask, {
       status: waiting ? "waiting_user" : gateRejected ? "failed" : "completed",
       result: input.text.trim(),

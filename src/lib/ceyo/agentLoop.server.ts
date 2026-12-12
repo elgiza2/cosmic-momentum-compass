@@ -3,7 +3,7 @@ import { liveStreamReady, safeVisibleLength } from "./liveStream";
 import { CEREBRAS_MODELS } from "@/lib/keys/cerebrasKey";
 import { isBigTask, modelsFor, pickRole } from "@/lib/models/modelRouter";
 import { CEREBRAS_FALLBACK_MODEL, COARENA_MODEL, COARENA_URL, getCerebrasKeys, markCerebrasFailure, markCerebrasUse, type CerebrasKey } from "@/lib/keys/cerebrasKey";
-import { canUseAuthorizedBackup, classifyProviderFailure } from "./providerFailover";
+import { AllProvidersDownError, canUseAuthorizedBackup, classifyProviderFailure, isAllProvidersDown, retryBackoffMs } from "./providerFailover";
 import { getProviderKey } from "@/lib/keys/providerKey.server";
 import { replyLanguageInstruction } from "./replyLanguage";
 import { createComputer, type Computer } from "@/lib/computer/e2b.server";
@@ -18,7 +18,7 @@ import { searchStockMedia, STOCK_SOURCES } from "@/lib/computer/stockMedia";
 import { transcribeWords } from "@/lib/computer/wordTiming";
 import { exportArtifact, exportedPaths } from "@/lib/computer/artifacts.server";
 import { htmlVideoJob, htmlVideoProperties } from "@/lib/computer/htmlVideo";
-import { capToolResultForModel, compactMessages, createFailureTracker, looksLikeActionRequest, looksLikeFakeToolCall, looksLikeRefusal, looksLikeTechnicalAsk, blockedPageNote, PLANNING_RULES } from "./selfHealing";
+import { capToolResultForModel, compactMessages, createFailureTracker, looksLikeActionRequest, looksLikeFakeToolCall, looksLikeRefusal, looksLikeTechnicalAsk, blockedPageNote, PLANNING_RULES, BIG_TASK_PLAN_DIRECTIVE, STEER_PLAN_NOTE, askGateRejection, alternativeRouteDirective, isRouteTool, looksLikeGiveUp, toolRoute } from "./selfHealing";
 import { fileEditorScript } from "./fileEditor";
 import { catalogTools } from "./catalogTools.server";
 import { searchCatalog } from "./toolCatalog";
@@ -33,7 +33,7 @@ import { fingerprintToolCall, isEffectfulTool } from "./jobEffects";
 import { isUsageExhausted } from "./usage";
 import { detectCardIntent, cardDirective, looksLikeStaticCardAnswer, cardFromMarkdownTable, cardFromQuizText } from "./cardIntent";
 import { cleanReplyText, extractAskUser, hasReplyLeak, type ExtractedAsk } from "./replyClean";
-import { completionGate, taskLang, type ToolRecord } from "./taskReliability";
+import { completionGate, taskLang, toolRecordFromResult, type ToolRecord } from "./taskReliability";
 export { promiseTimeout };
 /** @doc Bot reply loop: Cerebras streams the answer and may call web tools (Browserbase) several times before it finishes. */
 const CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions";
@@ -371,7 +371,7 @@ function fetchSignal(signal: AbortSignal, ms: number): { signal: AbortSignal; do
 /** Which provider/model actually answered (names only, never keys). */
 export interface ProviderInfo { provider: string; model: string }
 export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: string, signal: AbortSignal, maxWaitMs = 120_000, authorizedBackup = process.env.CEREBRAS_INDEPENDENT_BACKUP_ALLOWED === "true", coarenaModels: string[] = [COARENA_MODEL], onProvider?: (info: ProviderInfo) => void): Promise<Response> {
-  if (!keys.length) throw new Error(`AI is not configured: no provider keys (key pool ${(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY) ? "reachable but empty/all cooling down" : "unreachable — SUPABASE_SERVICE_ROLE_KEY/CEYO_SERVICE_ROLE_KEY missing in server secrets"}; no CEREBRAS_API_KEY/COARENA_API_KEY env fallback)`);
+  if (!keys.length) throw new AllProvidersDownError({ providersTried: [], detail: `AI is not configured: no provider keys (key pool ${(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY) ? "reachable but empty/all cooling down" : "unreachable — SUPABASE_SERVICE_ROLE_KEY/CEYO_SERVICE_ROLE_KEY missing in server secrets"}; no CEREBRAS_API_KEY/COARENA_API_KEY env fallback)` });
   // Chat templates reject system messages anywhere but first; merge them all up front.
   const body = normalizeProviderBody(rawBody);
   // One provider request — every key/model rotation and rate-limit wait
@@ -389,11 +389,27 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
   let modelCursor = 0;
   let cerebrasModelCursor = 0;
   let waited = 0;
+  // Whole-pool retry rounds after network failures: bounded (2) with
+  // backoff+jitter, so a dead pool pauses the reply instead of hanging it.
+  let networkRounds = 0;
+  const providersTried: string[] = [];
+  let lastStatus: number | undefined;
+  const noteTried = (name: string) => { if (!providersTried.includes(name)) providersTried.push(name); };
+  const soonestRetryMs = () => {
+    const now = Date.now();
+    const expiries = keys
+      .map((k) => (typeof k === "string" ? NaN : k.cooldown_until ? new Date(k.cooldown_until).getTime() - now : NaN))
+      .filter((ms) => Number.isFinite(ms) && ms > 0);
+    return expiries.length ? Math.min(...expiries) : undefined;
+  };
+  const allDown = (detail: string) => new AllProvidersDownError({
+    providersTried: [...providersTried], lastStatus, retryAfterMs: soonestRetryMs(), detail,
+  });
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
     // The whole call (rotations + waits) has one budget: without it a dead
     // pool spins through every key at up to 60s each before any error.
-    if (Date.now() - callStartedAt > CEREBRAS_CALL_MAX_MS) throw new Error("The connection dropped for a moment. Send it again and I'll pick up where I left off.");
+    if (Date.now() - callStartedAt > CEREBRAS_CALL_MAX_MS) throw allDown(`Provider rotation exceeded the ${CEREBRAS_CALL_MAX_MS}ms call budget (tried: ${providersTried.join(", ") || "none"})`);
     const key = keys[keyCursor];
     const credential = typeof key === "string" ? key : key.api_key;
     // CoArena and the free OpenAI-compatible providers share one path: own URL, own model chain, move on when busy.
@@ -401,18 +417,24 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
     const coarena = typeof key !== "string" && (key.provider === "coarena" || compat);
     const models = compat && key.models?.length ? key.models : coarenaChain;
     const url = compat && key.url ? key.url : coarena ? COARENA_URL : CEREBRAS_URL;
+    noteTried(compat ? ((key as CerebrasKey).name ?? "compat") : coarena ? "coarena" : "cerebras");
     let res: Response;
     const fetchCtl = fetchSignal(signal, MODEL_FETCH_TIMEOUT_MS);
     try {
       res = await fetch(url, { method: "POST", signal: fetchCtl.signal, headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" }, body: coarena ? withModel(compat ? withoutProviderExtras(body, (key as CerebrasKey).name) : body, models[modelCursor]) : withModel(body, cerebrasChain[cerebrasModelCursor]) });
     } catch (error) {
       fetchCtl.done();
-      // Connection drops ("fetch failed") must not end the reply: try the next model/key, then retry briefly.
+      // Connection drops ("fetch failed") must not end the reply: open the
+      // key's breaker (short cooldown), try the next model/key/provider in
+      // the same request, then bounded whole-pool rounds with jitter.
       if (signal.aborted) throw error;
+      lastStatus = 0;
+      if (typeof key !== "string") void markCerebrasFailure(key, 503, "network").catch(() => {});
       if (coarena && modelCursor + 1 < models.length) { modelCursor++; continue; }
       if (keyCursor + 1 < keys.length) { keyCursor++; modelCursor = 0; cerebrasModelCursor = 0; continue; }
-      if (attempt >= 4) throw new Error("The connection dropped for a moment. Send it again and I'll pick up where I left off.");
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      if (networkRounds >= 2) throw allDown(`Network failure on every provider (tried: ${providersTried.join(", ")})`);
+      networkRounds++;
+      await sleep(retryBackoffMs(networkRounds), signal);
       keyCursor = 0; modelCursor = 0; cerebrasModelCursor = 0;
       continue;
     }
@@ -429,6 +451,7 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
       } catch { /* reporting must never break the reply */ }
       return res;
     }
+    lastStatus = res.status;
     const failure = classifyProviderFailure(res.status);
     const after = retryAfterSeconds(res.headers.get("retry-after"));
     // Read the error body once when it can change routing: a model-shaped
@@ -480,7 +503,7 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
     // (One visible fallback key + inaccessible pool used to die exactly here.)
     if (failure === "exhausted" || failure === "invalid_key") {
       await res.body?.cancel().catch(() => {});
-      throw new Error(failure === "exhausted"
+      throw allDown(failure === "exhausted"
         ? `Provider quota exhausted on all ${keys.length} available key(s) — rotating providers/keys did not help. [provider ${res.status}: ${detail.slice(0, 160) || "insufficient_quota"}]`
         : `Provider rejected all ${keys.length} available key(s). [provider ${res.status}: ${detail.slice(0, 160)}]`);
     }
@@ -500,8 +523,10 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
       continue;
     }
     await res.body?.cancel().catch(() => {});
-    const wait = Math.min(after ? after * 1000 + 250 : 2000 * (attempt + 1), 30_000);
-    if (waited + wait > maxWaitMs) throw new Error("I'm a bit overloaded right now, give me a minute and send it again.");
+    // Bounded wait: provider Retry-After when given, else exponential
+    // backoff with jitter; the total never exceeds maxWaitMs.
+    const wait = Math.min(after ? after * 1000 + 250 : retryBackoffMs(attempt), 30_000);
+    if (waited + wait > maxWaitMs) throw allDown(`Every provider is rate-limited or down (tried: ${providersTried.join(", ")}; last status ${res.status})`);
     waited += wait;
     await sleep(wait, signal);
   }
@@ -923,8 +948,11 @@ async function runLoopCore(
   const maxSteps = slice ? slice.maxSteps + 4 : opts.maxSteps ?? MAX_STEPS;
   // Key-pool lookup is a Supabase query with no timeout of its own: a hung
   // pool must fail the reply fast with a clear note, never stall it silently.
-  const keys = opts.chatModel ? [] : await promiseTimeout(getCerebrasKeys(), 15_000, "AI key lookup timed out after 15s");
-  if (!opts.chatModel && !keys.length) throw new Error("AI is not configured");
+  // A hung/empty pool must not kill the turn with a technical error: an
+  // empty candidate list reaches cerebrasRequest, which raises the
+  // retryable all-providers-down result (paused update / job requeue).
+  const keys = opts.chatModel ? [] : await promiseTimeout(getCerebrasKeys(), 15_000, "AI key lookup timed out after 15s")
+    .catch((error) => { console.warn("[agentLoop] key pool lookup failed; treating as all providers down", error); return [] as CerebrasKey[]; });
   // The system prompt is split in two: messages[0] is the pinned fixed prefix
   // (identity, instructions, saved context) and never changes during the run,
   // so a provider-side prefix cache could reuse it across steps; messages[1]
@@ -956,6 +984,22 @@ async function runLoopCore(
   // checks any "done" claim against it before the user hears it.
   const toolLedger: ToolRecord[] = [...(resume?.toolLedger ?? [])];
   let gateNudged = false;
+  // Ask-gate (item 1): one rejection per run for a technical ask or a
+  // second ask, so the model checks context/defaults before interrupting.
+  let asksShown = 0;
+  let askGateUsed = false;
+  // Alternatives ledger (item 6): distinct routes actually tried + errors,
+  // so a give-up final can be sent back until 2 routes were attempted.
+  const routesTried = new Set<string>(toolLedger.filter((r) => isRouteTool(r.name)).map((r) => toolRoute(r.name)));
+  let toolErrors = toolLedger.filter((r) => r.status === "error").length;
+  let giveUpNudges = 0;
+  /** Steer texts enter as the user's own words; the plan note goes first
+   *  so reply-language detection still sees the user's message last. */
+  const injectSteer = (texts: string[]) => {
+    messages.push({ role: "user", content: STEER_PLAN_NOTE });
+    for (const t of texts) messages.push({ role: "user", content: t });
+    steered = true;
+  };
   // Verified once per run: either by a dedicated verification step (see the
   // intercept below) or by the final step's own verify instruction.
   let verified = resume?.verified ?? false;
@@ -1047,7 +1091,7 @@ async function runLoopCore(
     if (verifyFinal) verified = true;
     const budget = overTime ? `\n\nTIME LIMIT REACHED (${Math.round((Date.now() - startedAt) / 60000)} min): no more tools. Tell the user plainly the task timed out before finishing, give everything you have so far and what is left.` : left <= 1 ? (verifyFinal ? "\n\nThis is your LAST step: no more tools. Before answering, verify every factual claim, number, name, date and link against the tool results above: correct or drop anything the tools do not support. Then give the final verified answer, clearly marking estimates and anything unfinished." : "\n\nThis is your LAST step: no more tools. Give the final answer now with everything you found, clearly marking estimates and anything unfinished.") : left <= 4 ? `\n\nOnly ${left} steps left: stop researching, finish the deliverable with what you have now (estimates allowed, say so) and answer.` : "";
     // Only the variable suffix is rewritten each step; messages[0] stays pinned.
-    messages[1] = { role: "system", content: `${cardIntent && !cardShown ? cardDirective(cardIntent) : ""}${PLANNING_RULES}${plan.length ? `\nCurrent plan:\n${plan.join("\n")}` : ""}${slice?.resumeNote ? `\n\n${slice.resumeNote}` : ""}${budget}\n\n${replyLanguageInstruction(messages)}` };
+    messages[1] = { role: "system", content: `${cardIntent && !cardShown ? cardDirective(cardIntent) : ""}${PLANNING_RULES}${bigTask && !plan.length && toolsUsed === 0 ? `\n${BIG_TASK_PLAN_DIRECTIVE}` : ""}${plan.length ? `\nCurrent plan:\n${plan.join("\n")}` : ""}${slice?.resumeNote ? `\n\n${slice.resumeNote}` : ""}${budget}\n\n${replyLanguageInstruction(messages)}` };
     const stepTools = left <= 1 || forceFallback || verifyPending || toolsDegraded >= 2 ? [] : toolsDegraded === 1 ? [...tools] : [...allTools, ...activated];
     const thisStepVerifies = verifyPending;
     // Force show_card once search data exists (quiz: immediately). Dropped
@@ -1147,6 +1191,21 @@ async function runLoopCore(
         throw new Error(`Something went wrong and I couldn't finish. Please send it again. [provider ${res.status}: ${detail.slice(0, 160)}]`);
       }
     } catch (error) {
+      // Every configured provider failed in this request (rotation, breaker
+      // and bounded waits already happened inside cerebrasRequest): do not
+      // re-rotate the dead pool. A background slice rethrows the retryable
+      // error so job machinery queues it waiting instead of failed; plain
+      // chat answers with a plain paused update in the user's language.
+      if (isAllProvidersDown(error) && !signal.aborted) {
+        if (thisStepVerifies && verifyDraft) return verifyDraftFallback();
+        console.warn("[agentLoop] all providers down:", error.message);
+        if (slice) throw error;
+        const paused = error.userMessage(lastUserText, false);
+        emit({ id: `${turn}-${step}-providers-down`, type: "agent.message", parts: [{ type: "text", text: paused, stream_id: `${turn}-${step}-providers-down` }] });
+        // Bypass doneOutcome's completion gate: this is an honest paused
+        // update, not a completion claim to verify against the ledger.
+        return { done: true, text: paused, stepsUsed: totalSteps(), toolLedger: [...toolLedger] };
+      }
       // Transient provider/network failure thrown before a response: same
       // treatment — compact, rotate, redo the step instead of dying.
       const msg = error instanceof Error ? error.message : "";
@@ -1326,6 +1385,7 @@ async function runLoopCore(
     const emitAskCards = () => {
       if (asksEmitted) return;
       asksEmitted = true;
+      asksShown += pendingAsks.filter((a) => a.options.length).length;
       for (const [i, ask] of pendingAsks.filter((a) => a.options.length).entries()) {
         const cid = `${sid}-ask${i}`;
         emit({ id: `${cid}-call`, type: "agent.tool_use", part: { type: "tool_call", call_id: cid, tool_name: "ask_user", args: { question: ask.question, options: ask.options, allow_free_text: ask.allowFreeText } } });
@@ -1410,6 +1470,18 @@ async function runLoopCore(
         if (text) messages.push({ role: "assistant", content: text });
         return pauseOutcome("waiting_user", "question");
       }
+      // Give-up gate (item 6): tool errors exist but fewer than 2 distinct
+      // routes were tried, and the final refuses / gives up / hands the
+      // work back — send it back for an alternative route, once or twice,
+      // regardless of how many tools already ran. A draft already streamed
+      // live stays visible and the continued work follows it.
+      if (!steer.length && giveUpNudges < 2 && toolErrors > 0 && routesTried.size < 2 && text.trim() && left > 1 && stepTools.length > 0 && looksLikeGiveUp(text)) {
+        giveUpNudges++;
+        if (live) flush(); else answer = answer.slice(0, answer.length - text.length).trimEnd();
+        messages.push({ role: "assistant", content: text });
+        messages.push({ role: "user", content: `Don't decline or hand me manual steps yet: a tool failed, but you have only tried ${routesTried.size} route(s) (${[...routesTried].join(", ") || "none"}). Switch to a genuinely different route now — browser fails -> read_url/web_search/http_request; read_url fails -> browser or another source; a connected app fails -> the service's site in the browser or connect_app; code fails -> a different approach; an Apify Actor fails -> another Actor or find_tools. Try at least 2 distinct routes before reporting a blocker, and never repeat an exact call that already failed repeatedly or a write whose outcome is unknown.` });
+        continue;
+      }
       // Phase 2 completion gate, first chance: a "done" claim with no
       // successful tool evidence is held unseen and the model is told to
       // actually do it (or say plainly it is not done). If it claims
@@ -1456,8 +1528,7 @@ async function runLoopCore(
         return doneOutcome(answer);
       }
       if (text) messages.push({ role: "assistant", content: text });
-      for (const t of steer) messages.push({ role: "user", content: t });
-      steered = true;
+      injectSteer(steer);
       continue;
     }
     flush();
@@ -1470,7 +1541,12 @@ async function runLoopCore(
     let redirected = false;
     // Several read-only lookups in one step run together instead of one after another.
     const prefetched = new Map<string, Promise<string>>();
-    if (real.length > 1 && real.every((c) => PARALLEL_SAFE.has(c.name))) {
+    // No prefetch when a gate below may refuse a call before it runs
+    // (big-task plan gate on step 0, exact-repeat refusal): a prefetched
+    // call has already executed by the time the loop reaches it.
+    const gateMayRefuse = (bigTask && !plan.length && step === 0)
+      || real.some((c) => { try { return failures.peek(c.name, JSON.parse(c.args || "{}")).giveUp; } catch { return false; } });
+    if (!gateMayRefuse && real.length > 1 && real.every((c) => PARALLEL_SAFE.has(c.name))) {
       for (const c of real) { let a: any = {}; try { a = JSON.parse(c.args || "{}"); } catch { /* empty */ } const p = execOne(c.name, a); p.catch(() => {}); prefetched.set(c.id, p); }
     }
     for (let index = 0; index < real.length; index++) {
@@ -1490,15 +1566,48 @@ async function runLoopCore(
       const updates = index === 0 && steer.length ? steer : await poll().catch(() => [] as string[]);
       if (updates.length) {
         for (const pending of real.slice(index)) messages.push({ role: "tool", tool_call_id: pending.id, content: "Not executed: new user instructions arrived. Reconsider before any action." });
-        for (const update of updates) messages.push({ role: "user", content: update });
+        injectSteer(updates);
         redirected = true;
-        steered = true;
         break;
       }
       let args: any = {};
       try { args = JSON.parse(c.args || "{}"); } catch { /* keep empty */ }
       // The model often sends null for optional fields; treat them as omitted so tool validation doesn't fail.
       if (args && typeof args === "object" && !Array.isArray(args)) args = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null));
+      // Ask-gate (item 1): a technical ask or a second ask in this run is
+      // rejected once with a tool result — no tool_use event, so no
+      // question card is built — telling the model to check context /
+      // pick a default first. A later ask still hands off as before.
+      if (c.name === "ask_user") {
+        const question = [args.question, ...(Array.isArray(args.options) ? args.options : [])].filter(Boolean).join(" ");
+        const rejection = askGateRejection(question, asksShown, askGateUsed);
+        if (rejection) {
+          askGateUsed = true;
+          messages.push({ role: "tool", tool_call_id: c.id, content: rejection });
+          continue;
+        }
+      }
+      // Big-task plan gate (item 2): on step 0 of big work, tools other
+      // than update_plan / ask / approval wait until the short plan
+      // exists. Step 1 is the escape hatch if the model never plans.
+      if (bigTask && !plan.length && step === 0 && !["update_plan", "ask_user", "connect_app", "request_integration_action"].includes(c.name)) {
+        messages.push({ role: "tool", tool_call_id: c.id, content: `Not executed yet: this is big multi-part work and it starts with a short plan. Call update_plan now with 3-5 deliverables (the real things you will hand over), then retry ${c.name}.` });
+        continue;
+      }
+      // Repeat-failure refusal (item 6): an exact call that already failed
+      // MAX_SAME_FAILURES times is refused before it runs again, with the
+      // alternative route. Unknown-effect write protection inside execOne
+      // is untouched — those outcomes are never counted here.
+      if (c.name !== "ask_user" && c.name !== "update_plan") {
+        const prior = failures.peek(c.name, args);
+        if (prior.giveUp) {
+          const refusal = `Not executed: this exact ${c.name} call already failed ${prior.attempt} times. Do not repeat it. ${alternativeRouteDirective(c.name)}`;
+          emit({ id: `${c.id}-call`, type: "agent.tool_use", part: { type: "tool_call", call_id: c.id, tool_name: c.name, args } });
+          emit({ id: `${c.id}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: c.id, tool_name: c.name, status: "error", result: refusal } });
+          messages.push({ role: "tool", tool_call_id: c.id, content: refusal });
+          continue;
+        }
+      }
       toolsUsed++;
       lastTools.push(c.name);
       if (c.name === "browser" && args.action === "look") sawScreenshot = true;
@@ -1522,11 +1631,17 @@ async function runLoopCore(
         result = userErrorText(e); status = "error";
       }
       if (c.name === "show_card" && status === "ok" && result.includes("interactive_card")) cardShown = true;
-      toolLedger.push({ name: c.name, status: status === "ok" ? "ok" : "error" });
+      if (c.name === "ask_user" && status === "ok") asksShown++;
+      if (isRouteTool(c.name)) routesTried.add(toolRoute(c.name));
+      if (status !== "ok") toolErrors++;
+      toolLedger.push(toolRecordFromResult(c.name, status === "ok" ? "ok" : "error", result));
       emit({ id: `${c.id}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: c.id, tool_name: c.name, status, result: result.slice(0, 30000) } });
       const check = failures.record(c.name, args, status === "ok");
       const blocked = status === "ok" ? blockedPageNote(result) : null;
-      messages.push({ role: "tool", tool_call_id: c.id, content: capToolResultForModel([modelToolResult(c.name, result), blocked, check.note].filter(Boolean).join("\n\n")) });
+      // On failure, map the alternative route into the tool result so the
+      // next step switches method instead of retrying or giving up.
+      const alternative = status !== "ok" && isRouteTool(c.name) ? alternativeRouteDirective(c.name) : null;
+      messages.push({ role: "tool", tool_call_id: c.id, content: capToolResultForModel([modelToolResult(c.name, result), blocked, check.note, alternative].filter(Boolean).join("\n\n")) });
       // login and show_user both yield the same card; do not run further tools until the user returns.
       // In a background slice that is a waiting_user pause (checkpointed),
       // and approval cards pause the same way instead of ending the task.

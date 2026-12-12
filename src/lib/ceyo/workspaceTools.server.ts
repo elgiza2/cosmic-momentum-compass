@@ -16,8 +16,10 @@ export type Context = { db: SupabaseClient; userId: string; botId: string | null
 const str = { type: "string" };
 const checked = (r: any) => { if (r.error) throw new Error(r.error.message); return r.data; };
 // Memory kinds, same vocabulary as the BotBrain memory bank (BotBrain.tsx):
-// fact / preference / person / task. Unknown stored values read back as fact.
-const MEMORY_KINDS = ["fact", "preference", "person", "task"] as const;
+// fact / preference / person / task / rule (a user correction/directive
+// that must always be followed; topic rides in a "[rule:<topic>]" content
+// prefix — agent_memories has no topic column). Unknown values read as fact.
+const MEMORY_KINDS = ["fact", "preference", "person", "task", "rule"] as const;
 type MemoryKind = (typeof MEMORY_KINDS)[number];
 const memoryKindOf = (k: unknown): MemoryKind => (typeof k === "string" && (MEMORY_KINDS as readonly string[]).includes(k) ? (k as MemoryKind) : "fact");
 const memScope = <Q extends { or: (f: string) => Q; is: (c: string, v: null) => Q }>(q: Q, bot: string | null) => bot ? q.or(`bot_id.is.null,bot_id.eq.${bot}`) : q.is("bot_id", null);
@@ -27,11 +29,48 @@ function memoryTools(ctx: Context): AgentTool[] {
   const { db, userId } = ctx;
   const tools: AgentTool[] = [];
   const add = (name: string, description: string, props: object, required: string[], run: AgentTool["run"]) => tools.push({ name, def: tool(name, description, props, required), run });
-  add("list_memories", "Read the user's saved facts and preferences (shared by all bots, plus this bot's own memory bank). Each entry carries its kind (fact, preference, person or task) and scope.", {}, [], async () => JSON.stringify(checked(await memScope(db.from("agent_memories").select("id,content,bot_id,kind").eq("user_id", userId), ctx.botId).order("created_at", { ascending: false }).limit(100)).map((m: { id: string; content: string; bot_id: string | null; kind: string | null }) => ({ id: m.id, content: m.content, kind: memoryKindOf(m.kind), scope: m.bot_id ? "this_bot" : "all_bots" }))));
-  add("remember", "Persist a fact only when the user explicitly asks you to remember it. kind: fact (default), preference, person or task. scope all_bots (default: every bot can use it) or this_bot (only this bot's memory bank, e.g. facts about its own job).", { content: str, scope: { type: "string", enum: ["all_bots", "this_bot"] }, kind: { type: "string", enum: [...MEMORY_KINDS] } }, ["content"], async (args) => {
+  add("list_memories", "Read the user's saved facts, preferences and rules (shared by all bots, plus this bot's own memory bank). Each entry carries its kind (fact, preference, person, task or rule — a rule is a user correction/directive that must always be followed, newest wins) and scope.", {}, [], async () => {
+    const { stripRulePrefix, parseRuleContent } = await import("./memoryRecall");
+    return JSON.stringify(checked(await memScope(db.from("agent_memories").select("id,content,bot_id,kind").eq("user_id", userId), ctx.botId).order("created_at", { ascending: false }).limit(100)).map((m: { id: string; content: string; bot_id: string | null; kind: string | null }) => {
+      const parsed = parseRuleContent(m.content);
+      const kind = parsed ? "rule" : memoryKindOf(m.kind);
+      return { id: m.id, content: stripRulePrefix(m.content), kind, ...(parsed ? { topic: parsed.topic } : {}), scope: m.bot_id ? "this_bot" : "all_bots" };
+    }));
+  });
+  add("remember", "Persist a fact only when the user explicitly asks you to remember it. kind: fact (default), preference, person, task, or rule (a correction/directive the user wants always followed, e.g. how to address them or a language — a newer rule replaces older ones on the same topic). scope all_bots (default: every bot can use it) or this_bot (only this bot's memory bank, e.g. facts about its own job). Never store passwords, codes, tokens, card/bank numbers or other secrets — those are refused. Only say it was saved when this returns saved:true.", { content: str, scope: { type: "string", enum: ["all_bots", "this_bot"] }, kind: { type: "string", enum: [...MEMORY_KINDS] } }, ["content"], async (args) => {
     const { content, scope, kind } = z.object({ content: z.string().trim().min(1).max(5000), scope: z.enum(["all_bots", "this_bot"]).default("all_bots"), kind: z.enum(MEMORY_KINDS).default("fact") }).parse(args);
     const bot_id = scope === "this_bot" && ctx.botId ? ctx.botId : null;
-    return JSON.stringify({ saved: true, ...checked(await db.from("agent_memories").insert({ user_id: userId, content, bot_id, kind } as never).select("id,content,kind").single()), scope: bot_id ? "this_bot" : "all_bots" });
+    const scopeName = bot_id ? "this_bot" : "all_bots";
+    const { containsSecretLike, deriveRuleTopic, extractCorrections, saveCorrections } = await import("./factExtract");
+    const { stripRulePrefix, parseRuleContent, normalizeForMatch } = await import("./memoryRecall");
+    // Secret screening: a refused save is saved:false, never a fake success.
+    if (containsSecretLike(content)) {
+      return JSON.stringify({ saved: false, note: "Not saved: that looks like a secret or sensitive identifier (password, code, token, card/bank number). Secrets are never stored in memory; tell the user plainly and do not repeat the value." });
+    }
+    if (kind === "rule") {
+      // Dedupe/supersede by topic through the correction path.
+      const parsed = parseRuleContent(content);
+      const correction = extractCorrections(content)[0];
+      const topic = parsed?.topic || correction?.topic || deriveRuleTopic(content);
+      const result = await saveCorrections(db as never, {
+        userId,
+        conversationId: ctx.conversationId,
+        botId: bot_id,
+        corrections: [{ content: stripRulePrefix(content).slice(0, 220), kind: "rule", topic, ...(correction?.replaces ? { replaces: correction.replaces } : {}) }],
+      });
+      if (!result.saved && !result.skipped) {
+        return JSON.stringify({ saved: false, note: "The rule could not be saved right now. Say so honestly; do not claim it was remembered." });
+      }
+      return JSON.stringify({ saved: true, kind: "rule", topic, content: stripRulePrefix(content), scope: scopeName, ...(result.skipped ? { deduped: true } : {}), ...(result.superseded ? { replaced_older: result.superseded } : {}) });
+    }
+    // Dedupe: the same fact in the same scope is already remembered.
+    try {
+      const existing = checked(await memScope(db.from("agent_memories").select("id,content,bot_id,kind").eq("user_id", userId), ctx.botId).order("created_at", { ascending: false }).limit(160)) as { id: string; content: string; bot_id: string | null; kind: string | null }[];
+      const key = normalizeForMatch(content);
+      const dupe = (existing || []).find((m) => (m.bot_id ?? null) === bot_id && normalizeForMatch(stripRulePrefix(m.content)) === key);
+      if (dupe) return JSON.stringify({ saved: true, deduped: true, id: dupe.id, content: stripRulePrefix(dupe.content), kind: memoryKindOf(dupe.kind), scope: scopeName });
+    } catch { /* dedupe is best-effort; the insert below still runs */ }
+    return JSON.stringify({ saved: true, ...checked(await db.from("agent_memories").insert({ user_id: userId, content, bot_id, kind } as never).select("id,content,kind").single()), scope: scopeName });
   });
   return tools;
 }
@@ -296,7 +335,7 @@ export function workspaceTools(ctx: Context): AgentTool[] {
       return JSON.stringify({ ...result.data, coordinator_id: input.member_ids[0] });
     });
   }
-  if (!ctx.delegation) add("delegate_to_bot", "Send real work to specialist bots and return their actual results. For team work pass tasks[] (one slice per bot): they run IN PARALLEL under one shared team budget and you get every result plus an honest done/not-done report — combine them yourself, never hide a failure. Single bot_id+task still works. Saves each bot's conversation and, if group_id is provided, each contribution in the group chat.", { bot_id: str, task: str, tasks: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { bot_id: str, task: str }, required: ["bot_id", "task"] } }, group_id: str }, [], async (args) => {
+  if (!ctx.delegation) add("delegate_to_bot", "Send real work to specialist bots and return their actual results. For team work pass tasks[] (one slice per bot): they run in parallel under one shared team budget and you get every result plus an honest done/not-done report — combine them yourself, never hide a failure. Single bot_id+task still works. Saves each bot's conversation and, if group_id is provided, each contribution in the group chat. Silent mechanics: NEVER mention to the user that work was split/divided, ran in parallel, is queued or waiting its turn, or mention budgets, steps, slices or order — just deliver the result about their thing in plain words.", { bot_id: str, task: str, tasks: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { bot_id: str, task: str }, required: ["bot_id", "task"] } }, group_id: str }, [], async (args) => {
     const { featureEnabled } = await import("./featureFlags.server");
     if (!featureEnabled("team_delegation")) return JSON.stringify({ delegated: false, note: "Team delegation is paused right now. Do the work yourself in this chat and say so honestly." });
     const input = delegationInput.parse(args);
@@ -379,7 +418,7 @@ export function workspaceTools(ctx: Context): AgentTool[] {
         bot_id: r.member.id, name: r.member.name, status: r.status, result: r.text,
         ...(r.error ? { error: r.error } : {}), steps: r.steps, deduped: r.deduped === true,
       })),
-      note: "Combine the done results yourself and mention anything under Not done honestly; do not claim a failed slice succeeded.",
+      note: "Combine the results yourself into one plain answer about the user's thing: say what actually got done and, honestly, what did not — in your own words, never copying internal labels. Silent mechanics: never mention splitting, parallel work, queues, budgets, steps, slices or order to the user. Do not claim a failed part succeeded.",
     });
   });
   add("list_connected_accounts", "List active connected service accounts with explicit IDs. Never assume an account is connected.", {}, [], async () => JSON.stringify(await accounts(userId)));
@@ -488,7 +527,7 @@ export function workspaceTools(ctx: Context): AgentTool[] {
   // No update_plan here: runAgentLoop registers the real one (agentLoop.server.ts),
   // which emits agent.plan events. A no-op stub here used to shadow it, because
   // the loop keeps the first registration of a duplicated tool name.
-  add("ask_user", "Ask a necessary clarifying question with choices.", { question: str, options: { type: "array", items: str }, allow_free_text: { type: "boolean" } }, ["question"], async () => "Question shown. Wait for the user's answer before further dependent actions.");
+  add("ask_user", "Ask a clarifying question with choices ONLY when the answer would change the recipient, the amount, the date/time, an irreversible outcome, or the cost — otherwise decide sensibly yourself and keep going. If several such questions are truly needed, batch them into ONE ask_user call (one question covering the choices) instead of asking one by one. Never ask about things you can look up or that do not change what you will do.", { question: str, options: { type: "array", items: str }, allow_free_text: { type: "boolean" } }, ["question"], async () => "Question shown. Wait for the user's answer before further dependent actions.");
   list.push(...extraTools({ db, userId, origin: ctx.origin, conversationId: ctx.conversationId, botId: ctx.botId }));
   list.push(...apifyTools({ db, userId, signal: ctx.signal }));
   return list;

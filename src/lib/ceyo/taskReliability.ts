@@ -50,10 +50,23 @@ const URGENT = /(عاجل|ضروري|بسرعة|دلوقتي حالا|حالاً
 export function looksLikeCancelRequest(text: string): boolean {
   const t = (text || "").trim();
   if (!t || t.length > 120) return false;
-  return /^(?:لو سمحت\s*)?(?:وقفها|وقفه|وقف|وقّف|الغيها|الغيه|الغي|إلغي|الغِ|إلغاء|كنسلها|كنسل|بطل|خلاص وقف|وقف المهمة|الغي المهمة|وقف الشغل)(?:\s|$|[.!؟?،,])/.test(t)
-    || /^(?:stop|cancel|abort|never ?mind|forget it)\b/i.test(t)
-    || /(?:وقف|الغي|إلغي|كنسل)\s+(?:المهمة|الشغل|اللي شغال|ده|دي)/.test(t)
-    || /\b(?:stop|cancel)\s+(?:the\s+)?(?:task|job|work|it|that)\b/i.test(t);
+  return /^(?:لو سمحت\s*)?(?:وقفها|وقفه|وقف|وقّف|أوقفها|أوقفه|أوقف|اوقفها|اوقف|إيقاف|ايقاف|الغيها|الغيه|الغي|إلغي|الغِ|إلغاء|كنسلها|كنسل|بطل|أجلها|اجلها|خلاص وقف|وقف المهمة|الغي المهمة|وقف الشغل)(?:\s|$|[.!؟?،,])/.test(t)
+    || /^(?:stop|cancel|abort|pause|never ?mind|forget it)\b/i.test(t)
+    || /(?:وقف|أوقف|اوقف|إيقاف|الغي|إلغي|كنسل|أجل)\s+(?:المهمة|الشغل|اللي شغال|ده|دي)/.test(t)
+    || /\b(?:stop|cancel|pause)\s+(?:the\s+)?(?:task|job|work|it|that)\b/i.test(t);
+}
+
+/**
+ * The user asks for THIS task to go first ("دي الأول" / "do this first").
+ * Exported for the task registry, which bumps the named task's priority;
+ * the reordering itself stays internal and is never announced as a queue.
+ */
+export function looksLikePrioritizeRequest(text: string): boolean {
+  const t = (text || "").trim();
+  if (!t || t.length > 120) return false;
+  return /(?:اعمل|خلّي|خلي|قدم|قدّم)?\s*(?:دي|ده|المهمة دي)\s*(?:هي\s*)?(?:الأول|الاول|أول حاجة|اول حاجة)/.test(t)
+    || /^(?:قدمها|قدّمها|قدم دي|قدّم دي|خليها الأول|خليها الاول|اعمل دي الأول|اعمل دي الاول|دي الأول|دي الاول)(?:\s|$|[.!؟?،,])/.test(t)
+    || /\b(?:do this (?:one )?first|prioritize this|prioritise this|make this (?:the )?first|this one first)\b/i.test(t);
 }
 
 /** The user explicitly says continue/resume (needed to acknowledge unknown effects). */
@@ -116,9 +129,10 @@ export function botTaskUpdateText(kind: TaskUpdateKind, lang: TaskLang, detail =
     case "milestone":
       return ar ? "تقدمت فيها ولسه مكمل، هبعتلك النتيجة أول ما تخلص." : "Making good progress and still going — I’ll send the result as soon as it’s ready.";
     case "queued":
+      // Internal queueing is silent: a plain got-it, no queue/order words.
       return ar
-        ? "تمام، دي هتبدأ لوحدها أول ما اللي شغالة تخلص، ومش هتضيع. لو عايز تلغيها قولي «الغيها»."
-        : "Got it — this one will start on its own as soon as the current task finishes, it won’t get lost. Say “cancel it” if you want to drop it.";
+        ? "تمام، وصلتني وهعملها لك، وهقولك أول ما تخلص. لو عايز تلغيها قولي «الغيها»."
+        : "Got it — I’ll get it done and tell you as soon as it’s ready. Say “cancel it” if you want to drop it.";
     case "resumed":
       return ar ? "تمام، بكمل من نفس النقطة اللي وقفت عندها." : "Okay, picking it back up from exactly where it stopped.";
     case "cancelled":
@@ -211,13 +225,129 @@ export function taskUpdateMessageId(jobId: string, kind: string, discriminator =
 /* 3. Tool ledger + completion gate                                    */
 /* ------------------------------------------------------------------ */
 
+export type EvidenceCategory =
+  | "send" | "publish" | "book" | "file" | "action" | "search" | "calculate" | "generic";
+
 export interface ToolRecord {
   name: string;
   status: "ok" | "error";
+  /**
+   * Semantic evidence verdict from the tool RESULT (classifyToolResult).
+   * Absent on legacy records (name+status only): those count by status.
+   * Present and false = the tool "ran" but its result says nothing
+   * actually happened (JSON failure, approval card, blocked page, ...).
+   */
+  evidence?: boolean;
+  category?: EvidenceCategory;
 }
 
 /** Tools that are conversation plumbing, not evidence work happened. */
-const NON_EVIDENCE_TOOLS = new Set(["ask_user", "update_plan", "find_tools", "find_skills", "load_skill"]);
+const NON_EVIDENCE_TOOLS = new Set(["ask_user", "update_plan", "find_tools", "find_skills", "load_skill", "start_background_task", "start_long_task"]);
+
+/** What kind of real-world effect a tool's success can prove. */
+export function toolEvidenceCategory(name: string): EvidenceCategory {
+  const n = String(name || "").toLowerCase();
+  if (/^(send_thing|message_person|dispatch_webhook|phone_call|call_user)$/.test(n) || /^(send|message)_/.test(n)) return "send";
+  if (/^(publish_website|host_telegram_bot)$/.test(n) || /^(publish|deploy|post)_/.test(n)) return "publish";
+  if (/^(book|reserve|order|buy|purchase)_/.test(n) || /^(book|reserve)$/.test(n)) return "book";
+  if (/^(save_file|export_file|generate_pdf|generate_image|file_editor|create_document)$/.test(n) || /^(save|export|write)_/.test(n)) return "file";
+  if (n === "calculate") return "calculate";
+  if (/^(web_search|news_search|read_url|read_file|read_vault|list_|find_|get_|fetch_|search_|wikipedia|weather|news_feed|deep_research|github_search|stackoverflow_search|arxiv_search|hacker_news|dictionary|exchange_rate|crypto_price|current_time|qr_code|wallet_overview|book_search|air_quality|country_info|public_holidays|web_archive|ip_lookup|dns_lookup|package_info|github_repo)/.test(n)) return "search";
+  // Acting on the world (connected apps, sites, code, desktop): a real
+  // success here can prove a send/publish/book/file claim.
+  if (/^(request_integration_action|browser|run_code|http_request|desktop_command|delegate_to_bot|create_|update_|delete_|set_|assign_|forget|remember|wallet_propose_)/.test(n)) return "action";
+  return "generic";
+}
+
+const FALSE_FLAGS = ["saved", "executed", "sent", "published", "booked", "success", "ok", "updated", "deleted", "delegated", "created", "done"];
+const BLOCKED_PAGE =
+  /(just a moment\.\.\.|attention required|access denied|you don'?t have permission to access|verify you are (?:a )?human|are you a robot|enable javascript and cookies|captcha|request blocked|403 forbidden|status 403|sign in to continue|login required)/i;
+const DISABLED_TOOL =
+  /\b(tool (?:is )?(?:disabled|not available|unknown)|unknown tool|not allowed to use|permission denied|action denied|denied by (?:the )?user|is disabled for this bot|disabled in (?:settings|connectors))\b/i;
+const APPROVAL_WAIT =
+  /\b(approval card|waiting for (?:your |user )?approval|needs your approval|approve or decline|confirm on the card|tap confirm|nothing is sent until|not executed yet)\b/i;
+const EMPTY_RESULT =
+  /^\s*(\[\s*\]|\{\s*\}|no results?|nothing found|no matches|not found|empty)\b/i;
+
+/**
+ * Semantic classification of one tool result: did something actually
+ * happen, or did the tool merely return a polite failure? JSON failures
+ * ({saved:false}, {executed:false,denied:true}, error fields), approval
+ * cards / connect cards (a handoff, not an execution), blocked pages,
+ * disabled-tool strings and empty searches are NON-evidence even when
+ * the loop marked the call status "ok".
+ */
+export function classifyToolResult(
+  name: string,
+  status: string,
+  result?: unknown,
+): { evidence: boolean; category: EvidenceCategory; reason?: string } {
+  const category = toolEvidenceCategory(name);
+  if (NON_EVIDENCE_TOOLS.has(name)) return { evidence: false, category, reason: "plumbing" };
+  if (status !== "ok") return { evidence: false, category, reason: "error" };
+  const text = typeof result === "string" ? result : result == null ? "" : JSON.stringify(result);
+  if (!text.trim()) return { evidence: false, category, reason: "empty" };
+
+  // Structured result: inspect the JSON payload itself.
+  let parsed: unknown = null;
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try { parsed = JSON.parse(trimmed); } catch { parsed = null; }
+  }
+  if (parsed && typeof parsed === "object") {
+    const obj = parsed as Record<string, unknown>;
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) return { evidence: false, category, reason: "empty" };
+    } else {
+      if (obj.denied === true) return { evidence: false, category, reason: "denied" };
+      for (const flag of FALSE_FLAGS) {
+        if (obj[flag] === false) return { evidence: false, category, reason: `${flag}:false` };
+      }
+      const err = obj.error;
+      if (typeof err === "string" && err.trim()) return { evidence: false, category, reason: "error_field" };
+      if (err && typeof err === "object") return { evidence: false, category, reason: "error_field" };
+      // Approval / connect / question cards are handoffs awaiting the
+      // user — the action has NOT happened yet.
+      const widget = typeof obj.widget === "string" ? obj.widget : "";
+      if (widget === "integration_approval" || widget === "connect_app" || widget === "question" || widget === "wallet_approval") {
+        return { evidence: false, category, reason: "approval_card" };
+      }
+      // Empty search payloads prove nothing was found, let alone done.
+      for (const key of ["results", "items", "data", "people", "matches"]) {
+        if (Array.isArray(obj[key]) && (obj[key] as unknown[]).length === 0 && category === "search") {
+          return { evidence: false, category, reason: "empty_search" };
+        }
+      }
+      if (obj.empty === true && category === "search") return { evidence: false, category, reason: "empty_search" };
+    }
+  } else if (text.length < 2000) {
+    // Unstructured result: catch the same failures in plain strings.
+    // (Length-guarded: a long article quoting an error is still content.)
+    if (/"(?:saved|executed|sent|published|booked|success|ok|delegated)"\s*:\s*false/.test(text)
+      || /"denied"\s*:\s*true/.test(text)
+      || /"error"\s*:\s*"(?!")[^"]+"/.test(text)) {
+      return { evidence: false, category, reason: "json_failure" };
+    }
+    if (EMPTY_RESULT.test(text) && category === "search") return { evidence: false, category, reason: "empty_search" };
+  }
+  if ((name === "browser" || name === "read_url" || name === "http_request") && BLOCKED_PAGE.test(text.slice(0, 1500))) {
+    return { evidence: false, category, reason: "blocked_page" };
+  }
+  if (text.length < 1200 && DISABLED_TOOL.test(text)) return { evidence: false, category, reason: "disabled_tool" };
+  if (text.length < 1200 && APPROVAL_WAIT.test(text)) return { evidence: false, category, reason: "approval_card" };
+  return { evidence: true, category };
+}
+
+/** One ledger record with its semantic evidence verdict attached. */
+export function toolRecordFromResult(name: string, status: string, result?: unknown): ToolRecord {
+  const verdict = classifyToolResult(name, status, result);
+  return {
+    name,
+    status: status === "ok" ? "ok" : "error",
+    evidence: verdict.evidence,
+    category: verdict.category,
+  };
+}
 
 /** Build the ledger from loop transcript events (agent.tool_result parts). */
 export function toolLedgerFromEvents(events: readonly Record<string, unknown>[]): ToolRecord[] {
@@ -226,10 +356,20 @@ export function toolLedgerFromEvents(events: readonly Record<string, unknown>[])
     if (event?.type !== "agent.tool_result") continue;
     const part = event.part as Record<string, unknown> | undefined;
     if (!part || typeof part.tool_name !== "string") continue;
-    out.push({ name: part.tool_name, status: part.status === "ok" ? "ok" : "error" });
+    out.push(toolRecordFromResult(part.tool_name, String(part.status ?? ""), part.result));
   }
   return out;
 }
+
+/** True when this record actually proves work happened. */
+export function isEvidenceRecord(record: ToolRecord): boolean {
+  if (NON_EVIDENCE_TOOLS.has(record.name)) return false;
+  if (record.evidence !== undefined) return record.evidence && record.status === "ok";
+  return record.status === "ok";
+}
+
+const recordCategory = (record: ToolRecord): EvidenceCategory =>
+  record.category ?? toolEvidenceCategory(record.name);
 
 /** Human label for a tool, for the done/not-done report. No raw tool names for everyday users. */
 const TOOL_LABELS: Record<string, { ar: string; en: string }> = {
@@ -258,10 +398,62 @@ export function toolLabel(name: string, lang: TaskLang): string {
   return TOOL_LABELS[name]?.[lang] ?? (lang === "ar" ? "جزء من الشغل" : "part of the work");
 }
 
-const COMPLETION_CLAIM =
-  /(خلصت|خلصتها|تم بنجاح|تم التنفيذ|تم الإرسال|تم النشر|أنجزت|انجزت|بعتها|بعتّه|نشرتها|حجزت|اشتريت|سجلت|جهزت لك|all done|done!|completed|finished|sent it|published|booked|successfully)/i;
+export type ClaimCategory = "send" | "publish" | "book" | "file" | "generic";
+
+/**
+ * Completion claims by category (Arabic + English). A send/book/publish/
+ * file claim needs evidence of that kind of effect — a web search or a
+ * calculation never proves a message was sent or a room was booked.
+ */
+const CLAIM_PATTERNS: { category: ClaimCategory; re: RegExp }[] = [
+  { category: "send", re: /(تم الإرسال|تم الارسال|أرسلت|ارسلت|بعتها|بعته|بعتّه|بعت الرسالة|بعت الإيميل|بعت الايميل|وصلت الرسالة|message (?:was )?sent|email (?:was )?sent|i sent|sent it|sent the (?:message|email)|it'?s sent)/i },
+  { category: "publish", re: /(تم النشر|نشرتها|نشرته|الموقع (?:بقى )?(?:لايف|شغال|منشور)|الصفحة (?:بقت )?(?:لايف|منشورة)|site is live|website is live|it'?s live|now live|published|deployed)/i },
+  { category: "book", re: /(تم الحجز|حجزت|تم الشراء|اشتريت|طلبته|طلبتها|تم الطلب|booked|booking (?:is )?confirmed|reservation (?:is )?confirmed|ordered it|purchased)/i },
+  { category: "file", re: /(الملف جاهز|جهزت الملف|عملت الملف|حفظت الملف|تم حفظ الملف|file is ready|saved the file|created the file|pdf is ready)/i },
+  { category: "generic", re: /(خلصت|خلصتها|خلصته|عملتها|عملته|أنجزت|انجزت|تم بنجاح|تم التنفيذ|سجلت|جهزت لك|جهزتها|الموقع جاهز|الصفحة جاهزة|كل حاجة جاهزة|النتيجة جاهزة|بقى جاهز|بقت جاهزة|جاهز دلوقتي|جاهزة دلوقتي|تمام جاهز|all done|done!|completed|finished|successfully|all set|it'?s ready|ready now)/i },
+];
+/** Bare "جاهز/ready" counts only as a standalone verdict, not "جاهز أساعدك". */
+const BARE_READY = /(?:^|[.!؟?\n،,]\s*)(?:جاهز|جاهزة|ready)(?:\s*[.!✅]|$)/i;
+const NEGATED_BEFORE = /(مش|ما|لم|لن|لسه ما|لسه|not|never|haven'?t|hasn'?t|didn'?t|won'?t|isn'?t|aren'?t|no longer)\s*(?:\S+\s+){0,3}$/i;
+
+/**
+ * Claim categories present in the text, ignoring negated claims
+ * ("ما بعتش", "مش هقولك إنها خلصت", "not done yet" are honesty, not claims).
+ */
+export function detectCompletionClaims(text: string): ClaimCategory[] {
+  const t = text || "";
+  const found = new Set<ClaimCategory>();
+  for (const { category, re } of CLAIM_PATTERNS) {
+    const global = new RegExp(re.source, "gi");
+    let m: RegExpExecArray | null;
+    while ((m = global.exec(t)) !== null) {
+      const before = t.slice(Math.max(0, m.index - 40), m.index);
+      if (NEGATED_BEFORE.test(before)) continue;
+      // "جاهز؟" / "ready?" is a question, not a verdict.
+      if (/^\s*[؟?]/.test(t.slice(m.index + m[0].length))) continue;
+      found.add(category);
+      break;
+    }
+  }
+  if (BARE_READY.test(t) && !/(جاهز|ready)\s*[؟?]/.test(t)) found.add("generic");
+  return [...found];
+}
+
 const INCOMPLETE_ADMISSION =
   /(لسه|لم يتم|ما خلص|مخلصش|ما تمش|فشل|مقدرتش|ما قدرتش|ناقص|متبقي|not done|not finished|failed|couldn'?t|incomplete|still (?:need|missing|left)|remaining)/i;
+
+/** The honest replacement text when a claim has no evidence behind it. */
+export function noEvidenceGateText(lang: TaskLang): string {
+  return lang === "ar"
+    ? "استنى، أنا لسه ما نفذتش حاجة فعليًا، فمش هقولك إنها خلصت. قول «كمل» وهعملها دلوقتي قدامك، أو وضحلي لو قصدك حاجة تانية."
+    : "Hold on — I haven’t actually done anything yet, so I won’t tell you it’s finished. Say “continue” and I’ll do it right here, or clarify if you meant something else.";
+}
+
+/** True when the text IS the gate's no-evidence replacement (loop already gated). */
+export function isGateReplacedText(text: string): boolean {
+  const t = (text || "").trim();
+  return t.startsWith("استنى، أنا لسه ما نفذتش") || t.startsWith("Hold on — I haven’t actually done");
+}
 
 export interface CompletionGateResult {
   /** False = the claim must not be delivered as-is (no evidence). */
@@ -270,14 +462,20 @@ export interface CompletionGateResult {
   text: string;
   done: string[];
   notDone: string[];
-  reason?: "no_evidence" | "all_failed" | "partial_failure";
+  /** Claim categories that lacked matching evidence (when blocked). */
+  missing?: ClaimCategory[];
+  reason?: "no_evidence" | "all_failed" | "partial_failure" | "missing_category_evidence";
 }
 
 /**
  * The programmatic gate before "خلصت": the claim is checked against the
- * tool ledger. No successful evidence -> not allowed. Partial failure
- * hidden behind an "all done" -> an honest not-done line from the ledger
- * is appended. Conversation (no action ask, no failures) passes untouched.
+ * tool ledger, semantically. A claim category (send/publish/book/file)
+ * needs evidence of that kind of effect — search/calculate results never
+ * satisfy it, and a tool whose result is a JSON failure / approval card /
+ * blocked page is not evidence at all. Admitting incompleteness elsewhere
+ * in the text does NOT rescue an unsupported claim ("بعتها بس لسه...").
+ * Partial failure hidden behind an "all done" -> an honest not-done line
+ * from the ledger is appended. Conversation passes untouched.
  */
 export function completionGate(input: {
   text: string;
@@ -287,24 +485,34 @@ export function completionGate(input: {
 }): CompletionGateResult {
   const text = input.text || "";
   const evidence = (input.ledger || []).filter((r) => !NON_EVIDENCE_TOOLS.has(r.name));
-  const ok = evidence.filter((r) => r.status === "ok");
-  const failed = evidence.filter((r) => r.status === "error");
+  const ok = evidence.filter(isEvidenceRecord);
+  const failed = evidence.filter((r) => !isEvidenceRecord(r));
   const done = [...new Set(ok.map((r) => toolLabel(r.name, input.lang)))];
   const notDone = [...new Set(failed.map((r) => toolLabel(r.name, input.lang)))];
-  const claims = COMPLETION_CLAIM.test(text);
+  const claimCategories = detectCompletionClaims(text);
+  const claims = claimCategories.length > 0;
   const admits = INCOMPLETE_ADMISSION.test(text);
 
-  if (claims && !admits && ok.length === 0 && (input.actionAsk || evidence.length > 0)) {
-    const note = input.lang === "ar"
-      ? "استنى، أنا لسه ما نفذتش حاجة فعليًا، فمش هقولك إنها خلصت. قول «كمل» وهعملها دلوقتي قدامك، أو وضحلي لو قصدك حاجة تانية."
-      : "Hold on — I haven’t actually done anything yet, so I won’t tell you it’s finished. Say “continue” and I’ll do it right here, or clarify if you meant something else.";
-    return {
-      allowed: false,
-      text: note,
-      done,
-      notDone,
-      reason: evidence.length > 0 ? "all_failed" : "no_evidence",
-    };
+  if (claims && (input.actionAsk || evidence.length > 0)) {
+    const missing = claimCategories.filter((category) => {
+      if (category === "generic") return ok.length === 0;
+      return !ok.some((r) => {
+        const c = recordCategory(r);
+        return c === category || c === "action";
+      });
+    });
+    if (missing.length > 0) {
+      return {
+        allowed: false,
+        text: noEvidenceGateText(input.lang),
+        done,
+        notDone,
+        missing,
+        reason: ok.length === 0
+          ? (evidence.length > 0 ? "all_failed" : "no_evidence")
+          : "missing_category_evidence",
+      };
+    }
   }
   if (claims && !admits && failed.length > 0) {
     const note = input.lang === "ar"
@@ -321,8 +529,8 @@ export function completionGate(input: {
  */
 export function ledgerReport(ledger: readonly ToolRecord[], lang: TaskLang): string {
   const evidence = (ledger || []).filter((r) => !NON_EVIDENCE_TOOLS.has(r.name));
-  const done = [...new Set(evidence.filter((r) => r.status === "ok").map((r) => toolLabel(r.name, lang)))];
-  const notDone = [...new Set(evidence.filter((r) => r.status === "error").map((r) => toolLabel(r.name, lang)))];
+  const done = [...new Set(evidence.filter(isEvidenceRecord).map((r) => toolLabel(r.name, lang)))];
+  const notDone = [...new Set(evidence.filter((r) => !isEvidenceRecord(r)).map((r) => toolLabel(r.name, lang)))];
   if (lang === "ar") {
     return [
       done.length ? `اللي تم فعلًا: ${done.join("، ")}.` : "لسه ما فيش حاجة تمت فعليًا.",

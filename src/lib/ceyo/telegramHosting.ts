@@ -117,9 +117,9 @@ export type HostedBotMemoryDb = { from: (table: string) => any };
  */
 export async function loadHostedBotMemories(db: HostedBotMemoryDb, userId: string): Promise<string[]> {
   try {
-    const { loadMemories } = await import("./memoryRecall");
+    const { loadMemories, stripRulePrefix } = await import("./memoryRecall");
     const result = await loadMemories(db, { userId, botId: null });
-    return result.memories.map((m) => m.content.trim()).filter(Boolean);
+    return result.memories.map((m) => stripRulePrefix(m.content).trim()).filter(Boolean);
   } catch {
     return [];
   }

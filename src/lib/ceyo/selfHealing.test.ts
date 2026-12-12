@@ -99,3 +99,72 @@ describe("huge stored history regression (Dec 12 poisoned conversation)", () => 
     dropOrphanTools(msgs);
   });
 });
+
+import {
+  BIG_TASK_PLAN_DIRECTIVE,
+  PLANNING_RULES,
+  STEER_PLAN_NOTE,
+  alternativeRouteDirective,
+  askGateRejection,
+  looksLikeGiveUp,
+  toolRoute,
+} from "./selfHealing";
+
+describe("ask gate (item 1: ask only when the answer changes the outcome)", () => {
+  it("rejects a technical ask once, then allows the handoff", () => {
+    const q = "Please provide the chat_id so I can call getUpdates.";
+    expect(askGateRejection(q, 0, false)).toContain("find yourself");
+    expect(askGateRejection(q, 0, true)).toBeNull();
+  });
+  it("rejects a second ask in the same run once", () => {
+    expect(askGateRejection("Which colour do you prefer?", 1, false)).toContain("already asked once");
+    expect(askGateRejection("Which colour do you prefer?", 1, true)).toBeNull();
+  });
+  it("allows a first outcome-changing ask", () => {
+    expect(askGateRejection("Send the 500 EGP to Ahmed or to Sara?", 0, false)).toBeNull();
+  });
+  it("planning rules carry the outcome test, defaults and batching", () => {
+    expect(PLANNING_RULES).toContain("ONLY when the answer would change the outcome");
+    expect(PLANNING_RULES).toContain("sensible default");
+    expect(PLANNING_RULES).toContain("batch every open question into ONE ask_user");
+    expect(PLANNING_RULES).toContain("at least 2 distinct routes");
+  });
+});
+
+describe("alternatives on failure (item 6)", () => {
+  it("maps each failing route to a different route", () => {
+    expect(alternativeRouteDirective("browser")).toContain("read_url");
+    expect(alternativeRouteDirective("read_url")).toContain("browser");
+    expect(alternativeRouteDirective("request_integration_action")).toContain("connect_app");
+    expect(alternativeRouteDirective("run_code")).toContain("different approach");
+    expect(alternativeRouteDirective("apify_run")).toContain("different Actor");
+  });
+  it("counts distinct routes, not distinct tool names", () => {
+    expect(toolRoute("browser")).not.toBe(toolRoute("read_url"));
+    expect(toolRoute("web_search")).toBe(toolRoute("news_search"));
+    expect(toolRoute("apify_search")).toBe(toolRoute("apify_run"));
+  });
+  it("detects give-up / hand-back finals in English and Arabic", () => {
+    expect(looksLikeGiveUp("I couldn't complete that, please try again later.")).toBe(true);
+    expect(looksLikeGiveUp("مقدرتش أكمل المهمة دي")).toBe(true);
+    expect(looksLikeGiveUp("Done — the price is 54,999 EGP.")).toBe(false);
+  });
+  it("peek reports giveUp without mutating the tracker", () => {
+    const t = createFailureTracker();
+    t.record("browser", { url: "x" }, false);
+    t.record("browser", { url: "x" }, false);
+    expect(t.peek("browser", { url: "x" })).toEqual({ attempt: 2, giveUp: false });
+    t.record("browser", { url: "x" }, false);
+    expect(t.peek("browser", { url: "x" }).giveUp).toBe(true);
+    expect(t.peek("browser", { url: "y" }).giveUp).toBe(false);
+  });
+});
+
+describe("steering + big-task plan (item 2)", () => {
+  it("directives require a short update_plan", () => {
+    expect(BIG_TASK_PLAN_DIRECTIVE).toContain("update_plan");
+    expect(BIG_TASK_PLAN_DIRECTIVE).toContain("3-5");
+    expect(STEER_PLAN_NOTE).toContain("update_plan now");
+    expect(STEER_PLAN_NOTE).toContain("steer this same task");
+  });
+});

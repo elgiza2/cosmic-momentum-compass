@@ -52,7 +52,7 @@ export async function collectTasks(
     .order("updated_at", { ascending: false })
     .limit(30);
   const label: Record<string, [string, string]> = {
-    running: ["in progress", "شغالة"], queued: ["queued", "في الانتظار"],
+    running: ["in progress", "شغالة"], queued: ["in progress", "شغالة"],
     waiting_user: ["waiting for you", "مستنية ردك"], tracked: ["in progress", "بتتقدم"],
     tracked_waiting: ["waiting for you", "مستنية ردك"],
     completed: ["finished", "خلصت"], failed: ["failed, needs a look", "وقفت ومحتاجة نظرة"],

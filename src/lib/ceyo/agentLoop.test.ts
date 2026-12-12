@@ -98,3 +98,110 @@ describe("steerable execution", () => {
     expect(request.messages[0].content).toContain("كلمني بالمصري يا صاحبي");
   });
 });
+describe("ask/plan/give-up gates (items 1, 2, 6)", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  const toolDef = (name: string) => ({ type: "function", function: { name, parameters: { type: "object", properties: {} } } });
+  const call = (id: string, name: string, args: object) => reply({ tool_calls: [{ index: 0, id, function: { name, arguments: JSON.stringify(args) } }] });
+
+  it("rejects a technical ask_user once without showing a card, then continues", async () => {
+    vi.stubEnv("CEREBRAS_API_KEY", "test-only");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const askRun = vi.fn(async () => "Question shown.");
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(call("a1", "ask_user", { question: "Please provide the chat_id so I can call getUpdates.", options: ["x"] }))
+      .mockResolvedValueOnce(reply({ content: "Found it myself and finished." }));
+    vi.stubGlobal("fetch", fetcher);
+    const events: Record<string, unknown>[] = [];
+    const result = await runAgentLoop("Partner", [{ role: "user", content: "the telegram thing" }], (e) => events.push(e), new AbortController().signal, async () => [], {
+      extras: [{ name: "ask_user", def: toolDef("ask_user"), run: askRun }],
+    });
+    expect(askRun).not.toHaveBeenCalled();
+    expect(events.some((e) => (e.part as any)?.tool_name === "ask_user")).toBe(false);
+    expect(result).toContain("Found it myself");
+    const second = JSON.parse(fetcher.mock.calls[1][1].body);
+    expect(second.messages.some((m: any) => typeof m.content === "string" && m.content.includes("Not asked: that is a technical detail"))).toBe(true);
+  });
+
+  it("forces update_plan before other tools on big work (step 0)", async () => {
+    vi.stubEnv("CEREBRAS_API_KEY", "test-only");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const searchRun = vi.fn(async () => "results");
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(call("s1", "web_search", { query: "shops" }))
+      .mockResolvedValueOnce(call("p1", "update_plan", { steps: ["Design", "Pages", "Publish"] }))
+      .mockResolvedValueOnce(call("s2", "web_search", { query: "shops" }))
+      .mockResolvedValueOnce(reply({ content: "Site is ready." }))
+      .mockResolvedValueOnce(reply({ content: "Site is ready." }));
+    vi.stubGlobal("fetch", fetcher);
+    const events: Record<string, unknown>[] = [];
+    const result = await runAgentLoop("Partner", [{ role: "user", content: "Build a website for my shop" }], (e) => events.push(e), new AbortController().signal, async () => [], {
+      extras: [{ name: "web_search", def: toolDef("web_search"), run: searchRun }],
+    });
+    expect(searchRun).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.type === "agent.plan")).toBe(true);
+    expect(result).toContain("Site is ready");
+    const second = JSON.parse(fetcher.mock.calls[1][1].body);
+    expect(second.messages.some((m: any) => typeof m.content === "string" && m.content.includes("starts with a short plan"))).toBe(true);
+  });
+
+  it("sends a give-up final back for a second route after a tool failure", async () => {
+    vi.stubEnv("CEREBRAS_API_KEY", "test-only");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const readRun = vi.fn(async () => "Price: 10");
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(call("b1", "browser", { action: "read", url: "https://example.com" }))
+      .mockResolvedValueOnce(reply({ content: "I couldn't complete that, please try again later." }))
+      .mockResolvedValueOnce(call("r1", "read_url", { url: "https://example.com" }))
+      .mockResolvedValueOnce(reply({ content: "The price is 10." }))
+      .mockResolvedValueOnce(reply({ content: "The price is 10." }));
+    vi.stubGlobal("fetch", fetcher);
+    const result = await runAgentLoop("Partner", [{ role: "user", content: "Check the price" }], () => {}, new AbortController().signal, async () => [], {
+      extras: [
+        { name: "browser", def: toolDef("browser"), run: async () => { throw new Error("browser down"); } },
+        { name: "read_url", def: toolDef("read_url"), run: readRun },
+      ],
+    });
+    expect(readRun).toHaveBeenCalledTimes(1);
+    expect(result).toContain("price is 10");
+    const third = JSON.parse(fetcher.mock.calls[2][1].body);
+    expect(third.messages.some((m: any) => typeof m.content === "string" && m.content.includes("only tried 1 route"))).toBe(true);
+    // The browser failure itself carried the mapped alternative route.
+    expect(third.messages.some((m: any) => typeof m.content === "string" && m.content.includes("Alternative route"))).toBe(true);
+  });
+
+  it("refuses an exact repeat after repeated failures, with an alternative", async () => {
+    vi.stubEnv("CEREBRAS_API_KEY", "test-only");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const flaky = vi.fn(async () => { throw new Error("nope"); });
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(call("f1", "flaky_tool", { x: 1 }))
+      .mockResolvedValueOnce(call("f2", "flaky_tool", { x: 1 }))
+      .mockResolvedValueOnce(call("f3", "flaky_tool", { x: 1 }))
+      .mockResolvedValueOnce(call("f4", "flaky_tool", { x: 1 }))
+      .mockResolvedValueOnce(reply({ content: "Here is what I found another way." }))
+      .mockResolvedValueOnce(reply({ content: "Here is what I found another way." }));
+    vi.stubGlobal("fetch", fetcher);
+    const result = await runAgentLoop("Partner", [{ role: "user", content: "Check the thing" }], () => {}, new AbortController().signal, async () => [], {
+      extras: [{ name: "flaky_tool", def: toolDef("flaky_tool"), run: flaky }],
+    });
+    expect(flaky).toHaveBeenCalledTimes(3);
+    expect(result).toContain("another way");
+    const fifth = JSON.parse(fetcher.mock.calls[4][1].body);
+    expect(fifth.messages.some((m: any) => typeof m.content === "string" && m.content.includes("already failed 3 times"))).toBe(true);
+  });
+
+  it("steer injection tells the model to update the plan, user words last", async () => {
+    vi.stubEnv("CEREBRAS_API_KEY", "test-only");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(reply({ content: "Working on it." }))
+      .mockResolvedValueOnce(reply({ content: "Adjusted." }));
+    vi.stubGlobal("fetch", fetcher);
+    const poll = vi.fn().mockResolvedValueOnce(["Make it blue instead"]).mockResolvedValue([]);
+    await runAgentLoop("Partner", [{ role: "user", content: "Hello" }], () => {}, new AbortController().signal, poll);
+    const second = JSON.parse(fetcher.mock.calls[1][1].body);
+    const userTexts = second.messages.filter((m: any) => m.role === "user").map((m: any) => m.content);
+    expect(userTexts.some((t: string) => t.includes("update_plan now"))).toBe(true);
+    expect(userTexts[userTexts.length - 1]).toBe("Make it blue instead");
+  });
+});

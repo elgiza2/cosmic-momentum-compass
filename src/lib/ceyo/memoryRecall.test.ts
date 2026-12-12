@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadMemories, memoryBlock, rankMemories, type MemoryRow } from "./memoryRecall";
-import { extractFacts, isSafeFact, memoryAutoExtractCommand, saveExtractedFacts } from "./factExtract";
+import { loadMemories, memoryBlock, parseRuleContent, rankMemories, selectRules, type MemoryRow } from "./memoryRecall";
+import { extractCorrections, extractFacts, isSafeFact, memoryAutoExtractCommand, saveCorrections, saveExtractedFacts } from "./factExtract";
 
 const rows = (n: number): MemoryRow[] =>
   Array.from({ length: n }, (_, i) => ({ content: `fact number ${n - i}`, bot_id: null, created_at: `2026-12-${String(n - i).padStart(2, "0")}` }));
@@ -149,5 +149,120 @@ describe("saveExtractedFacts", () => {
     expect(res).toEqual({ saved: 1, skipped: 1, degraded: true });
     expect(inserts).toHaveLength(2); // rich attempt + legacy fallback
     expect(inserts[1]).not.toHaveProperty("source");
+  });
+});
+
+describe("item 11: correction learning", () => {
+  it("extracts Arabic corrections and directives as rules with topics", () => {
+    const a = extractCorrections("لا مش القهوة، الصح الشاي");
+    expect(a).toHaveLength(1);
+    expect(a[0].kind).toBe("rule");
+    expect(a[0].content).toContain("الشاي");
+    expect(a[0].replaces).toContain("القهوة");
+    expect(extractCorrections("متعملش كده تاني")[0].kind).toBe("rule");
+    expect(extractCorrections("دايماً كلمني بالعربي")[0].topic).toBe("language");
+    expect(extractCorrections("كلمني بالمصري بس")[0].topic).toBe("language");
+    expect(extractCorrections("ناديني يا حمزة")[0].topic).toBe("addressing");
+    const name = extractCorrections("اسمي مش أحمد، اسمي حمزة");
+    expect(name[0].topic).toBe("name");
+    expect(name[0].content).toContain("حمزة");
+    // The wrong value never also becomes a plain fact.
+    const facts = extractFacts("اسمي مش أحمد، اسمي حمزة");
+    expect(facts.some((f) => f.kind === "person")).toBe(false);
+    expect(facts[0].kind).toBe("rule");
+  });
+
+  it("extracts English corrections and directives as rules with topics", () => {
+    const a = extractCorrections("No, not coffee, it's tea");
+    expect(a[0].kind).toBe("rule");
+    expect(a[0].content).toContain("tea");
+    expect(extractCorrections("Never send long messages again")[0].kind).toBe("rule");
+    expect(extractCorrections("Always reply in Arabic")[0].topic).toBe("language");
+    expect(extractCorrections("Speak to me in English")[0].topic).toBe("language");
+    expect(extractCorrections("Call me Hamza")[0].topic).toBe("addressing");
+    expect(extractCorrections("What is my name?")).toEqual([]);
+    expect(extractCorrections("my password is hunter2, always reply in Arabic")).toEqual([]);
+  });
+
+  /** Stateful agent_memories fake for correction saving. */
+  function memoryStore(seed: MemoryRow[]) {
+    const rows = [...seed];
+    const db = {
+      from: () => {
+        const q: any = {};
+        let op = "select";
+        let patch: any = null;
+        const filters: ((r: MemoryRow) => boolean)[] = [];
+        q.select = () => q;
+        q.eq = (c: string, v: unknown) => { filters.push((r: any) => r[c] === v); return q; };
+        q.order = () => q;
+        q.limit = async () => ({ data: rows.filter((r) => filters.every((f) => f(r))), error: null });
+        q.insert = (row: any) => { op = "insert"; patch = row; return q; };
+        q.delete = () => { op = "delete"; return q; };
+        q.single = async () => {
+          const row = { id: `m${rows.length + 1}`, created_at: new Date().toISOString(), ...patch };
+          rows.unshift(row);
+          return { data: row, error: null };
+        };
+        q.then = (resolve: (v: unknown) => void) => {
+          if (op === "delete") {
+            const hit = rows.filter((r) => filters.every((f) => f(r)));
+            for (const r of hit) rows.splice(rows.indexOf(r), 1);
+            return Promise.resolve({ data: hit, error: null }).then(resolve);
+          }
+          return Promise.resolve({ data: null, error: null }).then(resolve);
+        };
+        return q;
+      },
+    };
+    return { db, rows };
+  }
+
+  it("saveCorrections inserts the rule and supersedes same-topic rules + contradictory facts", async () => {
+    const { db, rows } = memoryStore([
+      { id: "old-rule", user_id: "u1", content: "[rule:language] كلمني بالإنجليزي", kind: "rule", bot_id: null } as MemoryRow,
+      { id: "old-fact", user_id: "u1", content: "المستخدم بيفضل الكلام بالإنجليزي", kind: "preference", bot_id: null } as MemoryRow,
+      { id: "keep", user_id: "u1", content: "المستخدم بيحب الشاي", kind: "preference", bot_id: null } as MemoryRow,
+    ]);
+    const res = await saveCorrections(db as never, {
+      userId: "u1", conversationId: "c1",
+      corrections: [{ content: "كلمني بالعربي", kind: "rule", topic: "language" }],
+    });
+    expect(res.saved).toBe(1);
+    expect(res.superseded).toBe(2);
+    expect(rows.map((r) => r.id)).toContain("keep");
+    expect(rows.map((r) => r.id)).not.toContain("old-rule");
+    expect(rows.map((r) => r.id)).not.toContain("old-fact");
+    const rule = rows.find((r) => r.kind === "rule")!;
+    expect(parseRuleContent(rule.content)).toEqual({ topic: "language", text: "كلمني بالعربي" });
+    // Saving the same correction again dedupes.
+    const again = await saveCorrections(db as never, {
+      userId: "u1", corrections: [{ content: "كلمني بالعربي", kind: "rule", topic: "language" }],
+    });
+    expect(again.saved).toBe(0);
+    expect(again.skipped).toBe(1);
+  });
+
+  it("rules are injected first with their own budget, prefix stripped, superseded excluded", async () => {
+    const ruleRows: MemoryRow[] = [
+      { id: "r2", content: "[rule:language] كلمني بالعربي", kind: "rule", bot_id: null },
+      { id: "r1", content: "[rule:language] كلمني بالإنجليزي", kind: "rule", bot_id: null },
+      { id: "r3", content: "[rule:addressing] ناديني يا حمزة", kind: "rule", bot_id: null },
+    ];
+    expect(selectRules(ruleRows).map((r) => r.id)).toEqual(["r2", "r3"]);
+    const block = memoryBlock([...ruleRows, { content: "المستخدم بيحب الشاي", kind: "preference" }]);
+    expect(block).toContain("# User rules — must follow; newest wins; override older messages/facts");
+    expect(block).toContain("- كلمني بالعربي");
+    expect(block).not.toContain("[rule:");
+    expect(block).not.toContain("بالإنجليزي");
+    expect(block.indexOf("User rules")).toBeLessThan(block.indexOf("بيحب الشاي"));
+
+    // loadMemories: rules fetched separately, excluded from the fact cap.
+    const manyFacts = rows(50);
+    const { db } = fakeDb([...ruleRows, ...manyFacts]);
+    const res = await loadMemories(db, { userId: "u1", botId: "bot-a", query: "" });
+    expect(res.rules.map((r) => r.id)).toEqual(["r2", "r3"]);
+    expect(res.memories.filter((m) => m.kind !== "rule")).toHaveLength(40);
+    expect(res.block).toContain("# User rules");
   });
 });

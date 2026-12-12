@@ -291,45 +291,45 @@ export async function runTeamParallel<T extends TeamMember>(
   return { results, budget, peakConcurrency: peak };
 }
 
-/** Honest final report: what got done, what did not, measured cost. Plain
- * friend text, in the user's language, no PASS, no invented success. */
+/** Honest final report in plain friend words: the combined result and,
+ * when something did not finish, one plain note. How the work was divided
+ * internally (who did what, counts, cost, budget) is silent — it never
+ * reaches the user. `budget` stays in the signature for callers; it is
+ * internal accounting only and is never printed. No PASS, no invented
+ * success. */
 export function composeTeamReport<T extends TeamMember>(
   results: TeamItemResult<T>[],
   opts: { arabic?: boolean; budget?: TeamBudget } = {},
 ): string {
   const ar = opts.arabic ?? false;
-  const done = results.filter((r) => r.status === "done");
-  const notDone = results.filter((r) => r.status !== "done");
-  const steps = results.reduce((n, r) => n + r.steps, 0);
-  const lines: string[] = [];
-  lines.push(ar ? `تم (${done.length}/${results.length}):` : `Done (${done.length}/${results.length}):`);
-  for (const r of done) lines.push(`- ${r.member.name}: ${r.text.slice(0, 400)}`);
-  if (!done.length) lines.push(ar ? "- لسه مفيش حاجة خلصت." : "- Nothing finished yet.");
-  if (notDone.length) {
-    lines.push(ar ? "لم يتم:" : "Not done:");
-    for (const r of notDone) {
-      const why = r.status === "pass" ? (ar ? "معندوش إضافة مفيدة هنا" : "had nothing useful to add")
-        : r.status === "skipped_budget" ? (ar ? "ميزانية الفريق خلصت قبل دوره" : "the team budget ran out first")
-        : (ar ? "حصلت مشكلة عنده" : "hit a problem");
-      lines.push(`- ${r.member.name}: ${why}${r.error && r.status === "failed" ? ` (${r.error.slice(0, 120)})` : ""}`);
-    }
+  const done = results.filter((r) => r.status === "done" && r.text.trim());
+  // A PASS is "nothing to add", not a failure — only real misses are noted.
+  const missed = results.some((r) => r.status === "failed" || r.status === "skipped_budget");
+  const parts = done.map((r) => r.text.trim().slice(0, 400));
+  if (!parts.length) {
+    parts.push(ar
+      ? "لسه مفيش حاجة خلصت المرة دي، معلش. قول «حاول تاني» وهعيدها."
+      : "Nothing finished this time, sorry. Say “try again” and I’ll redo it.");
+  } else if (missed) {
+    parts.push(ar
+      ? "ملحوظة: في جزء ما كملش المرة دي، لو عايز أكمله قولي «كمل»."
+      : "One note: part of it didn’t finish this time — say “continue” and I’ll finish it.");
   }
-  if (opts.budget) {
-    lines.push(ar
-      ? `التكلفة المقاسة: ${steps} خطوة من ميزانية الفريق (${opts.budget.total}).`
-      : `Measured cost: ${steps} steps of the team budget (${opts.budget.total}).`);
-  }
-  return lines.join("\n");
+  return parts.join("\n\n");
 }
 
-/** Short coordinator update, only at real milestones (start / half / end). */
+/** Short coordinator update, only at real milestones (start / half / end).
+ * How the work is divided internally stays silent: no splitting, no names
+ * announced, no queue or budget words. `names` stays in the signature for
+ * callers and is deliberately unused. */
 export function teamUpdateLine(kind: "started" | "half" | "finished", names: string[], arabic: boolean): string {
+  void names;
   if (arabic) {
-    if (kind === "started") return `تمام، قسمت الشغل على ${names.join(" و")} وبدأنا. هقولك أول ما نخلص.`;
+    if (kind === "started") return "بدأت فيها دلوقتي، هقولك أول ما نخلص.";
     if (kind === "half") return "وصلنا لنص الشغل تقريبًا، مكملين.";
     return "خلصنا، دي النتيجة تحت.";
   }
-  if (kind === "started") return `On it — I split the work between ${names.join(" and ")} and we started. I'll report back when we're done.`;
+  if (kind === "started") return "I’ve started on it now — I’ll tell you as soon as it’s done.";
   if (kind === "half") return "About halfway there, still working.";
   return "Done — the result is below.";
 }

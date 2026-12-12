@@ -6,9 +6,16 @@ export const MAX_SAME_FAILURES = 3;
 /** Tracks repeated failures of the same tool+input so the agent changes approach instead of looping. */
 export function createFailureTracker() {
   const counts = new Map<string, number>();
+  const keyOf = (name: string, args: unknown) => `${name}:${JSON.stringify(args ?? {}).slice(0, 500)}`;
   return {
+    /** Non-mutating look-ahead: has this exact call already failed enough
+     *  times that repeating it verbatim must be refused before it runs? */
+    peek(name: string, args: unknown): { attempt: number; giveUp: boolean } {
+      const attempt = counts.get(keyOf(name, args)) ?? 0;
+      return { attempt, giveUp: attempt >= MAX_SAME_FAILURES };
+    },
     record(name: string, args: unknown, ok: boolean): { attempt: number; note: string | null; giveUp: boolean } {
-      const key = `${name}:${JSON.stringify(args ?? {}).slice(0, 500)}`;
+      const key = keyOf(name, args);
       if (ok) { counts.delete(key); return { attempt: 0, note: null, giveUp: false }; }
       const attempt = (counts.get(key) ?? 0) + 1;
       counts.set(key, attempt);
@@ -236,7 +243,76 @@ export function capToolResultForModel(result: string, max = 12_000): string {
   return `${result.slice(0, head)}\n…[tool output truncated: ${result.length} chars total; narrow the query or read a specific part if you need more]…\n${result.slice(-(max - head))}`;
 }
 
-export const PLANNING_RULES = `Think, act, observe and verify internally until the goal is delivered. Speak naturally like a friend: one short sentence before substantial external work, then separate updates only for real discoveries or a change of approach. Never narrate tools, execution steps/counts or internal provider/fetching costs unless explicitly asked. Ordinary conversation, lookups and short requests need no plan or task card. Only genuinely large multi-part projects or requested checklists use update_plan, with real deliverable names and completion checks. After finishing a plan step, call update_plan again with that step marked [x]. Use the most suitable available tool; do not force simple work into start_long_task. When an action fails, inspect the cause and change approach; never replay a write with an unknown outcome. Verify before claiming completion. Ask only for the user's actual choice, sign-in or required approval. Explain real user purchases and necessary payments honestly. Final answer: the result itself, short and friendly, with descriptively named links/files and unfinished parts stated plainly.`;
+export const PLANNING_RULES = `Think, act, observe and verify internally until the goal is delivered. Speak naturally like a friend: one short sentence before substantial external work, then separate updates only for real discoveries or a change of approach. Never narrate tools, execution steps/counts or internal provider/fetching costs unless explicitly asked. Ordinary conversation, lookups and short requests need no plan or task card. For genuinely large multi-part work, call update_plan FIRST with 3-5 short deliverables (real deliverable names, not tools), then work through it, marking finished steps [x] by calling update_plan again. Use the most suitable available tool; do not force simple work into start_long_task. When an action fails, inspect the cause and switch to a genuinely different route (browser fails -> read_url/web_search/http_request; read_url fails -> browser or another source; a connected app fails -> the service's own site in the browser or connect_app; code fails -> a different approach, not the same code again; an Apify Actor fails -> another Actor or find_tools) — try at least 2 distinct routes before reporting any blocker, and never replay a write with an unknown outcome or repeat an exact call that already failed repeatedly. Verify before claiming completion. Ask the user ONLY when the answer would change the outcome: a different recipient, amount, date, a public or irreversible result, a cost, or a needed sign-in/approval. Everything else: pick a sensible default, mention it in one short line, and keep going. When you truly must ask, batch every open question into ONE ask_user call. Explain real user purchases and necessary payments honestly. Final answer: the result itself, short and friendly, with descriptively named links/files and unfinished parts stated plainly.`;
+
+/** Big multi-part work starts with a short plan, before any other tool. */
+export const BIG_TASK_PLAN_DIRECTIVE = "This is big multi-part work: before any other tool (asking the user or an approval card excepted), call update_plan with 3-5 short deliverables — the real things you will hand over, not tool names or execution steps. Then start on the first one and mark each [x] as it finishes.";
+
+/** Injected with mid-run steering so the plan tracks the user's new words. */
+export const STEER_PLAN_NOTE = "[The user just sent new instructions while you were working — they steer this same task, they are not a new task. Fold them into what you are doing now, drop anything they replaced, and if there is a current plan or this is big multi-part work, call update_plan now with the revised 3-5 deliverables before continuing.]";
+
+/**
+ * Ask-gate: a question is worth interrupting the user for only when the
+ * answer changes the outcome. Technical asks (IDs/code/API details the
+ * agent can find itself) and a second ask in the same run are rejected
+ * once, so the model checks its context / picks a default first; if it
+ * still asks after that, the card goes through (see agentLoop).
+ */
+export function askGateRejection(question: string, asksAlreadyShown: number, gateAlreadyUsed: boolean): string | null {
+  if (gateAlreadyUsed) return null;
+  if (looksLikeTechnicalAsk(question)) {
+    return "Not asked: that is a technical detail you can find yourself. Check what you already have first (earlier messages, saved memories, read_telegram_messages, list_connected_accounts, list_my_bots, read_vault) and use your tools. Only ask again if it truly needs the user's own sign-in, approval, or a choice that changes the recipient, amount, date, public/irreversible outcome or cost — and batch every open question into that one ask_user.";
+  }
+  if (asksAlreadyShown >= 1) {
+    return "Not asked yet: you already asked once in this run. First check the conversation, saved context and tool results, and pick a sensible default for anything that does not change the recipient, amount, date, public/irreversible outcome or cost (mention the default in one line and continue). Only ask again if the answer truly changes the outcome or needs sign-in/approval — and batch every remaining question into that one ask_user.";
+  }
+  return null;
+}
+
+/** Coarse route a tool belongs to, for the distinct-routes ledger: two
+ *  browser failures are one route tried, browser + read_url is two. */
+export function toolRoute(name: string): string {
+  if (name === "browser") return "browser";
+  if (name === "read_url") return "read";
+  if (name === "web_search" || name === "news_search" || name === "search_documents") return "search";
+  if (name === "http_request" || name === "dispatch_webhook") return "http";
+  if (/^apify_/.test(name)) return "apify";
+  if (/integration|connected_accounts|connect_app/.test(name)) return "integration";
+  if (/^(run_code|file_editor|git|grep_code|code_outline|computer)/.test(name)) return "code";
+  return name;
+}
+
+/** Tools that are not a route to the goal (asking, planning, discovery). */
+const NON_ROUTE_TOOLS = new Set(["ask_user", "update_plan", "find_tools", "find_skills", "load_skill"]);
+export const isRouteTool = (name: string) => !NON_ROUTE_TOOLS.has(name);
+
+/**
+ * On a tool failure, the mapped alternative route — injected into the
+ * tool result so the next step switches method instead of retrying the
+ * same way or giving up. Never overrides unknown-effect write safety:
+ * a write whose outcome is unknown still must not repeat.
+ */
+export function alternativeRouteDirective(name: string): string {
+  const route = toolRoute(name);
+  const map: Record<string, string> = {
+    browser: "Alternative route: do not just reopen the same page. Read it without the browser (read_url), search for the same information (web_search/news_search), call the site's public API (http_request), or use an Apify Actor for that platform (apify_search).",
+    read: "Alternative route: open the page in the browser tool instead, or web_search for the same information from a different source and read that. Do not retry the same URL the same way.",
+    search: "Alternative route: reword the search once, then read_url a known page directly, use the browser tool, http_request a public API, or apify_search for a platform Actor. Do not repeat the same query.",
+    http: "Alternative route: read_url or open the page in the browser tool, or find the same data via web_search / a connected app. Do not repeat the identical request.",
+    integration: "Alternative route: do it on the service's own website with the browser tool, or connect_app if the account is not connected yet, or find_tools for another capability. Keep doing every part that does not need that app.",
+    code: "Alternative route: read the actual error, then take a different approach — smaller step, different library/language/tool (file_editor, grep_code, code_outline to inspect first). Do not rerun the same code unchanged.",
+    apify: "Alternative route: apify_search for a different Actor for the same platform/data, or find_tools, or get it via browser/read_url/web_search. Do not rerun the same Actor with the same input.",
+  };
+  return map[route] ?? "Alternative route: switch method — find_tools for a matching capability, or use a different tool/source for the same goal. Do not repeat the identical call, and do not hand the work back to the user.";
+}
+
+/** Final text that gives up / hands the work back after tool failures. */
+export function looksLikeGiveUp(text: string): boolean {
+  if (looksLikeRefusal(text)) return true;
+  const t = text.toLowerCase();
+  return /\b(i (?:couldn'?t|could not|wasn'?t able|was not able|failed to|am unable|can'?t|cannot) (?:complete|finish|do|access|open|reach|get|find|retrieve|send|create|make)|unable to (?:complete|finish|proceed)|please (?:try again later|do it (?:yourself|manually)|open (?:it|the site) yourself)|you(?:'ll| will) need to do (?:it|this) (?:yourself|manually)|i(?:'ll| will) have to (?:stop|give up) here|there(?:'s| is) nothing (?:more|else) i can do)\b/.test(t)
+    || /(مقدرتش (?:أكمل|اكمل|أخلص|اخلص|أعمل|اعمل|أوصل|اوصل)|مش قادر (?:أكمل|اكمل|أخلص|اخلص)|جرّب بنفسك|جرب بنفسك|اعملها بنفسك|للأسف مش هقدر|مش هعرف أكمل|مش هعرف اكمل)/.test(text);
+}
 
 /** The model printed a tool call as text (JSON, XML or harmony syntax) instead of calling it. */
 export function looksLikeFakeToolCall(text: string, toolNames: readonly string[] = []): boolean {

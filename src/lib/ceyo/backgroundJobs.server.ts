@@ -27,7 +27,7 @@ import { JOB_SILENCE_LIMIT_MS } from "./jobHealth";
 import { schedulerSecret } from "./runtimeCredentials.server";
 import { startJobHeartbeat } from "./jobHeartbeat";
 import { disabledTools } from "./botSkills";
-import { botTaskUpdateText, compareQueuedTasks, detectActionRequest, ledgerReport, taskLang, toolLedgerFromEvents } from "./taskReliability";
+import { botTaskUpdateText, compareQueuedTasks, completionGate, detectActionRequest, isGateReplacedText, ledgerReport, taskLang, toolLedgerFromEvents, type ToolRecord } from "./taskReliability";
 import { postBotTaskUpdate, taskRegistryReady } from "./taskRegistry.server";
 
 export const JOB_SLICE_MAX_STEPS = 15;
@@ -146,14 +146,14 @@ async function notifyCompleted(db: Db, job: JobRow, text: string): Promise<void>
  * gets the partial result + ledger report in the chat, with a push —
  * never a silent hang and never a fake "completed".
  */
-async function deliverFinal(db: Db, job: JobRow, text: string, transcript: LoopEvent[], providerInfo?: { provider: string; model: string }, status: "completed" | "failed" = "completed", origin?: string): Promise<boolean> {
+async function deliverFinal(db: Db, job: JobRow, text: string, transcript: LoopEvent[], providerInfo?: { provider: string; model: string }, status: "completed" | "failed" = "completed", origin?: string, opts: { error?: string; taskUpdate?: string } = {}): Promise<boolean> {
   const { error } = await db.from("messages").upsert(
-    { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, transcript: transcript as never, taskUpdate: status === "completed" ? "completed" : "completed_partial", ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } },
+    { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, transcript: transcript as never, taskUpdate: opts.taskUpdate ?? (status === "completed" ? "completed" : "completed_partial"), ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } },
     { onConflict: "id", ignoreDuplicates: true },
   );
   if (error) throw new Error(error.message);
   const { data: claimed, error: stateError } = await db.from("agent_jobs")
-    .update({ status, result: text, error: status === "failed" ? "budget_exhausted" : null, lease_until: null, notified_at: nowIso(), updated_at: nowIso() })
+    .update({ status, result: text, error: status === "failed" ? (opts.error ?? "budget_exhausted") : null, lease_until: null, notified_at: nowIso(), updated_at: nowIso() })
     .eq("id", job.id).eq("status", "running").is("notified_at", null).select("id").maybeSingle();
   if (stateError) throw new Error("Could not save task completion");
   await db.from("conversations").update({ updated_at: nowIso() }).eq("id", job.conversation_id);
@@ -195,6 +195,27 @@ function cappedTranscript(events: LoopEvent[]): LoopEvent[] {
     }
     return event;
   });
+}
+
+
+/**
+ * Completion-gate verdict for a finished background answer. The loop
+ * already gates with its full ledger; here we (a) recognise the gate's
+ * no-evidence replacement text and (b) re-check semantically against
+ * the transcript ledger (JSON failures / approval cards the loop's
+ * status-only ledger cannot see). Blocked = deliver as FAILED with the
+ * honest note, never completed, and no finished notice (no completion
+ * email/call/done push). An empty ledger trusts the loop's own gate.
+ */
+function gateBackgroundFinal(job: JobRow, text: string, transcript: LoopEvent[], outcomeLedger?: ToolRecord[]): { blocked: boolean; text: string } {
+  const lang = taskLang(job.goal || "");
+  if (isGateReplacedText(text)) return { blocked: true, text };
+  const ledger = toolLedgerFromEvents(transcript as never);
+  const effective = ledger.length ? ledger : (outcomeLedger ?? []);
+  if (!effective.length) return { blocked: false, text };
+  const gate = completionGate({ text, ledger: effective, actionAsk: true, lang });
+  if (!gate.allowed) return { blocked: true, text: gate.text };
+  return { blocked: false, text: gate.text };
 }
 
 /** One slice of a claimed job; the job row must already be ours (running). */
@@ -303,7 +324,12 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
     if (outcome.done) {
       const text = outcome.text.trim();
       if (!text) throw new Error("No completed answer");
-      await deliverFinal(db, job, text, cappedTranscript(transcript), outcome.provider ? { provider: outcome.provider, model: outcome.model ?? "" } : undefined, "completed", origin);
+      const gated = gateBackgroundFinal(job, text, transcript, outcome.toolLedger);
+      if (gated.blocked) {
+        await deliverFinal(db, job, gated.text, cappedTranscript(transcript), outcome.provider ? { provider: outcome.provider, model: outcome.model ?? "" } : undefined, "failed", origin, { error: "completion_gate_no_evidence", taskUpdate: "failed" });
+        return "failed";
+      }
+      await deliverFinal(db, job, gated.text, cappedTranscript(transcript), outcome.provider ? { provider: outcome.provider, model: outcome.model ?? "" } : undefined, "completed", origin);
       return "completed";
     }
     const paused = outcome as Extract<LoopSliceOutcome, { done: false }>;
@@ -370,6 +396,19 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
     if (saved) await triggerJob(origin, job.id);
     return "slice_done";
   } catch (error) {
+    // Every model source is down: never fail the task for that. Requeue
+    // for the soonest breaker expiry (bounded), tell the user plainly via
+    // the bot's own update, and do not burn a retry attempt.
+    const { isAllProvidersDown } = await import("./providerFailover");
+    if (isAllProvidersDown(error)) {
+      const delayMs = Math.min(30 * 60_000, Math.max(60_000, error.retryAfterMs ?? 5 * 60_000));
+      const { data: moved } = await db.from("agent_jobs").update({
+        status: "queued", next_run_at: new Date(Date.now() + delayMs).toISOString(),
+        lease_until: null, error: "waiting:providers_down", updated_at: nowIso(),
+      }).eq("id", job.id).eq("status", "running").select("id").maybeSingle();
+      if (moved) await postBotTaskUpdate(db, job, "waiting", { detail: "quota", push: true });
+      return "retry_queued";
+    }
     const attempts = (Number.isFinite(job.attempts) ? Number(job.attempts) : 0) + 1;
     const { count: unknownEffects } = await db.from("agent_job_effects")
       .select("id", { count: "exact", head: true }).eq("job_id", job.id).eq("status", "started");
@@ -465,21 +504,31 @@ async function runJobLegacy(db: Db, jobId: string): Promise<string> {
     );
     const waiting = needsBrowserLogin(transcript);
     if (!text.trim() && !waiting) throw new Error("No completed answer");
+    // Same completion gate as sliced mode: a no-evidence claim delivers
+    // as failed with the honest note — no finished push/call below.
+    const gated = waiting ? { blocked: false, text } : gateBackgroundFinal(job, text, transcript);
+    const finalText = gated.text;
     const { error } = await db.from("messages").upsert(
-      { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: text, metadata: { fromJob: job.id, transcript: transcript as never, ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } },
+      { id: job.id, user_id: job.user_id, conversation_id: job.conversation_id, bot_id: job.bot_id, role: "assistant", content: finalText, metadata: { fromJob: job.id, transcript: transcript as never, ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } },
       { onConflict: "id", ignoreDuplicates: true },
     );
     if (error) throw new Error(error.message);
-    const { error: stateError } = await db.from("agent_jobs").update({ status: waiting ? "failed" : "completed", result: text, error: waiting ? "Sign-in required; send the task again after login" : null }).eq("id", job.id).eq("status", "running");
+    const failed = waiting || gated.blocked;
+    const { error: stateError } = await db.from("agent_jobs").update({ status: failed ? "failed" : "completed", result: finalText, error: waiting ? "Sign-in required; send the task again after login" : gated.blocked ? "completion_gate_no_evidence" : null }).eq("id", job.id).eq("status", "running");
     if (stateError) throw new Error("Could not save task completion");
     await db.from("conversations").update({ updated_at: nowIso() }).eq("id", job.conversation_id);
     if (waiting) return "login_required";
+    if (gated.blocked) {
+      const { sendPhonePush } = await import("./phonePush.server");
+      await sendPhonePush(job.user_id, { kind: "message", id: job.id, botName: "Ceyo", text: finalText.slice(0, 600), path: job.bot_id ? "/?chat=" + encodeURIComponent("bot:" + job.bot_id) : "/" }).catch(() => undefined);
+      return "failed";
+    }
     // Reach the phone even when the app is closed; the in-app watcher covers open sessions.
     const { data: bot } = job.bot_id ? await db.from("bots").select("name").eq("id", job.bot_id).maybeSingle() : { data: null };
     const { sendPhonePush } = await import("./phonePush.server");
-    await sendPhonePush(job.user_id, { kind: "message", id: job.id, botName: bot?.name || "Ceyo", text, path: job.bot_id ? "/?chat=" + encodeURIComponent("bot:" + job.bot_id) : "/" });
+    await sendPhonePush(job.user_id, { kind: "message", id: job.id, botName: bot?.name || "Ceyo", text: finalText, path: job.bot_id ? "/?chat=" + encodeURIComponent("bot:" + job.bot_id) : "/" });
     // Ring the user the moment the task is done; the bot opens the call with the result.
-    const { error: callError } = await db.from("agent_calls").upsert({ id: job.id, user_id: job.user_id, bot_id: job.bot_id, conversation_id: job.conversation_id, kind: "voice", status: "ringing", reason: `You finished the task the user gave you: "${job.goal.slice(0, 200)}". Tell them it's done and summarize the result briefly: ${text.slice(0, 900)}` }, { onConflict: "id", ignoreDuplicates: true });
+    const { error: callError } = await db.from("agent_calls").upsert({ id: job.id, user_id: job.user_id, bot_id: job.bot_id, conversation_id: job.conversation_id, kind: "voice", status: "ringing", reason: `You finished the task the user gave you: "${job.goal.slice(0, 200)}". Tell them it's done and summarize the result briefly: ${finalText.slice(0, 900)}` }, { onConflict: "id", ignoreDuplicates: true });
     if (callError) console.error("Task finished, but its completion call could not be saved");
     return "completed";
   } catch (e) {

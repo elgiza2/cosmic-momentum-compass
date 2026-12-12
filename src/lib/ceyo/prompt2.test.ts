@@ -31,7 +31,8 @@ describe("agentPrompt", () => {
     expect(prompt).toContain("Use create_routine only for genuinely recurring requests");
   });
   it("includes the ask_user guidance", () => {
-    expect(prompt).toContain("When you need the user to choose between options, call the ask_user tool");
+    expect(prompt).toContain("batch every open question into ONE ask_user call");
+    expect(prompt).toContain("ask ONLY when the answer would change the outcome");
     expect(prompt).toContain("never write the choices as JSON, a code block or a list in your reply text");
   });
   it("injects per-bot instructions as the specialization", () => {

@@ -431,7 +431,7 @@ describe("PLANNING_RULES", () => {
     "update_plan",
     "Never narrate tools",
     "Verify before claiming completion",
-    "Ask only for the user's actual choice",
+    "Ask the user ONLY when the answer would change the outcome",
   ])("contains %j", (phrase) => {
     expect(PLANNING_RULES).toContain(phrase);
   });

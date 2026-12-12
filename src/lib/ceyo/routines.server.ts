@@ -30,7 +30,8 @@ export async function executeRoutine(db: SupabaseClient, routine: DueRoutine, ru
   const { loadMemories } = await import("./memoryRecall");
   const memoryResult = await loadMemories(db, { userId: routine.user_id, botId: conv.bot_id, query: routine.goal });
   if (memoryResult.error) throw new Error(memoryResult.error);
-  const memory = memoryResult.memories.map((m) => ({ content: m.content }));
+  const { stripRulePrefix } = await import("./memoryRecall");
+  const memory = memoryResult.memories.map((m) => ({ content: stripRulePrefix(m.content) }));
   const { data: bot } = conv.bot_id ? await db.from("bots").select("name,instructions").eq("id", conv.bot_id).eq("owner_id", routine.user_id).maybeSingle() : { data: null };
   // The routine's stored time zone (best effort: the column only exists after the 2026-12-07 migration; a failed lookup falls back to UTC, never breaks the run).
   let routineTz: string | undefined;
