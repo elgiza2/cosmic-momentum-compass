@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, ChevronLeft, LogOut, UserRoundPlus, UsersRound, Bot, X, AtSign, Check, MoreHorizontal, Trash2, Ban, Reply, Link2, Paperclip, FileText, Copy, CheckCheck, Pencil, Flag } from "lucide-react";
 import { describeAttachments, parseAttachments, uploadPeopleFile, useAttachmentUrl, withAttachments, type PeopleAttachment } from "@/lib/people/peopleMedia";
 import { useSwipeReply } from "@/hooks/useSwipeReply";
+import { debounced } from "@/lib/realtimeGuard";
 import { quoteFor, splitReply, withReply } from "@/lib/chat/replyQuote";
 import { askConfirm } from "@/components/common/CeyoConfirm";
 import { FormattedAnswer } from "@/components/chat/FormattedAnswer";
@@ -24,6 +25,8 @@ import { transcribeRecording } from "@/lib/audio/voiceClient";
 import "@/styles/ceyo.css";
 import "@/styles/chat-comfort.css";
 import { hasFinePointer, isMultiline, shouldSendOnEnter } from "../chatComfort";
+import { clampWindowStart, createTapGuard, expandWindowStart, initialWindowStart } from "@/lib/chat/chatStability";
+import { WifiOff, RotateCcw } from "lucide-react";
 import "@/styles/people.css";
 
 function PersonAvatar({ person, size = 36 }: { person?: PersonInfo | null; size?: number }) {
@@ -79,16 +82,17 @@ export function PeopleSection({ lang, agents, active, onOpen }: { lang: HubLang;
       }));
       if (alive) setGroupBots(Object.fromEntries(entries));
     }).catch(() => {});
+    const loadSoon = debounced(() => void load(), 500, 2_500);
     void myUserId().then((id) => {
       if (!alive) return; setMe(id); void load();
-      channel = supabase.channel(`people-list-${Math.random().toString(36).slice(2)}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "people_messages" }, () => void load())
-        .on("postgres_changes", { event: "*", schema: "public", table: "people_thread_members", filter: `user_id=eq.${id}` }, () => void load())
-        .on("postgres_changes", { event: "*", schema: "public", table: "people_threads" }, () => void load()).subscribe();
+      channel = supabase.channel(`people-list-${id}-${Math.random().toString(36).slice(2)}`)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "people_messages" }, loadSoon)
+        .on("postgres_changes", { event: "*", schema: "public", table: "people_thread_members", filter: `user_id=eq.${id}` }, loadSoon)
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "people_threads" }, loadSoon).subscribe();
     }).catch(() => {});
-    const onChange = () => void load();
+    const onChange = () => loadSoon();
     window.addEventListener("ceyo-people-changed", onChange);
-    return () => { alive = false; window.removeEventListener("ceyo-people-changed", onChange); if (channel) void supabase.removeChannel(channel); };
+    return () => { alive = false; loadSoon.cancel(); window.removeEventListener("ceyo-people-changed", onChange); if (channel) void supabase.removeChannel(channel); };
   }, []);
   return <><PendingGroupInvitation onJoined={onOpen} />{threads.length > 0 && <section className="hub-category pp-section">
     <div className="hub-category-title"><span>{ar ? "الناس" : "People"}</span></div>
@@ -225,7 +229,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
   const swipe = useSwipeReply<PeopleMessage>((m) => { setReplyTo(m); textarea.current?.focus(); });
   const scroller = useRef<HTMLDivElement>(null);
   const latestRef = useRef("");
-  useEffect(() => { const last = messages[messages.length - 1]?.created_at; if (last) { latestRef.current = last; writeThread(threadId, messages); } }, [messages, threadId]);
+  useEffect(() => { const last = [...messages].reverse().find((m) => m.delivery !== "failed")?.created_at; if (last) latestRef.current = last; writeThread(threadId, messages); }, [messages, threadId]);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [pending, setPending] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -233,6 +237,10 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
   const [listening, setListening] = useState(false);
   const [multiline, setMultiline] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [connection, setConnection] = useState<"online" | "offline" | "reconnecting">(() => (navigator.onLine === false ? "offline" : "online"));
+  const sendGuard = useRef(createTapGuard(700));
+  const changeGuard = useRef(createTapGuard(700));
+  const [win, setWin] = useState<{ key: string; start: number | null }>({ key: "", start: null });
 
   const markVisibleRead = () => {
     const el = scroller.current;
@@ -276,14 +284,22 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "people_threads", filter: `id=eq.${threadId}` }, () => { void peopleApi.thread(threadId).then((t) => alive && setThread(t)); })
       .on("postgres_changes", { event: "*", schema: "public", table: "people_thread_members", filter: `thread_id=eq.${threadId}` }, (p: any) => { const row = p.new as { user_id?: string; last_read_at?: string }; if (row?.user_id && row.last_read_at) setReadState((c) => ({ ...c, ...Object.fromEntries([[row.user_id, row.last_read_at]]) })); void reloadInfo(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "people_reactions", filter: `thread_id=eq.${threadId}` }, () => { void peopleApi.reactions(threadId).then((r) => alive && setReactions(r)); })
-      .subscribe((status) => { live = status === "SUBSCRIBED"; if (live) catchUp(); });
+      .subscribe((status) => {
+        live = status === "SUBSCRIBED";
+        if (live) { setConnection("online"); catchUp(); }
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setConnection(navigator.onLine === false ? "offline" : "reconnecting");
+      });
+    const onOnline = () => { setConnection("reconnecting"); catchUp(); };
+    const onOffline = () => setConnection("offline");
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
     // Live updates are the fast path; a light catch-up covers dropped sockets and sleeping tabs.
     const timer = window.setInterval(() => { if (!live) catchUp(); }, 2500);
-    const slow = window.setInterval(() => { catchUp(); if (!document.hidden) loadMeta(); }, 15000);
+    const slow = window.setInterval(() => { if (!live) catchUp(); if (!document.hidden) loadMeta(); }, 30000);
     const onVisible = () => { catchUp(); markVisibleRead(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
-    return () => { alive = false; window.clearInterval(timer); window.clearInterval(slow); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); void supabase.removeChannel(channel); };
+    return () => { alive = false; window.clearInterval(timer); window.clearInterval(slow); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); void supabase.removeChannel(channel); };
   }, [threadId]);
   useEffect(() => {
     const el = scroller.current;
@@ -397,19 +413,34 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
 
   const send = async (followUp?: string) => {
     const typed = (followUp ?? text).trim();
-    if (!followUp) writeDraft(threadId, "");
     const picked = followUp ? [] : pending;
     if ((!typed && !picked.length) || uploading) return;
+    if (!sendGuard.current.claim(`send:${threadId}:${typed}:${picked.length}`)) return;
+    if (!followUp) writeDraft(threadId, "");
     dismissAIContentNotice();
+    let optimisticCreated = false;
     const quoted = followUp ? null : replyTo;
     setText(""); setError(""); setReplyTo(null); if (picked.length) setPending([]);
     try {
       let attached: PeopleAttachment[] = [];
       if (picked.length) { setUploading(true); try { attached = await Promise.all(picked.map((f) => uploadPeopleFile(threadId, f))); } finally { setUploading(false); } }
       const content = withAttachments(attached, typed);
-      const m = await peopleApi.send(threadId, withReply(quoted ? splitReply(quoted.content).body : null, content));
+      const full = withReply(quoted ? splitReply(quoted.content).body : null, content);
+      const messageId = crypto.randomUUID();
+      const senderId = me || await myUserId().catch(() => "");
+      const optimistic: PeopleMessage = { id: messageId, thread_id: threadId, sender_id: senderId, bot_id: null, content: full, created_at: new Date().toISOString(), delivery: "sending" };
+      optimisticCreated = true;
       followBottom.current = true;
-      setMessages((cur) => mergeMessages(cur, [m]));
+      setMessages((cur) => mergeMessages(cur, [optimistic]));
+      let m: PeopleMessage;
+      try {
+        m = await peopleApi.send(threadId, full, messageId);
+      } catch (sendError) {
+        // Keep the bubble, marked failed, retryable with the same id.
+        setMessages((cur) => cur.map((x) => (x.id === messageId ? { ...x, delivery: "failed" as const } : x)));
+        throw sendError;
+      }
+      setMessages((cur) => mergeMessages(cur.map((x) => (x.id === messageId ? { ...x, delivery: undefined } : x)), [m]));
       // The server notifies the other members' phones and lets the chat's bots answer.
       const hasBots = info.bots.length > 0;
       if (hasBots) setBotsBusy((n) => n + 1);
@@ -419,7 +450,29 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
         // Pull replies in case the live update was missed.
         void peopleApi.messages(threadId).then((list) => setMessages((cur) => mergeMessages(cur, list))).catch(() => {});
       });
-    } catch (e) { setText(typed); setReplyTo(quoted); if (picked.length) setPending(picked); setError(e instanceof Error ? e.message : "Not sent"); }
+    } catch (e) {
+      if (!optimisticCreated) { setText(typed); setReplyTo(quoted); if (picked.length) setPending(picked); }
+      setError(e instanceof Error ? e.message : "Not sent");
+    }
+  };
+  const retryFailed = async (m: PeopleMessage) => {
+    const release = sendGuard.current.claimAsync(`retry:${m.id}`);
+    if (!release) return;
+    setMessages((cur) => cur.map((x) => (x.id === m.id ? { ...x, delivery: "sending" as const } : x)));
+    try {
+      const saved = await peopleApi.send(threadId, m.content, m.id);
+      setMessages((cur) => mergeMessages(cur.map((x) => (x.id === m.id ? { ...x, delivery: undefined } : x)), [saved]));
+      setError("");
+      const hasBots = info.bots.length > 0;
+      if (hasBots) setBotsBusy((n) => n + 1);
+      void peopleApi.askBots(threadId, saved.id).catch(() => {}).finally(() => {
+        if (hasBots) setBotsBusy((n) => Math.max(0, n - 1));
+        void peopleApi.messages(threadId).then((list) => setMessages((cur) => mergeMessages(cur, list))).catch(() => {});
+      });
+    } catch (e) {
+      setMessages((cur) => cur.map((x) => (x.id === m.id ? { ...x, delivery: "failed" as const } : x)));
+      setError(e instanceof Error ? e.message : "Not sent");
+    } finally { release(); }
   };
   // Voice input (hold-to-record mic) in people/group chats, mirroring the bot
   // composer: transcribe the recording (LiveKit) and send it as a message.
@@ -433,6 +486,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
   };
 
   const changeMessage = async (m: PeopleMessage, remove = false) => {
+    if (!changeGuard.current.claim(`change:${m.id}:${remove}`)) return;
     if (remove && !await askConfirm({ title: "Delete this message for everyone?", body: "Its contents will be removed for all members.", confirm: "Delete", danger: true })) return;
     setSavingEdit(true); setError("");
     try {
@@ -455,6 +509,19 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
     setAddingAll(false);
   };
   const shownBots = botAgents.slice(0, 6);
+  const windowStart = win.key !== threadId || win.start === null ? initialWindowStart(messages.length) : clampWindowStart(win.start, messages.length);
+  const expandPreserve = useRef<{ height: number; top: number } | null>(null);
+  const expandWindow = () => {
+    const el = scroller.current;
+    if (!el || windowStart <= 0) return;
+    expandPreserve.current = { height: el.scrollHeight, top: el.scrollTop };
+    setWin({ key: threadId, start: expandWindowStart(windowStart) });
+  };
+  useEffect(() => {
+    const el = scroller.current;
+    const keep = expandPreserve.current;
+    if (el && keep) { el.scrollTop = keep.top + (el.scrollHeight - keep.height); expandPreserve.current = null; }
+  }, [windowStart]);
   const canManageGroup = thread?.created_by === me || info.members.some((person) => person.id === me && person.role === "admin");
   const canAddToGroup = Boolean(thread && (!thread.add_members_locked || canManageGroup));
   const extraBots = Math.max(0, botAgents.length - shownBots.length);
@@ -485,14 +552,22 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
       </div>}
     </header>
 
+    {connection !== "online" && (
+      <div className="cx-connection" role="status">
+        <WifiOff size={15} />
+        <span>{connection === "offline" ? "You are offline. Messages are kept here and will send when the connection returns." : "Connection dropped — reconnecting. Nothing is lost."}</span>
+      </div>
+    )}
     {error && <div className="cx-toast" data-tone="error" role="alert"><span><strong>{userErrorText(error)}</strong></span></div>}
 
-    <div className="cx-scroll pp-scroll" ref={scroller} {...peekProps} onScroll={() => { const el = scroller.current; if (el) followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; markVisibleRead(); }}>
+    <div className="cx-scroll pp-scroll" ref={scroller} {...peekProps} onScroll={() => { const el = scroller.current; if (el) { followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; if (!followBottom.current && win.start === null && windowStart > 0) setWin({ key: threadId, start: windowStart }); if (el.scrollTop < 240) expandWindow(); } markVisibleRead(); }}>
       {!messages.length ? (
         <div className="cx-empty"><p className="pp-muted">{info.bots.length ? (ar ? "اكتب رسالتك وكل البوتات هترد" : "Send a message and every bot will reply") : ar ? "ابدأ الكلام" : "Say hi"}</p></div>
       ) : (
         <div className="cx-column" ref={column}>
-          {messages.map((m, i) => {
+          {windowStart > 0 && <button type="button" className="cx-older" onClick={expandWindow}>{`Show older messages (${windowStart})`}</button>}
+          {messages.slice(windowStart).map((m, vi) => {
+            const i = vi + windowStart;
             const mine = m.sender_id === me;
             const hit = m.bot_id ? bots.get(m.bot_id) : undefined;
             const person = m.sender_id ? people.get(m.sender_id) : null;
@@ -507,12 +582,20 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
                   <div data-no-translate className="cx-bubble cx-bubble-user" dir="auto"><MessageContent message={m} /><Reactions list={m.deleted_at ? [] : reactionsFor.get(m.id)} /></div>
                   <span className="cx-time">{time}</span>
                 </div>
-                <SeenLine people={seenBy.get(m.id)} group={isGroup} last={m.id === lastMine} /></>
+                {m.delivery === "failed" ? (
+                  <div className="cx-send-failed" role="alert">
+                    <span>Not sent. Your message is kept here.</span>
+                    <button type="button" onClick={() => void retryFailed(m)}><RotateCcw size={13} />Retry</button>
+                    <button type="button" onClick={() => setMessages((cur) => cur.filter((x) => x.id !== m.id))}>Discard</button>
+                  </div>
+                ) : m.delivery === "sending" ? <p className="cx-sending" role="status">Sending</p> : (
+                  <SeenLine people={seenBy.get(m.id)} group={isGroup} last={m.id === lastMine} />
+                )}</>
               ) : (
                 <div className="cx-row cx-row-agent" {...rowProps(m)}>
                   <div className="cx-avatar">{(() => { const n = messages[i + 1]; const show = !n || n.sender_id !== m.sender_id || n.bot_id !== m.bot_id; if (!show) return null; return hit ? <BotAvatar agent={hit.agent} size={22} /> : <button type="button" className="pp-avatar-btn" aria-label={`Open ${personLabel(person)}'s profile`} onClick={() => person && setProfile(person)}><PersonAvatar person={person} size={22} /></button>; })()}</div>
                   <div className="cx-agent-body">
-                    {isGroup && <span className="cx-author" dir="auto">{hit ? hit.bot.name : personLabel(person)}</span>}
+                    {isGroup && (!prev || prev.sender_id !== m.sender_id || prev.bot_id !== m.bot_id) && <span className="cx-author" dir="auto">{hit ? hit.bot.name : personLabel(person)}</span>}
                     <div className="cx-bubble-wrap">
                       <div data-no-translate className="cx-bubble cx-bubble-agent" dir="auto">
                         {m.deleted_at ? <MessageContent message={m} /> : hit ? <FormattedAnswer text={m.content} onSend={(message) => { void send(message); }} /> : <MessageContent message={m} />}
@@ -528,7 +611,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
           })}
           {botsBusy > 0 && <div className="cx-working">
             <span className="cx-stack">{shownBots.map((a) => <BotAvatar key={a.id} agent={a} size={24} state="thinking" />)}</span>
-            <span dir="auto" className="cx-working-text"><span className="cx-shimmer">{ar ? "البوتات بترد…" : "Bots are replying…"}</span></span>
+            <span dir="auto" className="cx-working-text"><span className="cx-shimmer">{ar ? "البوتات بترد" : "Bots are replying"}</span></span>
           </div>}
         </div>
       )}
