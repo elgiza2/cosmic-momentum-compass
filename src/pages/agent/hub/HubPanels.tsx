@@ -116,7 +116,7 @@ export function AgentForm({
         {title !== "" && <p className="st-field-label">{ar ? "الشكل" : "Shape"}</p>}
         <div className="gx-shapes">{BOT_SHAPES.map((s) => (
           <button type="button" key={s.id} aria-label={s.id} data-active={shape === s.id} onClick={() => setShape(s.id)}>
-            <BotAvatar agent={{ name: s.id, color: "mono", isDefault: false }} look={{ shape: s.id, hex: "#7a7a7a" }} size={34} />
+            <BotAvatar agent={{ name: s.id, color: "mono", isDefault: false }} look={{ shape: s.id, hex: s.defaultHex }} size={40} />
           </button>
         ))}</div>
         {title !== "" && <p className="st-field-label">{ar ? "اللون" : "Color"}</p>}

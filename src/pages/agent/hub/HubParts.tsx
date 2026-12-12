@@ -1,4 +1,5 @@
-import { lookFor, shapeStyle, type BotLook } from "./botLooks";
+import { isCharacterShape, lookFor, normalizeBotShape, shapeStyle, type BotLook } from "./botLooks";
+import { BotCharacter } from "./BotCharacter";
 import { useEffect, useState, type ReactNode } from "react";
 import { readGroupAvatar } from "./chatPrefs";
 import { Bot, Check, ChevronLeft, ChevronRight, Loader2, Mic, Plus, Search, Users, X } from "lucide-react";
@@ -32,7 +33,8 @@ export function BotAvatar({
   className?: string;
   look?: BotLook;
 }) {
-  const resolved = look || lookFor(agent);
+  const raw = look || lookFor(agent);
+  const resolved = { ...raw, shape: normalizeBotShape(raw.shape) };
   return (
     <span
       className={`hub-bot-avatar ${agent.isDefault ? "hub-primary-orb" : ""} ${className}`}
@@ -41,7 +43,9 @@ export function BotAvatar({
       style={shapeStyle(resolved) as import("react").CSSProperties}
       aria-label={agent.name}
     >
-      <AgentOrb color={agent.color} size={size} state={state} />
+      {isCharacterShape(resolved.shape)
+        ? <BotCharacter shape={resolved.shape} hex={resolved.hex} size={size} state={state} />
+        : <AgentOrb color={agent.color} size={size} state={state} />}
     </span>
   );
 }
