@@ -20,8 +20,8 @@ describe("deriveLiveStatus — derived from real state only", () => {
     const live = deriveLiveStatus({ activity: [act("waiting_user")], approvals: [] });
     expect(live).toEqual({ status: "thinking", detailKey: "waitingYou" });
   });
-  it("queued task or pending approval = thinking", () => {
-    expect(deriveLiveStatus({ activity: [act("queued")], approvals: [] }).status).toBe("thinking");
+  it("internally queued task reads as working; pending approval = thinking", () => {
+    expect(deriveLiveStatus({ activity: [act("queued")], approvals: [] }).status).toBe("working");
     expect(deriveLiveStatus({ activity: [], approvals: [{ id: "1", title: "x", detail: "", at: iso(0), status: "pending" }] }))
       .toEqual({ status: "thinking", detailKey: "waitingApproval" });
   });

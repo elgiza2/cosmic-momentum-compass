@@ -106,7 +106,8 @@ export function deriveLiveStatus(data: Pick<BotProfileData, "activity" | "approv
   const waiting = data.activity.find((a) => a.status === "waiting_user" || a.status === "tracked_waiting");
   if (waiting) return { status: "thinking", detailKey: "waitingYou" };
   const queued = data.activity.find((a) => THINKING.has(a.status));
-  if (queued) return { status: "thinking", detailKey: "queued" };
+  // Internal queueing is silent: to the user this bot is simply working.
+  if (queued) return { status: "working", detailKey: "queued" };
   if (data.approvals.some((a) => a.status === "pending")) return { status: "thinking", detailKey: "waitingApproval" };
   return { status: "available", detailKey: "available" };
 }
@@ -243,7 +244,7 @@ export function recurrenceLabel(recurrence: string, ar: boolean): string {
 
 const STATUS_LABELS: Record<string, [string, string]> = {
   running: ["Working", "شغال"],
-  queued: ["Queued", "في الانتظار"],
+  queued: ["In progress", "جاري"],
   tracked: ["In progress", "بيتقدم"],
   tracked_waiting: ["Waiting for you", "مستنيك"],
   waiting_user: ["Waiting for you", "مستنيك"],

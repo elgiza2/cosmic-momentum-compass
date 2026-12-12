@@ -102,7 +102,7 @@ export function BotProfilePage(props: BotProfilePageProps) {
   const liveDetail = {
     workingOn: L("Working on a task right now", "شغال على مهمة دلوقتي"),
     waitingYou: L("Waiting for your reply", "مستني ردك"),
-    queued: L("A task is queued", "في مهمة في الانتظار"),
+    queued: L("Working on a task", "شغال على مهمة"),
     waitingApproval: L("Waiting for your approval", "مستني موافقتك"),
     available: L("Ready when you are", "جاهز وقت ما تحتاجه"),
   }[live.detailKey] ?? "";

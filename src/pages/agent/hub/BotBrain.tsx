@@ -11,11 +11,16 @@ const userId = async () => (await supabase.auth.getUser()).data.user?.id ?? null
 
 /* ---------------- Memory ---------------- */
 type Memory = { id: string; content: string; bot_id: string | null; kind: string };
-const KINDS = ["fact", "preference", "person", "task"] as const;
+const KINDS = ["rule", "fact", "preference", "person", "task"] as const;
 const KIND_LABEL: Record<string, [string, string]> = {
-  fact: ["Facts", "معلومات"], preference: ["Preferences", "تفضيلات"], person: ["People", "أشخاص"], task: ["Tasks & plans", "مهام وخطط"],
+  rule: ["Rules", "قواعد"], fact: ["Facts", "معلومات"], preference: ["Preferences", "تفضيلات"], person: ["People", "أشخاص"], task: ["Tasks & plans", "مهام وخطط"],
 };
-const kindOf = (k: string) => (KINDS as readonly string[]).includes(k) ? k : "fact";
+// Rules store their topic in a "[rule:<topic>]" content prefix (no topic
+// column); the bank shows the plain directive and keeps the prefix only
+// in the editor draft so an edit never loses the topic.
+const RULE_PREFIX = /^\s*\[rule:[^\]]{1,80}\]\s*/;
+const displayContent = (content: string) => content.replace(RULE_PREFIX, "").trim();
+const kindOf = (m: Memory) => RULE_PREFIX.test(m.content) ? "rule" : (KINDS as readonly string[]).includes(m.kind) ? m.kind : "fact";
 
 export function MemoryBank({ botId, initialItems }: { botId: string; initialItems?: Memory[] }) {
   const ar = useUserLang().startsWith("ar");
@@ -31,8 +36,8 @@ export function MemoryBank({ botId, initialItems }: { botId: string; initialItem
   useEffect(() => { if (!initialItems) void load(); }, [botId]);
   const groups = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const list = (items || []).filter((m) => !term || m.content.toLowerCase().includes(term));
-    return KINDS.map((k) => ({ k, rows: list.filter((m) => kindOf(m.kind) === k) })).filter((g) => g.rows.length);
+    const list = (items || []).filter((m) => !term || displayContent(m.content).toLowerCase().includes(term));
+    return KINDS.map((k) => ({ k, rows: list.filter((m) => kindOf(m) === k) })).filter((g) => g.rows.length);
   }, [items, q]);
   const save = async () => {
     if (!draft) return;
@@ -78,8 +83,8 @@ export function MemoryBank({ botId, initialItems }: { botId: string; initialItem
           <h3>{L(...KIND_LABEL[g.k])}<span>{g.rows.length}</span></h3>
           <div className="bb-card bb-list">{g.rows.map((m) => (
             <div key={m.id} className="bb-item">
-              <div className="bb-item-text"><p dir="auto">{m.content}</p><small>{m.bot_id ? L("This bot", "البوت ده") : L("All bots", "كل البوتات")}</small></div>
-              <button type="button" className="bb-icon" aria-label={L("Edit memory", "تعديل")} onClick={() => setDraft({ id: m.id, content: m.content, kind: kindOf(m.kind), onlyThis: Boolean(m.bot_id) })}><Pencil size={16} /></button>
+              <div className="bb-item-text"><p dir="auto">{displayContent(m.content)}</p><small>{m.bot_id ? L("This bot", "البوت ده") : L("All bots", "كل البوتات")}</small></div>
+              <button type="button" className="bb-icon" aria-label={L("Edit memory", "تعديل")} onClick={() => setDraft({ id: m.id, content: m.content, kind: kindOf(m), onlyThis: Boolean(m.bot_id) })}><Pencil size={16} /></button>
               <button type="button" className="bb-icon" aria-label={L("Delete memory", "حذف")} onClick={() => void remove(m.id)}><Trash2 size={16} /></button>
             </div>
           ))}</div>
