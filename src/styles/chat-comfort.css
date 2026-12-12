@@ -1,0 +1,78 @@
+/* Chat comfort: keyboard-safe height, big touch targets, no accidental taps,
+   pill composer that becomes a rounded rectangle when multi-line. Loaded after
+   ceyo.css; html:root keeps these ahead of the older chat layers. */
+
+/* Follow the visual viewport (keyboard) instead of 100dvh alone: on iOS the
+   keyboard overlays the page, so dvh never shrinks and the composer hides. */
+html:root .cx-chat { height: var(--cx-vvh, 100dvh); max-height: var(--cx-vvh, 100dvh); }
+
+/* Messages clear the real composer height (multi-line, reply chip, queue,
+   attachments) instead of a fixed guess that hid the last message. */
+html:root .cx-chat .cx-scroll {
+  padding-bottom: calc(var(--cx-composer-h, 110px) + 14px) !important;
+  overflow-anchor: none; /* we manage follow/restore ourselves; anchoring jumps */
+  -webkit-overflow-scrolling: touch;
+}
+
+/* No double-tap zoom, no grey tap flash, no shrink-on-scroll feedback. */
+html:root .cx-chat, html:root .cx-chat button, html:root .cx-chat textarea {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+html:root .cx-chat .cx-scroll, html:root .cx-chat .cx-row { touch-action: pan-y; }
+html:root .cx-chat .cx-bubble:active { transform: none; }
+
+/* Composer: single line = pill; multi-line = rounded rectangle, buttons
+   anchored to the bottom like the Muse app. */
+html:root .cx-composer {
+  align-items: flex-end;
+  min-height: 56px;
+  padding: 6px;
+  gap: 4px;
+  border-radius: 28px;
+  transition: border-radius .18s ease;
+}
+html:root .cx-composer[data-multiline="true"] { border-radius: 24px; }
+html:root .cx-composer textarea {
+  align-self: center;
+  font-size: 16px; /* under 16px iOS zooms the page on focus */
+  line-height: 1.4;
+  padding: 10px 4px;
+  overscroll-behavior: contain;
+}
+html:root .cx-composer[data-multiline="true"] textarea { align-self: stretch; }
+
+/* Every composer control gets a full 44px touch target. */
+html:root .cx-chat .cx-composer .cx-circle,
+html:root .cx-composer .cx-circle,
+html:root .cx-composer .cx-plus-wrap > .cx-circle,
+html:root .cx-composer .cx-plus-wrap > .cx-circle.cx-plus-bare,
+html:root .cx-chat .cx-composer .cx-mic,
+html:root .cx-chat .cx-composer .cx-send {
+  width: 44px !important;
+  height: 44px !important;
+  flex: none;
+  align-self: flex-end;
+  margin: 0;
+}
+html:root .cx-composer .cx-plus-wrap { align-self: flex-end; display: flex; }
+
+/* Send: white arrow on pink. Mic + voice-call: bright pure white icons. */
+html:root .cx-composer .cx-send { background: #ec4899 !important; color: #fff !important; }
+html:root .cx-composer .cx-send svg { color: #fff; stroke: #fff; }
+html:root .cx-composer .cx-mic { background: transparent !important; color: #fff !important; }
+html:root .cx-composer .cx-mic svg { color: #fff; stroke: #fff; }
+html:root .cx-composer .cx-mic[data-active="true"] { background: #25d366 !important; color: #fff !important; }
+html:root .cx-composer .cx-voice-call { background: transparent !important; color: #fff !important; }
+html:root .cx-composer .cx-voice-call svg { color: #fff; stroke: #fff; }
+html:root .cx-composer .cx-plus-bare { color: #fff !important; }
+
+/* Small in-chat controls: bigger hit areas, same look. */
+html:root .cx-chat .cx-msg-more { width: 44px; height: 44px; margin-bottom: 0; }
+html:root .cx-chat .cx-latest { width: 44px; height: 44px; }
+html:root .cx-queued button, html:root .cx-reply-chip button {
+  display: grid; place-items: center; width: 44px; height: 44px; margin: -8px -10px -8px 0; flex: none;
+}
+html:root .cx-thumb button { width: 28px; height: 28px; }
+html:root .cx-mentions button { min-height: 48px; }
+html:root .cx-retry { min-height: 44px; padding: 8px 16px; }
