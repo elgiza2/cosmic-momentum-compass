@@ -12,7 +12,16 @@ export const integrationToolkits = createServerFn({ method: "POST" }).handler(as
   const { authenticate } = await import("./auth.server");
   const { listToolkits } = await import("./composio.server");
   await authenticate(getRequest());
-  return { toolkits: await listToolkits() };
+  // Slim wire shape: defaults omitted (available=true, managed/no-auth),
+  // ~844KB -> ~527KB for 2,259 rows (owner lag report Dec 12 02:47).
+  const toolkits = (await listToolkits()).map((t) => ({
+    slug: t.slug, name: t.name, description: t.description, categories: t.categories,
+    ...(t.logo ? { logo: t.logo } : {}),
+    ...(t.available ? {} : { available: false as const }),
+    ...(t.authType === "oauth_app" || t.authType === "own_credentials" ? { authType: t.authType } : {}),
+    ...(t.docsUrl ? { docsUrl: t.docsUrl } : {}),
+  }));
+  return { toolkits };
 });
 /** Per-user OAuth auth-config mapping in server-written app_metadata
  *  (config id + slug only — the client secret is never stored). */

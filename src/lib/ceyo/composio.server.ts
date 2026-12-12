@@ -17,7 +17,7 @@ export async function composio(path: string, method = "GET", body?: unknown) {
   return response.status === 204 ? {} : response.json();
 }
 export type ToolkitAuthType = "managed" | "no_auth" | "own_credentials" | "oauth_app";
-export type ToolkitInfo = { slug: string; name: string; description: string; logo: string; categories: string[]; available: boolean; authType: ToolkitAuthType; docsUrl?: string };
+export type ToolkitInfo = { slug: string; name: string; description: string; logo?: string; categories: string[]; available: boolean; authType: ToolkitAuthType; docsUrl?: string };
 
 const OAUTH_SCHEMES = ["OAUTH1", "OAUTH2"];
 /** True when the only ways in are OAuth and Composio holds no managed app:
@@ -54,9 +54,12 @@ function mapToolkit(t: any): ToolkitInfo | null {
   return {
     slug,
     name: String(t.name || slug),
-    description: String(meta.description || t.description || ""),
-    logo: typeof meta.logo === "string" && meta.logo.startsWith("https://") ? meta.logo : "",
-    categories: (Array.isArray(meta.categories) ? meta.categories : []).map((c: any) => String(c?.name || c || "")).filter(Boolean),
+    // Slim wire payload (2,259 rows): short description, max 3 categories,
+    // and the standard Composio logo URL is omitted — the client rebuilds
+    // it from the slug. Full payload measured ~844KB before this.
+    description: String(meta.description || t.description || "").slice(0, 110),
+    logo: typeof meta.logo === "string" && meta.logo.startsWith("https://") && meta.logo !== `https://logos.composio.dev/api/${slug}` ? meta.logo : undefined,
+    categories: (Array.isArray(meta.categories) ? meta.categories : []).map((c: any) => String(c?.name || c || "")).filter(Boolean).slice(0, 3),
     available,
     authType,
     docsUrl: docsUrlOf(t),
