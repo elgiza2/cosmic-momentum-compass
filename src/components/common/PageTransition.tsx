@@ -44,8 +44,24 @@ const PageTransition = ({
       });
       next.addEventListener("scroll", onScroll, { passive: true });
     };
-    // Auth gates and lazy pages can insert/replace the scroller after this effect.
-    const observer = new MutationObserver(attach);
+    // Auth gates and lazy pages can insert/replace the scroller after this
+    // effect. Coalesce mutation bursts: chat streaming mutates the DOM many
+    // times a second, and re-scanning the whole subtree for every mutation
+    // was a steady main-thread tax (lag) on every screen. Once a scroller is
+    // attached, re-checks are throttled hard; it only changes on navigation.
+    let queued = false;
+    let lastAttach = 0;
+    const schedule = () => {
+      if (queued) return;
+      queued = true;
+      const wait = scroller ? Math.max(0, 500 - (Date.now() - lastAttach)) : 0;
+      setTimeout(() => {
+        queued = false;
+        lastAttach = Date.now();
+        attach();
+      }, wait);
+    };
+    const observer = new MutationObserver(schedule);
     observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     attach();
     return () => {
