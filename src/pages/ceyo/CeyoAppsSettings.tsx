@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { integrations as CATALOG, type Integration } from "@/lib/integrationsData";
 import { disconnectIntegration, loadIntegrationConnections, loadIntegrationPermissions, loadToolkitCatalog, resolvePermissions, setIntegrationPermission, startIntegrationConnection, startOAuthAppConnection, waitForConnectionRefresh, integrationSlug, type AppPermissions, type IntegrationAccount, type IntegrationPermissions, type NeedsOAuthApp, type PermissionMode } from "@/lib/integrationBackend";
 import { IntegrationLogo } from "@/components/chat/integrations/IntegrationRow";
+import { CONNECTOR_SECTIONS, FEATURED_SLUGS, sectionBySlug, sectionOf, sortConnectors } from "@/lib/ceyo/connectorCategories";
 import { getAuthState, subscribeAuthState } from "@/lib/authStore";
 import { backToPrevious } from "@/hooks/useSmartBack";
 import "@/styles/connectors.css";
@@ -12,19 +13,7 @@ import "@/styles/connectors.css";
 type Nav = (to: string) => void;
 let appsCache: { ownerId: string | null; updatedAt: number; connected: Record<string, boolean>; accounts: IntegrationAccount[] } | null = null;
 
-/** Directory sections (Connectors home). Catalog categories map into four
- * clean sections; anything unmapped lands in Business so nothing is lost. */
-const SECTIONS: { name: string; categories: string[] }[] = [
-  { name: "Productivity", categories: ["Productivity", "Storage", "Scheduling", "Communication", "Notifications", "Design", "Apps"] },
-  { name: "Social", categories: ["Social"] },
-  { name: "Health", categories: ["Health", "Fitness", "Wellness"] },
-  { name: "Business", categories: ["Business", "Marketing", "Payments", "Analytics", "Support", "Development", "Deployment", "Automation", "Finance", "CRM", "Sales"] },
-];
-const sectionOf = (item: Integration) =>
-  SECTIONS.find((s) => s.categories.some((c) => c.toLowerCase() === item.category.toLowerCase()))?.name || "Business";
-const FEATURED_SLUGS = ["gmail", "googlecalendar", "notion", "slack", "github", "googledrive"];
-
-function Apps({ nav, appId, sub }: { nav: Nav; appId?: string; sub?: string }) {
+function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub?: string; categorySlug?: string }) {
   const ownerId = getAuthState().userId;
   if (appsCache?.ownerId !== ownerId) appsCache = null;
   const [connected, setConnectedState] = useState<Record<string, boolean>>(appsCache?.connected || {});
@@ -33,7 +22,6 @@ function Apps({ nav, appId, sub }: { nav: Nav; appId?: string; sub?: string }) {
   const setAccounts = (v: IntegrationAccount[]) => { appsCache = { ownerId, updatedAt: Date.now(), connected: appsCache?.connected || {}, accounts: v }; setAccountsState(v); };
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"available" | "connected">("available");
-  const [expanded, setExpanded] = useState<string>("");
   const [busy, setBusy] = useState("");
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(30);
@@ -103,12 +91,8 @@ function Apps({ nav, appId, sub }: { nav: Nav; appId?: string; sub?: string }) {
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not save permission"); }
   };
 
-  const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const Logo = ({ item, size, large }: { item: Integration; size: number; large?: boolean }) => (
-    <span className={large ? "cn-logo cn-logo-lg" : "cn-logo"}>
-      <span aria-hidden="true" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#1c1c1e", fontWeight: 700, fontSize: Math.round(size * 0.36) }}>{initialsOf(item.name)}</span>
-      <IntegrationLogo item={item} size={size} />
-    </span>
+    <span className={large ? "cn-logo cn-logo-lg" : "cn-logo"}><IntegrationLogo item={item} size={size} /></span>
   );
   const detail = appId ? catalog.find((item) => item.app === appId) : undefined;
   const detailAccounts = detail ? accounts.filter((a) => a.app === integrationSlug(detail.app)) : [];
@@ -173,7 +157,7 @@ function Apps({ nav, appId, sub }: { nav: Nav; appId?: string; sub?: string }) {
       {head("", () => backToPrevious(() => nav("/settings/apps")))}
       <div className="cn-scroll">
         <div className="cn-detail-hero">
-          <Logo item={detail} size={52} large /><h2>{detail.name}</h2><p>{detail.description}</p>
+          <Logo item={detail} size={76} large /><h2>{detail.name}</h2><p>{detail.description}</p>
         </div>
         {error && <p className="cn-note" role="alert">{error}</p>}
         <p className="cn-label">Accounts</p>
@@ -213,49 +197,65 @@ function Apps({ nav, appId, sub }: { nav: Nav; appId?: string; sub?: string }) {
     </div>;
   }
 
-  // ── Connectors home ───────────────────────────────────────────────────
+  // ── Connectors home + category page ───────────────────────────────────
   const q = query.trim().toLowerCase();
   const matches = (item: Integration) => !q || `${item.name} ${item.description} ${item.app} ${item.category}`.toLowerCase().includes(q);
-  const pool = catalog.filter(matches).filter((item) => tab === "available" || isConnected(item));
-  const featured = FEATURED_SLUGS.map((slug) => catalog.find((i) => integrationSlug(i.app) === slug)).filter((i): i is Integration => !!i && matches(i)).slice(0, 3);
+  const pool = sortConnectors(catalog.filter(matches).filter((item) => tab === "available" || isConnected(item)), isConnected);
+  const featured = FEATURED_SLUGS.map((slug) => catalog.find((i) => integrationSlug(i.app) === slug)).filter((i): i is Integration => !!i && matches(i));
   const row = (item: Integration, withDesc = false) => (
     <button type="button" key={item.id} className="cn-row" onClick={() => nav(`/settings/apps/${encodeURIComponent(item.app)}`)}>
-      <Logo item={item} size={26} />
+      <Logo item={item} size={withDesc ? 52 : 40} />
       <span className="cn-row-copy"><strong>{item.name}</strong>{withDesc && <small>{item.description}</small>}</span>
       <span className="cn-link">{busy === item.app ? "…" : linkLabel(item)}</span>
     </button>
   );
+  const searchBox = (
+    <div className="cn-search"><Search size={19} /><input aria-label="Search connectors" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setVisibleCount(40); }} /></div>
+  );
+  const listWithMore = (items: Integration[], emptyText: string) => <>
+    {items.length
+      ? <section className="cn-card">{items.slice(0, visibleCount).map((item) => row(item))}</section>
+      : <p className="cn-empty">{emptyText}</p>}
+    {visibleCount < items.length && <div ref={moreRef} style={{ textAlign: "center", padding: 16 }}>
+      <button type="button" className="cn-link" style={{ border: 0, background: "transparent", cursor: "pointer" }} onClick={() => setVisibleCount((c) => c + 40)}>More apps</button></div>}
+  </>;
+
+  const category = categorySlug ? sectionBySlug(categorySlug) : undefined;
+  if (categorySlug) {
+    const items = category ? pool.filter((item) => sectionOf(item).slug === category.slug) : [];
+    return <div className="cn-page">
+      {head(category?.name || "Category", () => nav("/settings/apps"))}
+      <div className="cn-scroll">
+        {searchBox}
+        {error && <p className="cn-note" role="alert">{error}</p>}
+        {listWithMore(items, q ? "No apps match your search" : "No apps in this category yet")}
+      </div>
+    </div>;
+  }
+
   const searching = !!q || tab === "connected";
-  const searchResults = pool.slice(0, visibleCount);
   return <div className="cn-page">
     {head("Connectors", () => backToPrevious(() => nav("/settings")))}
     <div className="cn-scroll">
-      <div className="cn-search"><Search size={19} /><input aria-label="Search connectors" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setVisibleCount(30); }} /></div>
+      {searchBox}
       <div className="cn-segment" role="tablist" aria-label="Connector filter">
         <button type="button" role="tab" aria-selected={tab === "available"} data-active={tab === "available"} onClick={() => setTab("available")}>Available</button>
         <button type="button" role="tab" aria-selected={tab === "connected"} data-active={tab === "connected"} onClick={() => setTab("connected")}>Connected</button>
       </div>
       {error && <p className="cn-note" role="alert">{error}</p>}
-      {searching ? <>
-        {searchResults.length
-          ? <section className="cn-card">{searchResults.map((item) => row(item))}</section>
-          : <p className="cn-empty">{tab === "connected" ? "No connected apps yet" : "No apps match your search"}</p>}
-        {visibleCount < pool.length && <div ref={moreRef} style={{ textAlign: "center", padding: 16 }}>
-          <button type="button" className="cn-link" style={{ border: 0, background: "transparent", cursor: "pointer" }} onClick={() => setVisibleCount((c) => c + 30)}>More apps</button></div>}
-      </> : <>
+      {searching ? listWithMore(pool, tab === "connected" ? "No connected apps yet" : "No apps match your search") : <>
         {featured.length > 0 && <>
           <div className="cn-sec"><h2>Featured</h2></div>
           <section className="cn-card cn-featured">{featured.map((item) => row(item, true))}</section>
         </>}
-        {SECTIONS.map((section) => {
-          const items = pool.filter((item) => sectionOf(item) === section.name);
+        {CONNECTOR_SECTIONS.map((section) => {
+          const items = pool.filter((item) => sectionOf(item).slug === section.slug);
           if (!items.length) return null;
-          const open = expanded === section.name;
-          return <div key={section.name}>
+          return <div key={section.slug}>
             <div className="cn-sec"><h2>{section.name}</h2>
-              {items.length > 5 && <button type="button" onClick={() => setExpanded(open ? "" : section.name)}>{open ? "Show less" : "See all"} <ChevronRight size={16} /></button>}
+              {items.length > 5 && <button type="button" onClick={() => nav(`/settings/apps/category/${section.slug}`)}>See all <ChevronRight size={16} /></button>}
             </div>
-            <section className="cn-card">{(open ? items.slice(0, 60) : items.slice(0, 5)).map((item) => row(item))}</section>
+            <section className="cn-card">{items.slice(0, 5).map((item) => row(item))}</section>
           </div>;
         })}
       </>}
@@ -267,6 +267,7 @@ export default function CeyoAppsSettings() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const parts = pathname.split("/");
+  if (parts[3] === "category") return <Apps nav={(to) => navigate(to)} categorySlug={parts[4] ? decodeURIComponent(parts[4]) : ""} />;
   const appId = parts[3] ? decodeURIComponent(parts[3]) : undefined;
   return <Apps nav={(to) => navigate(to)} appId={appId} sub={parts[4]} />;
 }
