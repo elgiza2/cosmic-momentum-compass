@@ -7,6 +7,7 @@ import PageTransition from "@/components/common/PageTransition";
 import { useTrackInAppNavigation } from "@/hooks/useSmartBack";
 import { pathForZone } from "@/lib/zoneRouting";
 import { prefetchNextHop } from "@/lib/nextHop";
+import { prefetchRoute } from "@/lib/routePrefetch";
 import { bootstrapAuth, getAuthState, subscribeAuthState } from "@/lib/authStore";
 
 /**
@@ -19,10 +20,10 @@ export const LazyFallback = () => (
   <div className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-background px-6" role="status" aria-label="Loading">
     <div className="text-2xl font-bold tracking-wide">Ceyo</div>
     <div className="w-full max-w-sm space-y-3">
-      <div className="h-5 w-32 animate-pulse rounded bg-muted" />
-      <div className="h-3 w-full animate-pulse rounded bg-muted/70" />
-      <div className="h-3 w-4/5 animate-pulse rounded bg-muted/70" />
-      <div className="h-3 w-3/5 animate-pulse rounded bg-muted/70" />
+      <div className="ng-shimmer h-5 w-32 rounded bg-muted" />
+      <div className="ng-shimmer h-3 w-full rounded bg-muted/70" />
+      <div className="ng-shimmer h-3 w-4/5 rounded bg-muted/70" />
+      <div className="ng-shimmer h-3 w-3/5 rounded bg-muted/70" />
     </div>
     <div className="text-sm text-muted-foreground">One moment…</div>
   </div>
@@ -35,6 +36,7 @@ export const LazyFallback = () => (
 // pending navigation so the app still feels responsive.
 export const DeferredRoutes = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
+  const navType = useNavigationType();
   const deferredLocation = useDeferredValue(location);
   const isPending = deferredLocation !== location;
   useTrackInAppNavigation();
@@ -53,7 +55,7 @@ export const DeferredRoutes = ({ children }: { children: React.ReactNode }) => {
   }, [isPending]);
 
   return (
-    <PageTransition location={deferredLocation}>
+    <PageTransition location={deferredLocation} navType={navType}>
       <Routes location={deferredLocation}>{children}</Routes>
     </PageTransition>
   );
@@ -157,8 +159,22 @@ export const InternalLinkInterceptor = () => {
       startNav(() => navigate(nextPath));
     };
 
+    // Warm the destination chunk on first touch/hover-press, ~100ms before
+    // the click lands, so the swap itself has nothing left to download.
+    const onPointerDown = (event: PointerEvent) => {
+      const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || (anchor.target && anchor.target !== "_self")) return;
+      try {
+        const url = new URL(anchor.href, window.location.href);
+        if (url.origin === window.location.origin) prefetchRoute(url.pathname);
+      } catch { /* malformed href: click handler will ignore it too */ }
+    };
+    document.addEventListener("pointerdown", onPointerDown, { passive: true });
     document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("click", onClick);
+    };
   }, [location.hash, location.pathname, location.search, navigate, startNav]);
 
   return null;
@@ -191,9 +207,9 @@ export const ProtectedRoute = ({ children, guestEntry }: { children: React.React
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background px-6">
         <div className="w-full max-w-sm space-y-3" aria-label="Loading your session" role="status">
-          <div className="h-5 w-32 animate-pulse rounded bg-muted" />
-          <div className="h-3 w-full animate-pulse rounded bg-muted/70" />
-          <div className="h-3 w-4/5 animate-pulse rounded bg-muted/70" />
+          <div className="ng-shimmer h-5 w-32 rounded bg-muted" />
+          <div className="ng-shimmer h-3 w-full rounded bg-muted/70" />
+          <div className="ng-shimmer h-3 w-4/5 rounded bg-muted/70" />
           {slowAuth && (
             <div className="space-y-3 pt-2 text-center">
               <p role="alert" className="text-sm text-muted-foreground">التحميل طول شوية. اتأكد من النت وجرّب تاني.</p>
