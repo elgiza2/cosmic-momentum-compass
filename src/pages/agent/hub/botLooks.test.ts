@@ -1,28 +1,22 @@
 import { it, expect } from "vitest";
-import { BOT_SHAPES, isCharacterShape, lookFor, normalizeBotShape } from "./botLooks";
+import { BOT_SHAPES, lookFor, normalizeBotShape } from "./botLooks";
 
-it("offers only the round bot plus the three new characters", () => {
-  expect(BOT_SHAPES.map((shape) => shape.id)).toEqual(["cloud", "nova", "boba", "sprout"]);
+it("offers only the original four bot shapes", () => {
+  expect(BOT_SHAPES.map((shape) => shape.id)).toEqual(["cloud", "heart", "ghost", "bolt"]);
   const shapes = Array.from({ length: 40 }, (_, i) => lookFor({ id: `bot-${i}`, name: "Bot" }).shape);
-  expect(shapes.every((shape) => ["cloud", "nova", "boba", "sprout"].includes(shape))).toBe(true);
+  expect(shapes.every((shape) => ["cloud", "heart", "ghost", "bolt"].includes(shape))).toBe(true);
   expect(new Set(shapes).size).toBeGreaterThan(1);
 });
 
-it("falls back to the round bot for every removed shape", () => {
-  for (const old of ["cat", "robot", "sprite", "heart", "ghost", "bolt", "circle", "heart2", "moon", "diamond", "ba-cat", "ba-ghost", "unknown-shape"]) {
-    expect(normalizeBotShape(old)).toBe("cloud");
+it("maps removed shapes back onto the original four", () => {
+  for (const kept of ["cloud", "heart", "ghost", "bolt"]) expect(normalizeBotShape(kept)).toBe(kept);
+  // Rejected Dec 12 characters fall back to the round bot.
+  for (const gone of ["cat", "robot", "sprite", "owl", "panda", "astro", "nova", "boba", "sprout", "ba-cat", "unknown-shape"]) {
+    expect(normalizeBotShape(gone)).toBe("cloud");
   }
-  for (const kept of ["cloud", "nova", "boba", "sprout"]) expect(normalizeBotShape(kept)).toBe(kept);
-});
-
-it("marks only the three new bots as full characters", () => {
-  expect(isCharacterShape("cloud")).toBe(false);
-  expect(isCharacterShape("nova")).toBe(true);
-  expect(isCharacterShape("boba")).toBe(true);
-  expect(isCharacterShape("sprout")).toBe(true);
-  expect(normalizeBotShape("owl")).toBe("sprout");
-  expect(normalizeBotShape("panda")).toBe("boba");
-  expect(normalizeBotShape("astro")).toBe("nova");
+  expect(normalizeBotShape("heart2")).toBe("heart");
+  expect(normalizeBotShape("moon")).toBe("ghost");
+  expect(normalizeBotShape("diamond")).toBe("bolt");
 });
 
 it("keeps the primary bot a white round bot", () => {

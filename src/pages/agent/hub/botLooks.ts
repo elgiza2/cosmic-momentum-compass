@@ -1,29 +1,34 @@
 /** Bot character looks: shape + solid colour, stored on this device per bot id. */
 import type { AgentColor } from "@/lib/agentsky/client";
 
-export type BotShape = { id: string; clip?: string; radius?: string; character?: boolean; defaultHex: string };
+export type BotShape = { id: string; clip?: string; radius?: string; defaultHex: string };
 
-/** Owner order 2026-12-12: keep only the round bot plus three premium
- *  plush mascots (Nova, Boba, Sprout) — v3; owl/panda/astro rejected. */
+/** Original four bot shapes (owner order 2026-12-12: revert to how the
+ *  bots were before the new characters — cloud, heart, ghost, bolt). */
 export const BOT_SHAPES: BotShape[] = [
   { id: "cloud", radius: "58% 52% 46% 54% / 60% 58% 44% 46%", defaultHex: "#ffffff" },
-  { id: "nova", character: true, defaultHex: "#8a55ff" },
-  { id: "boba", character: true, defaultHex: "#d99a55" },
-  { id: "sprout", character: true, defaultHex: "#3ecf9b" },
+  { id: "heart", clip: "polygon(50% 94%,14% 60%,3% 42%,3% 24%,12% 10%,28% 5%,42% 10%,50% 22%,58% 10%,72% 5%,88% 10%,97% 24%,97% 42%,86% 60%)", defaultHex: "#ff2d46" },
+  { id: "ghost", clip: "polygon(50% 2%,74% 8%,90% 26%,96% 50%,96% 98%,80% 86%,64% 98%,50% 86%,36% 98%,20% 86%,4% 98%,4% 50%,10% 26%,26% 8%)", defaultHex: "#8a55ff" },
+  { id: "bolt", clip: "polygon(58% 0%,18% 56%,46% 56%,36% 100%,84% 40%,54% 40%)", defaultHex: "#ffd60a" },
 ];
 
-/** Rejected v2 characters map to their closest v3 mascot. */
-const LEGACY_CHARACTER: Record<string, string> = { owl: "sprout", panda: "boba", astro: "nova" };
+/** Removed shapes (incl. the rejected Dec 12 characters) map onto the
+ *  original four, so saved bots keep a stable look and never break. */
+const LEGACY_SHAPES: Record<string, string> = {
+  circle: "cloud", square: "cloud", puff: "cloud", drop: "cloud", pill: "cloud",
+  pebble: "cloud", blob: "cloud", arch: "cloud", hexagon: "cloud", egg: "cloud",
+  leaf: "cloud", ticket: "cloud",
+  heart2: "heart", flower: "heart",
+  moon: "ghost", shield: "ghost",
+  diamond: "bolt", triangle: "bolt", hex: "bolt", octagon: "bolt", cross: "bolt",
+  cat: "cloud", robot: "cloud", sprite: "cloud",
+  owl: "cloud", panda: "cloud", astro: "cloud",
+  nova: "cloud", boba: "cloud", sprout: "cloud",
+};
 
-export function isCharacterShape(id: string): boolean {
-  return BOT_SHAPES.some((shape) => shape.id === id && shape.character);
-}
-
-/** Every removed/legacy shape (heart, ghost, bolt, ba-* experiment, …)
- *  falls back to the round bot, so existing saved bots never break. */
 export function normalizeBotShape(id: string): string {
   if (BOT_SHAPES.some((shape) => shape.id === id)) return id;
-  return LEGACY_CHARACTER[id] || "cloud";
+  return LEGACY_SHAPES[id] || "cloud";
 }
 
 export const BOT_COLORS: { hex: string; agent: AgentColor }[] = [
