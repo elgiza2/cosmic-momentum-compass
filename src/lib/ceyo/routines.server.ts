@@ -27,8 +27,10 @@ export function scheduledRoutinePrompt(input: { botName: string; instructions: s
 export async function executeRoutine(db: SupabaseClient, routine: DueRoutine, runId: string) {
   const { data: conv } = await db.from("conversations").select("id,bot_id").eq("id", routine.conversation_id).eq("user_id", routine.user_id).single();
   if (!conv) throw new Error("Conversation unavailable");
-  const { data: memory, error: memoryError } = await db.from("agent_memories").select("content").eq("user_id", routine.user_id).limit(100);
-  if (memoryError) throw new Error(memoryError.message);
+  const { loadMemories } = await import("./memoryRecall");
+  const memoryResult = await loadMemories(db, { userId: routine.user_id, botId: conv.bot_id, query: routine.goal });
+  if (memoryResult.error) throw new Error(memoryResult.error);
+  const memory = memoryResult.memories.map((m) => ({ content: m.content }));
   const { data: bot } = conv.bot_id ? await db.from("bots").select("name,instructions").eq("id", conv.bot_id).eq("owner_id", routine.user_id).maybeSingle() : { data: null };
   // The routine's stored time zone (best effort: the column only exists after the 2026-12-07 migration; a failed lookup falls back to UTC, never breaks the run).
   let routineTz: string | undefined;
@@ -58,7 +60,7 @@ export async function executeRoutine(db: SupabaseClient, routine: DueRoutine, ru
     emit,
     signal,
     poll,
-    { usageOwner: routine.user_id, botId: conv.bot_id, conversationId: conv.id, chatModel: true, maxSteps: 25, extras: tools },
+    { usageOwner: routine.user_id, botId: conv.bot_id, conversationId: conv.id, chatModel: true, maxSteps: 25, extras: tools, onProvider: (info) => emit({ id: `provider-${runId}`, type: "agent.provider", provider: info.provider, model: info.model }) },
   );
   // Approval cards pause a routine like a sign-in handoff: the card is in
   // the routine conversation transcript for the user to decide in the app.

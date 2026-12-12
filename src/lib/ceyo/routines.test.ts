@@ -16,7 +16,7 @@ import { executeRoutine, scheduledRoutinePrompt, type DueRoutine } from "./routi
 
 function query(result: unknown) {
   const chain: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "order"]) chain[method] = vi.fn(() => chain);
+  for (const method of ["select", "eq", "order", "or", "is"]) chain[method] = vi.fn(() => chain);
   chain.limit = vi.fn(async () => result);
   chain.single = vi.fn(async () => result);
   chain.maybeSingle = vi.fn(async () => result);

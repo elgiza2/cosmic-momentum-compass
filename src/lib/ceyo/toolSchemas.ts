@@ -11,7 +11,15 @@ export const teamInput = z.object({
 });
 export const botInput = z.object({ name: roleName, description: z.string().max(500).default(""), instructions: z.string().min(1).max(6000), color: z.enum(["aurora", "ocean", "ember", "mint", "sun", "rose", "mono"]).default("mint") });
 export const groupInput = z.object({ name: z.string().trim().min(2).max(60), member_ids: z.array(z.string().uuid()).min(2).max(8).refine((ids) => new Set(ids).size === ids.length), category: z.string().max(60).default("Unassigned") });
-export const delegationInput = z.object({ bot_id: z.string().uuid(), task: z.string().min(1).max(6000), group_id: z.string().uuid().optional() });
+/** One delegation, or several parallel slices (Phase 5): tasks[] runs the
+ * members at the same time under one team budget; bot_id+task is the
+ * single-slice shorthand. group_id posts each result into that group. */
+export const delegationInput = z.object({
+  bot_id: z.string().uuid().optional(),
+  task: z.string().min(1).max(6000).optional(),
+  tasks: z.array(z.object({ bot_id: z.string().uuid(), task: z.string().min(1).max(6000) })).min(1).max(8).optional(),
+  group_id: z.string().uuid().optional(),
+}).refine((v) => Boolean(v.tasks?.length) || Boolean(v.bot_id && v.task), "Pass bot_id+task, or tasks[] for parallel delegation");
 export const actionInput = z.object({ account_id: z.string().min(1).max(200), tool_slug: z.string().regex(/^[A-Z0-9_]+$/).max(200), arguments: z.record(z.unknown()).refine((v) => JSON.stringify(v).length <= 24000) });
 export type AgentTool = { name: string; def: object; run: (args: unknown) => Promise<string> };
 export function tool(name: string, description: string, properties: object = {}, required: string[] = []): object {

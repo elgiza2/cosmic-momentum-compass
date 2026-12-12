@@ -117,9 +117,9 @@ export type HostedBotMemoryDb = { from: (table: string) => any };
  */
 export async function loadHostedBotMemories(db: HostedBotMemoryDb, userId: string): Promise<string[]> {
   try {
-    const { data, error } = await db.from("agent_memories").select("content").eq("user_id", userId).is("bot_id", null).order("created_at").limit(100);
-    if (error || !Array.isArray(data)) return [];
-    return data.map((m: { content?: unknown }) => String(m?.content ?? "").trim()).filter(Boolean).slice(0, 100);
+    const { loadMemories } = await import("./memoryRecall");
+    const result = await loadMemories(db, { userId, botId: null });
+    return result.memories.map((m) => m.content.trim()).filter(Boolean);
   } catch {
     return [];
   }

@@ -140,7 +140,7 @@ describe("compactMessages", () => {
     expect(out[1].content).toContain("output shortened to fit context");
     expect(out[2].content).toBe(big(100));
   });
-  it("hard budget: drops oldest non-tool history, truncates the last user turn", () => {
+  it("hard budget: drops oldest non-tool history, never truncates the last user turn (Phase 1)", () => {
     const msgs = [
       { role: "assistant", content: big(5000) },
       { role: "user", content: big(5000) },
@@ -148,7 +148,7 @@ describe("compactMessages", () => {
     const out = compactMessages(msgs, 100, 0);
     expect(out).toHaveLength(1);
     expect(out[0].role).toBe("user");
-    expect(out[0].content!.length).toBeLessThan(5000);
+    expect(out[0].content).toBe(big(5000)); // user's own words stay verbatim
   });
   it("respects keepRecent = 0 and the hard budget (drops what cannot fit)", () => {
     const msgs = [

@@ -77,7 +77,7 @@ describe("blockedPageNote", () => {
 });
 
 describe("huge stored history regression (Dec 12 poisoned conversation)", () => {
-  it("guarantees the hard budget incl. system, tool args and data URLs", async () => {
+  it("history fits its budget, system has its own ceiling, data URLs stripped (Phase 1 contract)", async () => {
     const { messagesSize, dropOrphanTools } = await import("./selfHealing");
     const msgs: any[] = [
       { role: "system", content: "s".repeat(60_000) },
@@ -89,7 +89,11 @@ describe("huge stored history regression (Dec 12 poisoned conversation)", () => 
       { role: "user", content: [{ type: "text", text: "كمل" }, { type: "image_url", image_url: { url: "data:image/png;base64," + "B".repeat(500_000) } }] },
     ];
     compactMessages(msgs, 40_000, 5);
-    expect(messagesSize(msgs)).toBeLessThanOrEqual(40_000);
+    const historySize = msgs.filter((m: any) => m.role !== "system").reduce((n: number, m: any) => n + JSON.stringify(m).length, 0);
+    const systemSize = msgs.filter((m: any) => m.role === "system").reduce((n: number, m: any) => n + JSON.stringify(m).length, 0);
+    expect(historySize).toBeLessThanOrEqual(40_000);
+    expect(systemSize).toBeLessThanOrEqual(48_100);
+    expect(JSON.stringify(msgs)).not.toContain("base64,BBBB");
     expect(JSON.stringify(msgs)).not.toContain("orphan");
     expect(JSON.stringify(msgs)).toContain("كمل");
     dropOrphanTools(msgs);

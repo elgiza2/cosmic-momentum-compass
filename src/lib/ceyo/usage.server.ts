@@ -20,11 +20,50 @@ export async function getUsageStatus(db: SupabaseClient): Promise<UsageStatus> {
  * team or group. Free users who already have several bots keep them — they just cannot
  * create more. Uses the caller's owner-scoped client, like every other usage check. */
 export async function assertBotSlotAvailable(db: SupabaseClient, userId: string): Promise<void> {
+  return assertBotSlotsAvailable(db, userId, 1);
+}
+
+/** Phase 5: the check counts EVERY bot about to be created. The old
+ * single-slot check let one create_team call insert a whole team (members
+ * + a ghost coordinator) past the free limit. */
+export async function assertBotSlotsAvailable(db: SupabaseClient, userId: string, needed: number): Promise<void> {
   const status = await getUsageStatus(db);
   if (status.isPaid || status.trialActive) return;
   const { count, error } = await db.from("bots").select("id", { count: "exact", head: true }).eq("owner_id", userId);
   if (error) throw new Error("Could not check your bots. Please try again later.");
-  if ((count ?? 0) >= FREE_BOT_LIMIT) throw new Error("The free plan includes one bot. Subscribe to add more bots.");
+  if ((count ?? 0) + Math.max(1, needed) > FREE_BOT_LIMIT) throw new Error("The free plan includes one bot. Subscribe to add more bots or a team.");
+}
+
+export type NewBotRow = { name: string; description?: string; instructions: string; model?: string; look?: unknown };
+const RPC_MISSING = /PGRST202|42883|does not exist|Could not find the function/i;
+
+/**
+ * Create bots atomically under the free limit when the Phase 5 SQL is
+ * applied (create_bots_guarded: advisory lock per owner + count + insert in
+ * one transaction, so parallel requests cannot race past the limit).
+ * Fail-soft before that: the counted check above + a plain insert — still
+ * correct for a single request, racy only under true concurrency, which is
+ * exactly what the SQL closes. A limit refusal from the RPC is final and
+ * never falls back to the insert.
+ */
+export async function createBotsGuarded(
+  db: SupabaseClient, userId: string, bots: NewBotRow[],
+): Promise<{ id: string; name: string; description: string | null }[]> {
+  if (!bots.length) return [];
+  const rpc = await (db as SupabaseClient<any, any, any>).rpc("create_bots_guarded", { p_bots: bots });
+  if (!rpc.error && Array.isArray(rpc.data)) return rpc.data;
+  if (rpc.error && /BOT_LIMIT|free plan/i.test(rpc.error.message)) {
+    throw new Error("The free plan includes one bot. Subscribe to add more bots or a team.");
+  }
+  if (rpc.error && !RPC_MISSING.test(`${rpc.error.code ?? ""} ${rpc.error.message}`)) {
+    console.warn("[bots] create_bots_guarded failed, falling back to checked insert:", rpc.error.message);
+  }
+  await assertBotSlotsAvailable(db, userId, bots.length);
+  const { data, error } = await db.from("bots")
+    .insert(bots.map((b) => ({ owner_id: userId, ...b })) as never)
+    .select("id,name,description");
+  if (error) throw new Error(error.message);
+  return (data ?? []) as { id: string; name: string; description: string | null }[];
 }
 /** Owner-scoped read, also used before issuing provider access tokens. */
 export async function checkUsageAvailable(db: SupabaseClient): Promise<void> {

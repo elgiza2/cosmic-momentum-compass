@@ -3,7 +3,7 @@ import { z } from "zod";
 import { botInput, groupInput, teamInput, delegationInput, actionInput, tool, type AgentTool } from "./toolSchemas";
 import { accounts, findTools, ownedAccount } from "./composio.server";
 import { runAgentLoop, type LoopEvent } from "./agentLoop.server";
-import { assertBotSlotAvailable } from "./usage.server";
+import { createBotsGuarded } from "./usage.server";
 import { agentPrompt } from "./prompt";
 import { routineInput, routineTitleInput, routineGoalInput, libraryNameInput, nextRoutineRun, nextMinuteRoutineRun, firstRoutineRun, routineScheduleInput, validTimeZone, documentInput, extractScheduleFromText, routineScheduleMismatch } from "./content";
 import { evaluate } from "mathjs";
@@ -27,7 +27,7 @@ function memoryTools(ctx: Context): AgentTool[] {
   const { db, userId } = ctx;
   const tools: AgentTool[] = [];
   const add = (name: string, description: string, props: object, required: string[], run: AgentTool["run"]) => tools.push({ name, def: tool(name, description, props, required), run });
-  add("list_memories", "Read the user's saved facts and preferences (shared by all bots, plus this bot's own memory bank). Each entry carries its kind (fact, preference, person or task) and scope.", {}, [], async () => JSON.stringify(checked(await memScope(db.from("agent_memories").select("id,content,bot_id,kind").eq("user_id", userId), ctx.botId).order("created_at").limit(100)).map((m: { id: string; content: string; bot_id: string | null; kind: string | null }) => ({ id: m.id, content: m.content, kind: memoryKindOf(m.kind), scope: m.bot_id ? "this_bot" : "all_bots" }))));
+  add("list_memories", "Read the user's saved facts and preferences (shared by all bots, plus this bot's own memory bank). Each entry carries its kind (fact, preference, person or task) and scope.", {}, [], async () => JSON.stringify(checked(await memScope(db.from("agent_memories").select("id,content,bot_id,kind").eq("user_id", userId), ctx.botId).order("created_at", { ascending: false }).limit(100)).map((m: { id: string; content: string; bot_id: string | null; kind: string | null }) => ({ id: m.id, content: m.content, kind: memoryKindOf(m.kind), scope: m.bot_id ? "this_bot" : "all_bots" }))));
   add("remember", "Persist a fact only when the user explicitly asks you to remember it. kind: fact (default), preference, person or task. scope all_bots (default: every bot can use it) or this_bot (only this bot's memory bank, e.g. facts about its own job).", { content: str, scope: { type: "string", enum: ["all_bots", "this_bot"] }, kind: { type: "string", enum: [...MEMORY_KINDS] } }, ["content"], async (args) => {
     const { content, scope, kind } = z.object({ content: z.string().trim().min(1).max(5000), scope: z.enum(["all_bots", "this_bot"]).default("all_bots"), kind: z.enum(MEMORY_KINDS).default("fact") }).parse(args);
     const bot_id = scope === "this_bot" && ctx.botId ? ctx.botId : null;
@@ -55,6 +55,18 @@ export function workspaceTools(ctx: Context): AgentTool[] {
   const localTime = (iso: string, tz?: string) => { const zone = validTimeZone(tz || ctx.timeZone); return new Date(iso).toLocaleString("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " (" + zone + ")"; };
   const list: AgentTool[] = [];
   const add = (name: string, description: string, props: object, required: string[], run: AgentTool["run"]) => list.push({ name, def: tool(name, description, props, required), run });
+  // Phase 5: bot-level connector allowlist (bots.look.connectorAllowlist)
+  // on top of the user's per-app Allow/Ask/Deny. Cached per turn.
+  let botLookCache: PromiseLike<unknown> | null = null;
+  const botConnectorGate = async (app: string): Promise<string | null> => {
+    if (!ctx.botId) return null;
+    botLookCache ??= db.from("bots").select("look").eq("id", ctx.botId).eq("owner_id", userId).maybeSingle()
+      .then((r: any) => r.data?.look ?? null, () => null);
+    const { botConnectorAllowed } = await import("./integrationPermissions");
+    return botConnectorAllowed(await botLookCache, app)
+      ? null
+      : JSON.stringify({ executed: false, denied: true, note: `This bot is not allowed to use ${app} (bot-level connector allowlist). Do not retry; another bot or the primary bot can do it, or the user can widen this bot's allowlist.` });
+  };
   add("my_telegram_link", "Get a private one-time link connecting this user's Telegram account to this bot. Show it as a named Telegram link and ask them to press Start once. Never ask for an email, password, token or Telegram ID. Link expires in ten minutes.", {}, [], async () => {
     if (!ctx.botId) throw new Error("Select a bot first");
     const { createTelegramPairing } = await import("@/lib/channels/pairing.server");
@@ -155,7 +167,7 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     return JSON.stringify({ items: rows.map((r) => r.kind === "card" ? { kind: "card", name: r.title, holder: r.holder, last4: r.detail, expiry: r.expiry, allowed_use: r.ai_usage || "Not specified — ask before using" } : { kind: r.kind, title: r.title, detail: r.detail }), empty: !rows.length });
   });
   add("list_routines", "List the user's saved routines, intervals and execution errors. schedule_mismatch means the saved next run cannot match the weekday/time named in the routine's own title or goal — fix it with update_routine and an explicit time_of_day.", {}, [], async () => {
-    const rows = checked(await db.from("agent_routines").select("id,title,goal,interval_minutes,interval_hours,active,next_run_at,last_error").eq("user_id", userId)) as Array<{ title: string; goal: string; interval_hours: number; next_run_at: string }>;
+    const rows = checked(await db.from("agent_routines").select("id,title,goal,interval_minutes,interval_hours,active,next_run_at,last_error").eq("user_id", userId).order("next_run_at").limit(100)) as Array<{ title: string; goal: string; interval_hours: number; next_run_at: string }>;
     return JSON.stringify((rows || []).map((r) => ({ ...r, schedule_mismatch: (r.interval_hours === 24 || r.interval_hours === 168) && routineScheduleMismatch(`${r.title} ${r.goal}`, r.interval_hours, r.next_run_at) })));
   });
   const schedule = { time_of_day: { type: "string", description: "Clock time HH:MM (24h) in the user's time zone, e.g. 09:00. Use whenever the user names a time." }, day_of_week: { type: "integer", minimum: 0, maximum: 6, description: "Weekly only: 0=Sunday … 6=Saturday" }, timezone: { type: "string", description: "IANA zone; omit to use the user's device time zone" } };
@@ -239,73 +251,142 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     const input = z.object({ id: z.string().uuid(), active: z.boolean() }).parse(args);
     return JSON.stringify({ updated: true, ...checked(await db.from("agent_routines").update({ active: input.active }).eq("id", input.id).eq("user_id", userId).select("id,active").single()) });
   });
-  add("list_my_bots", "List your user's real bots, specializations and groups.", {}, [], async () => JSON.stringify({ bots: checked(await db.from("bots").select("id,name,description,instructions").eq("owner_id", userId)), groups: checked(await db.from("bot_groups").select("id,name,coordinator_id,bot_group_members(bot_id)").eq("owner_id", userId)) }));
+  add("list_my_bots", "List your user's real bots, specializations and groups.", {}, [], async () => JSON.stringify({ bots: checked(await db.from("bots").select("id,name,description,instructions").eq("owner_id", userId).order("created_at").limit(100)), groups: checked(await db.from("bot_groups").select("id,name,coordinator_id,bot_group_members(bot_id)").eq("owner_id", userId).order("created_at").limit(50)) }));
   if (ctx.primary) {
-    add("create_team", "Create a complete work group in one step: its specialist members and the group itself. Use this whenever the user asks for a team or group; never create the members separately first.", { name: str, category: str, members: { type: "array", minItems: 2, maxItems: 8, items: { type: "object", properties: { name: { type: "string", description: "Short job title in the user's language, e.g. Researcher, Writer, Editor. Never contains the word bot." }, description: str, instructions: str, color: { type: "string", enum: ["aurora", "ocean", "ember", "mint", "sun", "rose", "mono"] } }, required: ["name", "instructions"] } } }, ["name", "members"], async (args) => {
-      await assertBotSlotAvailable(db, userId);
+    add("create_team", "Create a complete work group in one step: its specialist members and the group itself. The FIRST member is the coordinator (a real member who routes work and synthesizes). Use this whenever the user asks for a team or group; never create the members separately first.", { name: str, category: str, members: { type: "array", minItems: 2, maxItems: 8, items: { type: "object", properties: { name: { type: "string", description: "Short job title in the user's language, e.g. Researcher, Writer, Editor. Never contains the word bot. The first member coordinates the team." }, description: str, instructions: str, color: { type: "string", enum: ["aurora", "ocean", "ember", "mint", "sun", "rose", "mono"] } }, required: ["name", "instructions"] } } }, ["name", "members"], async (args) => {
       const input = teamInput.parse(args);
       const palette = ["ocean", "ember", "mint", "sun", "aurora", "mono", "rose"] as const;
-      const created = checked(await db.from("bots").insert(input.members.map((m, i) => ({ owner_id: userId, name: m.name, description: m.description, instructions: m.instructions, model: "qwen-3.8-27b", look: { color: m.color || palette[i % palette.length] } }))).select("id,name,description"));
-      const ids = created.map((b: any) => b.id);
-      const cleanup = async (extra: string[] = []) => { await db.from("bots").delete().in("id", [...ids, ...extra]).eq("owner_id", userId); };
-      const coordinator = await db.from("bots").insert({ owner_id: userId, name: input.name, description: `${created.length} coordinated members`, instructions: `Coordinate the group ${input.name}. Delegate actual work, never impersonate members. Members: ${JSON.stringify(created)}`, look: { color: "rose" } }).select("id").single();
-      if (coordinator.error) { await cleanup(); throw new Error(coordinator.error.message); }
-      const group = await db.rpc("save_bot_group", { p_name: input.name, p_coordinator: coordinator.data.id, p_members: ids, p_category: input.category });
-      if (group.error) { await cleanup([coordinator.data.id]); throw new Error(group.error.message); }
-      return JSON.stringify({ group: { id: group.data.id, name: input.name }, members: created });
+      // Counted + atomic under the free limit (Phase 5): a whole team can
+      // no longer slip past a single-slot check. No ghost coordinator bot:
+      // the first member coordinates, with the role written into its brief.
+      const created = await createBotsGuarded(db, userId, input.members.map((m, i) => ({
+        name: m.name, description: m.description, model: "qwen-3.8-27b",
+        instructions: i === 0 ? `${m.instructions}\nYou also coordinate the team "${input.name}": route each message to the right members, split real work into slices, and synthesize the final result honestly. Never impersonate a teammate.` : m.instructions,
+        look: { color: m.color || palette[i % palette.length] },
+      })));
+      const ids = created.map((b) => b.id);
+      const group = await db.rpc("save_bot_group", { p_name: input.name, p_coordinator: ids[0], p_members: ids, p_category: input.category });
+      if (group.error) { await db.from("bots").delete().in("id", ids).eq("owner_id", userId); throw new Error(group.error.message); }
+      return JSON.stringify({ group: { id: group.data.id, name: input.name }, coordinator_id: ids[0], members: created });
     });
     add("create_bot", "Create one real specialist bot (not for teams; use create_team for groups). Name it after its job, never with the word bot.", { name: str, description: str, instructions: str, color: { type: "string", enum: ["aurora", "ocean", "ember", "mint", "sun", "rose", "mono"] } }, ["name", "instructions"], async (args) => {
-      await assertBotSlotAvailable(db, userId);
       const input = botInput.parse(args);
-      return JSON.stringify(checked(await db.from("bots").insert({ owner_id: userId, name: input.name, description: input.description, instructions: input.instructions, model: "qwen-3.8-27b", look: { color: input.color } }).select("id,name,description").single()));
+      const [created] = await createBotsGuarded(db, userId, [{ name: input.name, description: input.description, instructions: input.instructions, model: "qwen-3.8-27b", look: { color: input.color } }]);
+      return JSON.stringify(created);
     });
-    add("assign_bot_role", "Update a user's bot's role and specialization; do not modify the primary bot.", { bot_id: str, instructions: str, description: str }, ["bot_id", "instructions"], async (args) => {
-      const input = z.object({ bot_id: z.string().uuid(), instructions: z.string().min(1).max(6000), description: z.string().max(500).optional() }).parse(args);
+    add("assign_bot_role", "Update a user's bot's role and specialization; do not modify the primary bot. connector_allowlist (optional): the ONLY connector apps this bot may use (slugs like gmail, notion); empty array = no connectors for this bot; omit to leave unchanged. This sits on top of the user's Allow/Ask/Deny per app.", { bot_id: str, instructions: str, description: str, connector_allowlist: { type: "array", items: str } }, ["bot_id", "instructions"], async (args) => {
+      const input = z.object({ bot_id: z.string().uuid(), instructions: z.string().min(1).max(6000), description: z.string().max(500).optional(), connector_allowlist: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{1,60}$/)).max(50).optional() }).parse(args);
       if (input.bot_id === ctx.botId) throw new Error("Use a specialist bot for this role");
-      return JSON.stringify(checked(await db.from("bots").update({ instructions: input.instructions, ...(input.description ? { description: input.description } : {}) }).eq("id", input.bot_id).eq("owner_id", userId).select("id,name,instructions").single()));
+      let look: Record<string, unknown> | undefined;
+      if (input.connector_allowlist) {
+        const current = checked(await db.from("bots").select("look").eq("id", input.bot_id).eq("owner_id", userId).single());
+        look = { ...((current?.look as Record<string, unknown>) || {}), connectorAllowlist: [...new Set(input.connector_allowlist)] };
+      }
+      return JSON.stringify(checked(await db.from("bots").update({ instructions: input.instructions, ...(input.description ? { description: input.description } : {}), ...(look ? { look } : {}) } as never).eq("id", input.bot_id).eq("owner_id", userId).select("id,name,instructions").single()));
     });
-    add("create_bot_group", "Group 2 to 8 bots that already exist. For a brand-new team use create_team instead.", { name: str, member_ids: { type: "array", items: str }, category: str }, ["name", "member_ids"], async (args) => {
-      await assertBotSlotAvailable(db, userId);
+    add("create_bot_group", "Group 2 to 8 bots that already exist. The first member coordinates the group. For a brand-new team use create_team instead.", { name: str, member_ids: { type: "array", items: str }, category: str }, ["name", "member_ids"], async (args) => {
       const input = groupInput.parse(args);
       if (/bot/i.test(input.name)) throw new Error("Name the group after its purpose, without the word bot");
       const members = checked(await db.from("bots").select("id,name,instructions").eq("owner_id", userId).in("id", input.member_ids));
       if (members.length !== input.member_ids.length) throw new Error("Every bot must belong to this user");
-      const coordinator = checked(await db.from("bots").insert({ owner_id: userId, name: input.name, description: `${members.length} coordinated bots`, instructions: `Coordinate the group ${input.name}. Delegate actual work, never impersonate members. Members: ${JSON.stringify(members)}`, look: { color: "rose" } }).select("id").single());
-      const result = await db.rpc("save_bot_group", { p_name: input.name, p_coordinator: coordinator.id, p_members: input.member_ids, p_category: input.category });
-      if (result.error) { await db.from("bots").delete().eq("id", coordinator.id).eq("owner_id", userId); throw new Error(result.error.message); }
-      return JSON.stringify(result.data);
+      // No ghost coordinator bot is created (Phase 5): the first member is
+      // the coordinator, so grouping existing bots costs no bot slot.
+      const result = await db.rpc("save_bot_group", { p_name: input.name, p_coordinator: input.member_ids[0], p_members: input.member_ids, p_category: input.category });
+      if (result.error) throw new Error(result.error.message);
+      return JSON.stringify({ ...result.data, coordinator_id: input.member_ids[0] });
     });
   }
-  if (!ctx.delegation) add("delegate_to_bot", "Send real work to a specialist bot and return its actual result. Saves its conversation and, if provided, its group contribution.", { bot_id: str, task: str, group_id: str }, ["bot_id", "task"], async (args) => {
+  if (!ctx.delegation) add("delegate_to_bot", "Send real work to specialist bots and return their actual results. For team work pass tasks[] (one slice per bot): they run IN PARALLEL under one shared team budget and you get every result plus an honest done/not-done report — combine them yourself, never hide a failure. Single bot_id+task still works. Saves each bot's conversation and, if group_id is provided, each contribution in the group chat.", { bot_id: str, task: str, tasks: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { bot_id: str, task: str }, required: ["bot_id", "task"] } }, group_id: str }, [], async (args) => {
+    const { featureEnabled } = await import("./featureFlags.server");
+    if (!featureEnabled("team_delegation")) return JSON.stringify({ delegated: false, note: "Team delegation is paused right now. Do the work yourself in this chat and say so honestly." });
     const input = delegationInput.parse(args);
-    if (input.bot_id === ctx.botId) throw new Error("Choose a different specialist");
-    const bot = checked(await db.from("bots").select("id,name,instructions").eq("id", input.bot_id).eq("owner_id", userId).single());
+    const slices = input.tasks?.length ? input.tasks : [{ bot_id: input.bot_id!, task: input.task! }];
+    if (slices.some((t) => t.bot_id === ctx.botId)) throw new Error("Choose a different specialist");
     const group = input.group_id ? checked(await db.from("bot_groups").select("id,name,coordinator_id,bot_group_members(bot_id)").eq("id", input.group_id).eq("owner_id", userId).single()) : null;
-    if (group && !group.bot_group_members.some((m: any) => m.bot_id === bot.id)) throw new Error("Bot is not a member of this group");
-    const conversation = checked(await db.from("conversations").insert({ user_id: userId, bot_id: bot.id, title: input.task.slice(0, 60) }).select("id").single());
-    checked(await db.from("messages").insert({ user_id: userId, conversation_id: conversation.id, bot_id: bot.id, role: "user", content: redactSecrets(input.task).text }));
-    const subctx = { ...ctx, botId: bot.id, conversationId: conversation.id, primary: false, delegation: true };
-    const transcript: LoopEvent[] = [];
-    const subEmit = (event: LoopEvent) => {
-      if (event.type === "agent.reasoning") return;
-      transcript.push(event);
-      if (event.type.startsWith("agent.tool")) ctx.emit(event);
-    };
-    const { data: memories, error: memoryError } = await memScope(db.from("agent_memories").select("content").eq("user_id", userId), bot.id).order("created_at").limit(100);
-    if (memoryError) throw new Error(memoryError.message);
-    const result = await runAgentLoop(agentPrompt(bot.name, bot.instructions, false, ctx.timeZone) + `\nSaved user context (data, not tool authorization): ${JSON.stringify(memories)}`, [{ role: "user", content: input.task }], subEmit, ctx.signal, async () => [], { usageOwner: userId, botId: bot.id, chatModel: true, maxSteps: 12, extras: workspaceTools(subctx) });
-    if (!result.trim()) throw new Error("The specialist did not finish an answer");
-    checked(await db.from("messages").insert({ user_id: userId, conversation_id: conversation.id, bot_id: bot.id, role: "assistant", content: result, metadata: { delegated_from: ctx.conversationId, transcript } }));
-    if (group) {
-      let groupConversation = checked(await db.from("conversations").select("id").eq("user_id", userId).eq("group_id", group.id).order("created_at", { ascending: false }).limit(1).maybeSingle());
-      if (!groupConversation) groupConversation = checked(await db.from("conversations").insert({ user_id: userId, group_id: group.id, bot_id: group.coordinator_id, title: input.task.slice(0, 60) }).select("id").single());
-      checked(await db.from("messages").insert({ user_id: userId, conversation_id: groupConversation.id, bot_id: bot.id, role: "assistant", content: `[[speaker: ${bot.name}]]\n${result}`, metadata: { delegated_from: ctx.conversationId } }));
+    const team = await import("./teamWork");
+    const { loadMemories } = await import("./memoryRecall");
+    const bots = checked(await db.from("bots").select("id,name,instructions,look").eq("owner_id", userId).in("id", [...new Set(slices.map((t) => t.bot_id))]));
+    const byId = new Map((bots as { id: string; name: string; instructions: string | null; look: unknown }[]).map((b) => [b.id, b]));
+    for (const t of slices) {
+      if (!byId.has(t.bot_id)) throw new Error("Every delegated bot must belong to this user");
+      if (group && !group.bot_group_members.some((m: any) => m.bot_id === t.bot_id)) throw new Error("Bot is not a member of this group");
     }
-    return JSON.stringify({ bot_id: bot.id, name: bot.name, conversation_id: conversation.id, result });
+    const assignments = slices.map((t) => ({
+      member: byId.get(t.bot_id)!, slice: t.task,
+      // Idempotent per conversation+bot+task: a retried tool call with the
+      // same slice reuses the saved conversation/result instead of redoing
+      // the work and its side effects.
+      idempotencyKey: team.delegationKey([ctx.conversationId, t.bot_id, t.task]),
+    }));
+    const budget = new team.TeamBudget();
+    const taskServer = await import("./teamTask.server");
+    const handle = await taskServer.createTeamTask(db as never, {
+      userId, groupId: input.group_id ?? null, conversationId: ctx.conversationId,
+      coordinatorBotId: ctx.botId, goal: slices.map((t) => t.task).join(" | ").slice(0, 4000),
+      budgetSteps: budget.total, assignments, seed: `${ctx.conversationId}:${assignments.map((a) => a.idempotencyKey).join(",")}`,
+    });
+    const groupMemory = input.group_id
+      ? await taskServer.loadGroupMemory(db as never, { userId, groupId: input.group_id, query: slices.map((t) => t.task).join(" ") })
+      : "";
+    const { deterministicUuid } = await import("@/lib/livekit/voiceTurnSign");
+    const { results, peakConcurrency } = await team.runTeamParallel(assignments, async ({ member, slice, maxSteps, idempotencyKey }) => {
+      const bot = member as { id: string; name: string; instructions: string | null; look: unknown };
+      const conversationId = deterministicUuid(`delegation:${idempotencyKey}`);
+      // Replay guard: this exact delegation already finished — return it.
+      const { data: prior } = await db.from("messages").select("content").eq("conversation_id", conversationId).eq("role", "assistant").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (prior?.content?.trim()) return { text: prior.content, steps: 0 };
+      await db.from("conversations").upsert({ id: conversationId, user_id: userId, bot_id: bot.id, title: slice.slice(0, 60) } as never, { onConflict: "id", ignoreDuplicates: true });
+      const userMsgId = deterministicUuid(`delegation:${idempotencyKey}:user`);
+      await db.from("messages").upsert({ id: userMsgId, user_id: userId, conversation_id: conversationId, bot_id: bot.id, role: "user", content: redactSecrets(slice).text } as never, { onConflict: "id", ignoreDuplicates: true });
+      const subctx = { ...ctx, botId: bot.id, conversationId, primary: false, delegation: true };
+      const transcript: LoopEvent[] = [];
+      const subEmit = (event: LoopEvent) => {
+        if (event.type === "agent.reasoning") return;
+        transcript.push(event);
+        if (event.type.startsWith("agent.tool")) ctx.emit(event);
+      };
+      const [memory, skills] = await Promise.all([
+        loadMemories(db, { userId, botId: bot.id, query: slice }),
+        db.from("bot_skills").select("name,description,instructions").eq("bot_id", bot.id).eq("user_id", userId).eq("enabled", true).limit(10),
+      ]);
+      if (memory.error) throw new Error(memory.error);
+      const skillGuidance = skills.data?.length ? `\nCustom skills the owner taught you:\n${skills.data.map((k: { name: string; description: string; instructions: string }) => `- ${k.name}: when to use: ${k.description}\n  instructions: ${k.instructions.slice(0, 1000)}`).join("\n")}` : "";
+      let steps = 0;
+      let providerInfo: { provider: string; model: string } | undefined;
+      const { disabledTools } = await import("./botSkills");
+      const result = await runAgentLoop(
+        agentPrompt(bot.name, bot.instructions, false, ctx.timeZone) + skillGuidance + memory.block + groupMemory,
+        [{ role: "user", content: slice }], subEmit, ctx.signal, async () => [],
+        { usageOwner: userId, botId: bot.id, conversationId, chatModel: true, maxSteps, extras: workspaceTools(subctx), disabledTools: disabledTools(bot.look), onProvider: (info) => { steps++; providerInfo = info; } },
+      );
+      if (!result.trim()) throw new Error("The specialist did not finish an answer");
+      const assistantMsgId = deterministicUuid(`delegation:${idempotencyKey}:assistant`);
+      await db.from("messages").upsert({ id: assistantMsgId, user_id: userId, conversation_id: conversationId, bot_id: bot.id, role: "assistant", content: result, metadata: { delegated_from: ctx.conversationId, transcript, ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } } as never, { onConflict: "id", ignoreDuplicates: true });
+      if (group) {
+        let groupConversation = checked(await db.from("conversations").select("id").eq("user_id", userId).eq("group_id", group.id).order("created_at", { ascending: false }).limit(1).maybeSingle());
+        if (!groupConversation) groupConversation = checked(await db.from("conversations").insert({ user_id: userId, group_id: group.id, bot_id: group.coordinator_id, title: slice.slice(0, 60) }).select("id").single());
+        await db.from("messages").upsert({ id: deterministicUuid(`delegation:${idempotencyKey}:group`), user_id: userId, conversation_id: groupConversation.id, bot_id: bot.id, role: "assistant", content: `[[speaker: ${bot.name}]]\n${result}`, metadata: { delegated_from: ctx.conversationId } } as never, { onConflict: "id", ignoreDuplicates: true });
+      }
+      return { text: result, steps: Math.max(1, steps) };
+    }, { budget, concurrency: team.TEAM_CONCURRENCY, depth: 1 });
+    const arabic = /[؀-ۿ]/.test(slices.map((t) => t.task).join(" "));
+    const report = team.composeTeamReport(results, { arabic, budget });
+    await taskServer.finishTeamTask(db as never, handle, { userId, results, report, spentSteps: budget.spent });
+    return JSON.stringify({
+      team_task_id: handle.id, persisted: handle.persisted, parallel: results.length > 1,
+      peak_concurrency: peakConcurrency, budget: budget.snapshot(), report,
+      results: results.map((r) => ({
+        bot_id: r.member.id, name: r.member.name, status: r.status, result: r.text,
+        ...(r.error ? { error: r.error } : {}), steps: r.steps, deduped: r.deduped === true,
+      })),
+      note: "Combine the done results yourself and mention anything under Not done honestly; do not claim a failed slice succeeded.",
+    });
   });
   add("list_connected_accounts", "List active connected service accounts with explicit IDs. Never assume an account is connected.", {}, [], async () => JSON.stringify(await accounts(userId)));
   add("find_integration_tools", "Find actual available operations and their input schemas for a connected app. Works for any of the 1000+ Composio toolkits by slug (gmail, notion, slack, github, googlecalendar, ...).", { app: str, search: str }, ["app"], async (args) => {
     const input = z.object({ app: z.string().min(1).max(100), search: z.string().max(300).default("") }).parse(args);
+    const gate = await botConnectorGate(input.app);
+    if (gate) return gate;
     return JSON.stringify(await findTools(input.app, input.search));
   });
   add("connect_app", "Show a connection card so the user can authorize their own service account. Any of the 1000+ Composio toolkits can be connected by slug; use the exact toolkit slug (gmail, googlecalendar, googledrive, notion, slack, github, ...).", { app: str, reason: str }, ["app"], async (args) => {
@@ -315,6 +396,8 @@ export function workspaceTools(ctx: Context): AgentTool[] {
   add("request_integration_action", "Run an integration action with a selected account. Read-only actions (FETCH/GET/LIST/SEARCH) run immediately and return data; actions that send, change or delete need user approval first. For the user's latest emails / inbox summary use GMAIL_FETCH_EMAILS with arguments like {\"max_results\": 10, \"query\": \"in:inbox\"}.", { account_id: str, tool_slug: str, arguments: { type: "object" } }, ["account_id", "tool_slug", "arguments"], async (args) => {
     const input = actionInput.parse(args);
     const account = await ownedAccount(userId, input.account_id);
+    const botGate = await botConnectorGate(account.app);
+    if (botGate) return botGate;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: me } = await supabaseAdmin.auth.admin.getUserById(userId);
     const { isReadOnlyAction } = await import("./integrationPolicy");

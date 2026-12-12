@@ -46,23 +46,76 @@ export function dropOrphanTools(messages: Msg[]): Msg[] {
 const DATA_URL = /data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}/gi;
 export const stripDataBlobs = (text: string) => text.replace(DATA_URL, "[embedded file omitted]");
 
-/** Shrinks the transcript to a HARD budget, keeping the latest turns intact
- *  when possible. Guarantees size <= budget (except a single last-user
- *  message longer than the budget, which is truncated too). */
-export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5): Msg[] {
+/** Shrinks the HISTORY to a HARD budget, keeping the latest turns intact.
+ *  System messages are EXCLUDED from the budget and never shortened or
+ *  dropped (Phase 1): the pinned prompt alone is ~27k chars, so counting
+ *  it against a 40k budget crushed real history to almost nothing. The
+ *  last 6 user turns are protected from dropping/shortening (huge tool
+ *  results inside them may still shrink). */
+export const HISTORY_BUDGET_CHARS = 60_000;
+export const PROTECTED_TURNS = 6;
+/** Separate safety ceiling for system text alone (prompt + memories +
+ * skills). Not part of the history budget; only a bloated system (e.g.
+ * 30 custom skills) is ever trimmed, from the tail. */
+export const SYSTEM_MAX_CHARS = 48_000;
+export function compactMessages(messages: Msg[], budget = HISTORY_BUDGET_CHARS, keepRecent = 5): Msg[] {
   if (messages.some((m) => m.tool_calls?.length)) dropOrphanTools(messages);
   // Cached per-message sizes: re-stringifying the whole transcript on every
   // shorten/drop iteration made compaction quadratic — a ~120-turn history
   // with browser DOM dumps took >8s of blocked event loop per agent step.
   let sizes = messages.map(messageSize);
-  let total = sizes.reduce((n, x) => n + x, 0);
+  const historyTotal = () => messages.reduce((n, m, i) => n + (m.role === "system" ? 0 : sizes[i] ?? 0), 0);
+  let total = historyTotal();
   const size = () => total;
-  const resync = () => { sizes = messages.map(messageSize); total = sizes.reduce((n, x) => n + x, 0); };
+  const resync = () => { sizes = messages.map(messageSize); total = historyTotal(); };
+  // Protected window: from the PROTECTED_TURNS-th last user message onward.
+  const protectedFrom = () => {
+    let seen = 0, lastUser = messages.length;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role !== "user") continue;
+      if (seen === 0) lastUser = i;
+      if (++seen === PROTECTED_TURNS) return i;
+    }
+    // Fewer turns than the protected window: only the last user message
+    // itself is protected, older tool/assistant bulk can still drop.
+    return lastUser;
+  };
+  // Embedded data URLs (photos/files) are never useful as base64 text and
+  // can be 500k chars in one message: strip them everywhere, including
+  // the last user message (its words stay verbatim).
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (typeof m.content === "string" && m.content.includes("base64,")) messages[i] = { ...m, content: stripDataBlobs(m.content) };
+    else if (Array.isArray(m.content)) {
+      messages[i] = { ...m, content: (m.content as any[]).map((part) => {
+        const url = part?.image_url?.url;
+        return typeof url === "string" && url.startsWith("data:") && url.length > 4000
+          ? { type: "text", text: "[photo omitted to fit context]" } : part;
+      }) as never };
+    }
+  }
+  resync();
+  // System safety ceiling (separate from the history budget).
+  let systemTotal = messages.reduce((n, m, i) => n + (m.role === "system" ? sizes[i] ?? 0 : 0), 0);
+  if (systemTotal > SYSTEM_MAX_CHARS) {
+    for (let i = messages.length - 1; i >= 0 && systemTotal > SYSTEM_MAX_CHARS; i--) {
+      const m = messages[i];
+      if (m.role !== "system" || typeof m.content !== "string") continue;
+      const excess = systemTotal - SYSTEM_MAX_CHARS;
+      const keep = Math.max(2_000, m.content.length - excess);
+      if (m.content.length <= keep) continue;
+      messages[i] = { ...m, content: `${m.content.slice(0, keep - 500)}\n…[saved context shortened to fit]…\n${m.content.slice(-400)}` };
+      const next = messageSize(messages[i]);
+      systemTotal += next - (sizes[i] ?? 0);
+      sizes[i] = next;
+    }
+  }
   if (size() <= budget) return messages;
   const shortenText = (c: string, head: number, tail: number) =>
     c.length > head + tail + 60 ? `${c.slice(0, head)}\n…[output shortened to fit context; rerun if needed]…\n${c.slice(-tail)}` : c;
   const shorten = (i: number, head: number, tail: number) => {
     const m = messages[i];
+    if (m.role === "system") return;
     if (typeof m.content === "string") messages[i] = { ...m, content: shortenText(stripDataBlobs(m.content), head, tail) };
     else if (Array.isArray(m.content)) {
       // Photo parts: keep small https images, drop huge data URLs to a note.
@@ -83,7 +136,37 @@ export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5
   const toolIdx = () => messages.map((m, i) => (m.role === "tool" ? i : -1)).filter((i) => i >= 0);
   for (const i of toolIdx().slice(0, Math.max(0, toolIdx().length - keepRecent))) {
     shorten(i, 400, 150);
-    if (size() <= budget) return messages;
+    // Embedded data URLs (photos/files) are never useful as base64 text and
+  // can be 500k chars in one message: strip them everywhere, including
+  // the last user message (its words stay verbatim).
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (typeof m.content === "string" && m.content.includes("base64,")) messages[i] = { ...m, content: stripDataBlobs(m.content) };
+    else if (Array.isArray(m.content)) {
+      messages[i] = { ...m, content: (m.content as any[]).map((part) => {
+        const url = part?.image_url?.url;
+        return typeof url === "string" && url.startsWith("data:") && url.length > 4000
+          ? { type: "text", text: "[photo omitted to fit context]" } : part;
+      }) as never };
+    }
+  }
+  resync();
+  // System safety ceiling (separate from the history budget).
+  let systemTotal = messages.reduce((n, m, i) => n + (m.role === "system" ? sizes[i] ?? 0 : 0), 0);
+  if (systemTotal > SYSTEM_MAX_CHARS) {
+    for (let i = messages.length - 1; i >= 0 && systemTotal > SYSTEM_MAX_CHARS; i--) {
+      const m = messages[i];
+      if (m.role !== "system" || typeof m.content !== "string") continue;
+      const excess = systemTotal - SYSTEM_MAX_CHARS;
+      const keep = Math.max(2_000, m.content.length - excess);
+      if (m.content.length <= keep) continue;
+      messages[i] = { ...m, content: `${m.content.slice(0, keep - 500)}\n…[saved context shortened to fit]…\n${m.content.slice(-400)}` };
+      const next = messageSize(messages[i]);
+      systemTotal += next - (sizes[i] ?? 0);
+      sizes[i] = next;
+    }
+  }
+  if (size() <= budget) return messages;
   }
   // Browser tasks: the RECENT tool results are the huge ones (full DOM dumps).
   for (const [head, tail] of [[3000, 1000], [800, 300], [200, 80]] as const)
@@ -93,10 +176,9 @@ export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5
   for (const [head, tail] of [[600, 200], [200, 60]] as const)
     for (let i = 0; i < messages.length && size() > budget; i++) {
       if (messages[i].role === "system" || i === lastUserIdx()) continue;
+      if (i >= protectedFrom() && messages[i].role === "user") continue; // recent user words stay verbatim
       shorten(i, head, tail);
     }
-  for (let i = 0; i < messages.length && size() > budget; i++)
-    if (messages[i].role === "system") shorten(i, Math.max(2000, Math.floor(budget / 2)), 500);
   // Still over: drop oldest history (pair-safe), keep system + last user.
   // Batch the drop (enough oldest messages to cover the excess, then one
   // orphan cleanup) instead of splice+rescan per message.
@@ -104,8 +186,9 @@ export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5
     const keepUser = lastUserIdx();
     let excess = size() - budget;
     const dropIdx = new Set<number>();
+    const protect = protectedFrom();
     for (let i = 0; i < messages.length && excess > 0; i++) {
-      if (messages[i].role === "system" || i === keepUser) continue;
+      if (messages[i].role === "system" || i === keepUser || i >= protect) continue;
       dropIdx.add(i);
       excess -= sizes[i] ?? 0;
     }
@@ -114,8 +197,35 @@ export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5
     dropOrphanTools(messages);
     resync();
   }
-  // Last resort: truncate even the last user message / system to fit.
-  for (let i = 0; i < messages.length && size() > budget; i++) shorten(i, 1000, 200);
+  // Last resort: shrink protected tool/assistant text; system and the last
+  // user message are never truncated here (fresh-context retry covers a
+  // truly poisoned transcript).
+  for (let i = 0; i < messages.length && size() > budget; i++) {
+    if (messages[i].role === "system" || i === lastUserIdx() || messages[i].role === "user") continue;
+    shorten(i, 1000, 200);
+  }
+  // Still over (poisoned transcript): drop oldest assistant/tool messages
+  // even inside the protected window — user words and system stay.
+  while (size() > budget) {
+    const idx = messages.findIndex((m) => m.role === "assistant" || m.role === "tool");
+    if (idx < 0) break;
+    messages.splice(idx, 1);
+    dropOrphanTools(messages);
+    resync();
+  }
+  // Poisoned-history emergency only: older user turns shrink, then drop,
+  // keeping at least the last two user messages and the last one verbatim.
+  // Normal histories never reach here (checkpoint summary handles them).
+  for (let i = 0; i < messages.length && size() > budget; i++) {
+    if (messages[i].role === "user" && i !== lastUserIdx()) shorten(i, 1000, 200);
+  }
+  while (size() > budget && messages.filter((m) => m.role === "user").length > 2) {
+    const idx = messages.findIndex((m) => m.role === "user");
+    if (idx < 0 || idx === lastUserIdx()) break;
+    messages.splice(idx, 1);
+    dropOrphanTools(messages);
+    resync();
+  }
   return messages;
 }
 
