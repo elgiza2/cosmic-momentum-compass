@@ -30,6 +30,16 @@ function adminDb() {
   return url && service ? createClient(url, service, { auth: { persistSession: false } }) : null;
 }
 
+// Hot-path cache: the pool was re-queried (and last_used_at rewritten and
+// awaited) on every model step. Rows are cached 10s per provider and
+// invalidated the moment a key fails; last_used_at is throttled + unawaited.
+type PoolRow = { id: string; api_key: string; cooldown_until: string | null };
+const poolCache = new Map<KeyProvider, { at: number; rows: PoolRow[] }>();
+const lastUsedWritten = new Map<string, number>();
+export function invalidateProviderKeyCache(provider?: KeyProvider) {
+  if (provider) poolCache.delete(provider); else poolCache.clear();
+}
+
 /** Picks one usable key; `exclude` skips keys that already failed in this request. */
 export async function getProviderKey(provider: KeyProvider, exclude: string[] = []): Promise<string | null> {
   return (await getProviderKeyChoice(provider, exclude))?.key ?? null;
@@ -39,15 +49,21 @@ export async function getProviderKey(provider: KeyProvider, exclude: string[] = 
 export async function getProviderKeyChoice(provider: KeyProvider, exclude: string[] = [], preferredIds: string[] = []): Promise<{ id: string; key: string } | null> {
   const db = adminDb();
   if (db) {
-    const { data } = await db
-      .from("provider_api_keys")
-      .select("id,api_key,cooldown_until")
-      .eq("provider", provider)
-      .eq("status", "active")
-      .order("last_used_at", { ascending: true, nullsFirst: true })
-      // Wide window: filtering cooldown/excluded after a limit(10) hid every
-      // ready key beyond the first ten least-recently-used rows.
-      .limit(100);
+    const cached = poolCache.get(provider);
+    let data: PoolRow[] | null = cached && Date.now() - cached.at < 10_000 ? cached.rows : null;
+    if (!data) {
+      const res = await db
+        .from("provider_api_keys")
+        .select("id,api_key,cooldown_until")
+        .eq("provider", provider)
+        .eq("status", "active")
+        .order("last_used_at", { ascending: true, nullsFirst: true })
+        // Wide window: filtering cooldown/excluded after a limit(10) hid every
+        // ready key beyond the first ten least-recently-used rows.
+        .limit(100);
+      data = (res.data ?? []) as PoolRow[];
+      if (!res.error) poolCache.set(provider, { at: Date.now(), rows: data });
+    }
     const excluded = new Set(exclude.map((k) => k.trim()));
     const usable = (data ?? [])
       .map((r) => ({ ...r, api_key: typeof r.api_key === "string" ? r.api_key.trim() : r.api_key }))
@@ -57,7 +73,10 @@ export async function getProviderKeyChoice(provider: KeyProvider, exclude: strin
     const pool = usable.slice(0, 3);
     const row = usable.find((r) => preferredIds.includes(r.id)) ?? pool[Math.floor(Math.random() * pool.length)];
     if (row?.api_key) {
-      await db.from("provider_api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
+      if (Date.now() - (lastUsedWritten.get(row.id) ?? 0) > 60_000) {
+        lastUsedWritten.set(row.id, Date.now());
+        void Promise.resolve(db.from("provider_api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", row.id)).catch(() => {});
+      }
       return { id: row.id, key: row.api_key };
     }
   }
@@ -83,6 +102,7 @@ export async function getProviderKeyById(provider: KeyProvider, id: string): Pro
 
 /** 401/403 = key disabled after 3 strikes; 402/429/5xx = short cooldown. */
 export async function markProviderKeyFailed(provider: KeyProvider, key: string, status: number, error = ""): Promise<void> {
+  invalidateProviderKeyCache(provider);
   const db = adminDb();
   if (!db) return;
   const { data } = await db.from("provider_api_keys").select("id,failure_count").eq("provider", provider).eq("api_key", key).maybeSingle();

@@ -4,13 +4,13 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: () => {
   const chain = { select: () => chain, eq: (...args: unknown[]) => { fixture.eq(...args); return chain; }, order: () => chain, limit: async () => ({ data: fixture.rows }), update: (value: unknown) => { fixture.writes(value); return chain; }, maybeSingle: async () => ({ data: fixture.rows[0] ?? null }) };
   return chain;
 } }) }));
-import { getProviderKeyChoice, getProviderKeyById } from "./providerKey.server";
+import { getProviderKeyChoice, getProviderKeyById, invalidateProviderKeyCache } from "./providerKey.server";
 
 describe("Hyperbrowser key distribution", () => {
   beforeEach(() => {
     vi.stubEnv("SUPABASE_URL", "https://db.example"); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture"); vi.stubEnv("HYPERBROWSER_API_KEY", "");
     fixture.rows = [{ id: "a", api_key: "fixture-a", cooldown_until: null }, { id: "b", api_key: "fixture-b", cooldown_until: null }];
-    fixture.writes.mockClear(); fixture.eq.mockClear();
+    invalidateProviderKeyCache(); fixture.writes.mockClear(); fixture.eq.mockClear();
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   it("distributes new bot sessions across the least-used candidates and stamps use", async () => {
