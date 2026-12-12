@@ -29,7 +29,7 @@ const syncReferral = (session: Session | null) => {
       const res = await attributeReferral({ data: { code } });
       if (res?.ok) localStorage.removeItem(REF_STORAGE_KEY);
     } catch { /* retried on the next auth event */ } finally { referralBusy = false; }
-  });
+  }).catch(() => { /* chunk load failed; retried on the next auth event */ });
 };
 
 const publish = (event: AuthChangeEvent | "INITIAL", session: Session | null) => {
@@ -37,24 +37,43 @@ const publish = (event: AuthChangeEvent | "INITIAL", session: Session | null) =>
     const native = window.MegsyAndroid as unknown as { syncVoiceSession?: (json: string) => void } | undefined;
     try { native?.syncVoiceSession?.(JSON.stringify({ token: session?.access_token ?? "", expires: session?.expires_at ?? 0 })); } catch { /* native session must not block sign-in */ }
   }
-  syncReferral(session);
-  syncPageStateOwner(state.userId, session?.user?.id ?? null);
+  try { syncReferral(session); } catch { /* referral must never block auth */ }
+  try { syncPageStateOwner(state.userId, session?.user?.id ?? null); } catch { /* cache sync must never block auth */ }
   state = { authenticated: !!session, resolved: true, userId: session?.user?.id ?? null };
-  stateListeners.forEach((cb) => cb(state));
-  eventListeners.forEach((cb) => cb(event, session));
+  // One throwing listener must not stop the rest (or Supabase's callback):
+  // a single bad subscriber previously froze auth state app-wide.
+  stateListeners.forEach((cb) => { try { cb(state); } catch { /* isolated */ } });
+  eventListeners.forEach((cb) => { try { cb(event, session); } catch { /* isolated */ } });
 };
 
 export const bootstrapAuth = () => {
   if (bootstrapped) return;
   bootstrapped = true;
   supabase.auth.onAuthStateChange((event, session) => publish(event, session));
-  void supabase.auth.getSession().then(({ data: { session } }) => {
-    if (!state.resolved) publish("INITIAL", session);
-  }).catch(() => {
-    // A failed session read must still resolve auth, otherwise every
-    // protected route sits on the loading skeleton forever.
-    if (!state.resolved) publish("INITIAL", null);
-  });
+  const readSession = (attempt: number) => {
+    // A hung session read (blocked network) must not leave every protected
+    // route on the loading skeleton forever. Retry once; then resolve as
+    // signed-out only when there is no cached account to protect — with a
+    // cached account the routes already render, and a late session event
+    // still lands through onAuthStateChange.
+    const timer = setTimeout(() => {
+      if (state.resolved) return;
+      if (attempt < 1) { readSession(attempt + 1); return; }
+      let hasCachedAccount = false;
+      try { hasCachedAccount = !!localStorage.getItem("megsy_last_user_id"); } catch { /* storage unavailable */ }
+      if (!hasCachedAccount) publish("INITIAL", null);
+    }, 8_000);
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      clearTimeout(timer);
+      if (!state.resolved) publish("INITIAL", session);
+    }).catch(() => {
+      clearTimeout(timer);
+      // A failed session read must still resolve auth, otherwise every
+      // protected route sits on the loading skeleton forever.
+      if (!state.resolved) publish("INITIAL", null);
+    });
+  };
+  readSession(0);
 };
 
 export const getAuthState = (): AuthState => state;
