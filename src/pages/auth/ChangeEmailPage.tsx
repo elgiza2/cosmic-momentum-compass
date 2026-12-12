@@ -1,6 +1,7 @@
 /** @doc Change the account email address with verification. */
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { backToPrevious } from "@/hooks/useSmartBack";
 import { KeyRound, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -48,7 +49,7 @@ const ChangeEmailPage = () => {
     }
   };
 
-  const goBack = () => navigate("/settings/security");
+  const goBack = () => backToPrevious(() => navigate("/settings/security", { replace: true }));
 
   if (isMobile) {
     return (

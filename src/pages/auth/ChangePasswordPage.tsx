@@ -1,6 +1,7 @@
 /** @doc Change the current account password while signed in. */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { backToPrevious } from "@/hooks/useSmartBack";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Eye, EyeOff, ChevronLeft } from "lucide-react";
@@ -50,7 +51,7 @@ const ChangePasswordPage = () => {
   const strengthTones = ["bg-border", "bg-rose-400", "bg-amber-400", "bg-emerald-400", "bg-emerald-400"];
 
   const goBack = () =>
-    navigate("/settings/security");
+    backToPrevious(() => navigate("/settings/security", { replace: true }));
 
   const PwdField = ({
     label, value, onChange, show, setShow, onEnter, mobile = false,

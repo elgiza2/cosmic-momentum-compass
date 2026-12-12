@@ -4,6 +4,7 @@ import { deleteOwnAccount } from "@/lib/account.functions";
 import { userErrorText } from "@/lib/errors";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { backToPrevious } from "@/hooks/useSmartBack";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { AlertTriangle, UserRoundX } from "lucide-react";
@@ -51,7 +52,7 @@ const DeleteAccountPage = () => {
     { label: "Subscription", hint: "Credits and active plans" },
   ];
 
-  const goBack = () => navigate("/settings/security");
+  const goBack = () => backToPrevious(() => navigate("/settings/security", { replace: true }));
 
   if (isMobile) {
     return (

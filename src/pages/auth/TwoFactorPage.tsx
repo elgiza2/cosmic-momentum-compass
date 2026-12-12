@@ -1,6 +1,7 @@
 /** @doc Set up and manage two-factor authentication. */
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { backToPrevious } from "@/hooks/useSmartBack";
 import { supabase } from "@/integrations/supabase/legacyClient";
 import { toast } from "sonner";
 import { Shield, ShieldCheck, Copy, Check, ChevronLeft } from "lucide-react";
@@ -110,7 +111,7 @@ const TwoFactorPage = () => {
   const enabled = factors.length > 0;
 
   const goBack = () =>
-    navigate("/settings/security");
+    backToPrevious(() => navigate("/settings/security", { replace: true }));
 
   if (isMobile) {
     return (
