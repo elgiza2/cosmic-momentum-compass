@@ -91,8 +91,8 @@ export const POPULAR_SLUGS = [
   "reddit", "twitch", "tiktok", "pinterest", "snapchat", "threads", "calendly", "typeform", "zapier",
   "make", "monday", "clickup", "todoist", "evernote", "miro", "webflow", "wix", "squarespace",
   "quickbooks", "xero", "paypal", "square", "zendesk", "intercom", "freshdesk", "pipedrive", "zoho",
-  "google_ads", "meta_ads", "amazon", "ebay", "etsy", "twilio", "sendgrid", "resend", "firebase",
-  "mongodb", "postgres", "mysql", "redis", "docker", "kubernetes", "aws", "google_cloud", "azure",
+  "googleads", "metaads", "ebay", "etsy", "twilio", "sendgrid", "resend", "firebase",
+  "mongodb", "postgres", "docker_hub", "google_cloud_console",
 ];
 const POPULAR_RANK = new Map(POPULAR_SLUGS.map((slug, i) => [slug, i]));
 
