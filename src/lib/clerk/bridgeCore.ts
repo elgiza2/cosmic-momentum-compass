@@ -18,8 +18,8 @@ const fail = (status: number, error: string): Result => ({ status, body: { ok: f
 const CLERK_API = "https://api.clerk.com/v1";
 
 function db(): SupabaseClient {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL);
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY);
   if (!url || !key) throw new Error("Server misconfigured");
   return createClient(url, key, { auth: { persistSession: false } });
 }
