@@ -46,7 +46,9 @@ export function WelcomeTour({ ar, force, onDone }: { ar: boolean; force?: boolea
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
   const [sent, setSent] = useState<number | null>(null);
-  const touch = useRef<number | null>(null);
+  const touch = useRef<{ x: number; y: number; locked: boolean | null; dx: number } | null>(null);
+  const clickBlock = useRef(0);
+  const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try { if (force || !localStorage.getItem(KEY)) { loadPaywallFont(); setOpen(true); } else { onDone?.(); } } catch { onDone?.(); }
@@ -66,19 +68,32 @@ export function WelcomeTour({ ar, force, onDone }: { ar: boolean; force?: boolea
 
   return (
     <div className="wt" dir={ar ? "rtl" : "ltr"} role="dialog" aria-modal="true" aria-label={t("أهلاً بيك", "Welcome")}
-      onTouchStart={(e) => { touch.current = e.touches[0]?.clientX ?? null; }}
-      onTouchEnd={(e) => {
-        const x0 = touch.current; const x1 = e.changedTouches[0]?.clientX; touch.current = null;
-        if (x0 == null || x1 == null) return; const dx = (x0 - x1) * fwd;
-        if (dx > 50) go(step + 1); else if (dx < -50) go(step - 1);
-      }}>
+      onTouchStart={(e) => { const t = e.touches[0]; if (t && e.touches.length === 1) touch.current = { x: t.clientX, y: t.clientY, locked: null, dx: 0 }; }}
+      onTouchMove={(e) => {
+        const sw = touch.current; const t = e.touches[0]; if (!sw || !t) return;
+        const dx = t.clientX - sw.x; const dy = t.clientY - sw.y;
+        if (sw.locked === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) sw.locked = Math.abs(dx) > Math.abs(dy) * 1.4;
+        if (!sw.locked || !stage.current) return;
+        sw.dx = dx;
+        stage.current.style.transition = "none";
+        stage.current.style.transform = `translate3d(${Math.sign(dx) * Math.min(80, Math.abs(dx) * 0.5)}px,0,0)`;
+      }}
+      onTouchEnd={() => {
+        const sw = touch.current; touch.current = null;
+        if (stage.current) { stage.current.style.transition = "transform .3s cubic-bezier(.22,1,.36,1)"; stage.current.style.transform = ""; }
+        if (!sw?.locked) return;
+        const dx = -sw.dx * fwd;
+        if (Math.abs(dx) > 56) { clickBlock.current = Date.now(); go(step + (dx > 0 ? 1 : -1)); }
+      }}
+      onTouchCancel={() => { touch.current = null; if (stage.current) { stage.current.style.transition = "transform .3s cubic-bezier(.22,1,.36,1)"; stage.current.style.transform = ""; } }}
+      onClickCapture={(e) => { if (Date.now() - clickBlock.current < 350) { e.preventDefault(); e.stopPropagation(); } }}>
       <div className="wt-glow" data-step={step} />
       <div className="wt-top">
         <div className="wt-bars">{[0, 1, 2].map((i) => <button key={i} type="button" aria-label={`${i + 1}`} onClick={() => go(i)} className={i < step ? "done" : i === step ? "on" : ""}><i /></button>)}</div>
         
       </div>
 
-      <div className={`wt-stage ${dir > 0 ? "in-next" : "in-prev"}`} key={step}>
+      <div ref={stage} className={`wt-stage ${dir > 0 ? "in-next" : "in-prev"}`} key={step}>
         {step === 0 && (
           <>
             <div className="wt-bubbles">
