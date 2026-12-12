@@ -132,9 +132,11 @@ describe("mentionedBots", () => {
 });
 
 describe("botsToAnswer", () => {
-  it("returns all bots when nobody is mentioned", () => {
+  it("need-based: a greeting gets one voice, plain chat none", () => {
     const bots = [{ name: "A" }, { name: "B" }];
-    expect(botsToAnswer("hello", bots)).toEqual(bots);
+    expect(botsToAnswer("hello", bots)).toHaveLength(1);
+    expect(botsToAnswer("وصلت البيت", bots)).toEqual([]);
+    expect(botsToAnswer("what is the answer?", bots)).toHaveLength(2);
   });
   it("narrows to the mentioned bot when one is named", () => {
     const bots = [{ name: "A" }, { name: "B" }];
@@ -142,8 +144,8 @@ describe("botsToAnswer", () => {
   });
   it("caps replies at MAX_GROUP_REPLIES", () => {
     const bots = Array.from({ length: 12 }, (_, i) => ({ name: `Bot${i}` }));
-    expect(botsToAnswer("hello", bots)).toHaveLength(MAX_GROUP_REPLIES);
-    expect(MAX_GROUP_REPLIES).toBe(8);
+    expect(botsToAnswer("anyone know?", bots)).toHaveLength(MAX_GROUP_REPLIES);
+    expect(MAX_GROUP_REPLIES).toBe(3);
   });
   it("caps even when a mention matches many bots", () => {
     const bots = Array.from({ length: 12 }, (_, i) => ({ name: `Bot` }));

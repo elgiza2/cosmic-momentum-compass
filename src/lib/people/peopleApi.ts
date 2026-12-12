@@ -1,5 +1,6 @@
 /** @doc Browser client for person-to-person messaging: usernames, direct chats and people groups with bots. */
 import { supabase } from "@/integrations/supabase/client";
+import { fetchWithTimeout, withTimeout } from "@/lib/chat/chatStability";
 
 const db = supabase as any;
 
@@ -9,7 +10,7 @@ export type ThreadSummary = {
   id: string; kind: "direct" | "group"; name: string | null; updatedAt: string; lastReadAt: string; unreadCount: number;
   members: PersonInfo[]; last: { content: string; senderId: string | null; botId: string | null; createdAt: string } | null;
 };
-export type PeopleMessage = { id: string; thread_id: string; sender_id: string | null; bot_id: string | null; content: string; created_at: string; edited_at?: string | null; deleted_at?: string | null };
+export type PeopleMessage = { id: string; thread_id: string; sender_id: string | null; bot_id: string | null; content: string; created_at: string; edited_at?: string | null; deleted_at?: string | null; delivery?: "sending" | "failed" };
 export type PeopleThread = { id: string; kind: "direct" | "group"; name: string | null; description: string; avatar_url: string | null; created_by: string; username?: string | null; add_members_locked?: boolean; join_requires_approval?: boolean };
 export type InvitePreview = { name: string; description: string; avatarUrl: string | null; memberCount: number; requiresApproval?: boolean; isMember?: boolean; requestStatus?: "pending" | "approved" | "declined" | null };
 export type PublicJoinResult = { status: "joined" | "pending"; threadId: string };
@@ -74,7 +75,7 @@ export const peopleApi = {
   invite: async (id: string, reset = false): Promise<string> => check(await db.rpc("people_group_invite", { p_thread: id, p_reset: reset })) as string,
   previewInvite: async (token: string): Promise<InvitePreview | null> => check(await db.rpc("preview_people_invite", { p_token: token })) as InvitePreview | null,
   joinInvite: async (token: string): Promise<string> => check(await db.rpc("join_people_invite", { p_token: token })) as string,
-  changeMessage: async (id: string, content: string, remove = false): Promise<PeopleMessage> => check(await db.rpc("edit_people_message", { p_message: id, p_content: content, p_delete: remove })) as PeopleMessage,
+  changeMessage: async (id: string, content: string, remove = false): Promise<PeopleMessage> => check(await withTimeout<any>(db.rpc("edit_people_message", { p_message: id, p_content: content, p_delete: remove }), 15_000, "Saving timed out. Try again.")) as PeopleMessage,
   myReadMarker: async (threadId: string): Promise<{ last_read_at: string; joined_at: string }> => {
     const id = await myUserId();
     return check(await db.from("people_thread_members").select("last_read_at,joined_at").eq("thread_id", threadId).eq("user_id", id).single()) as { last_read_at: string; joined_at: string };
@@ -99,10 +100,17 @@ export const peopleApi = {
     }
     return [...new Map([...recent, ...unread].map((m) => [m.id, m])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
   },
-  send: async (threadId: string, content: string): Promise<PeopleMessage> => {
+  send: async (threadId: string, content: string, messageId?: string): Promise<PeopleMessage> => {
     const sender = await myUserId();
-    const r = await db.from("people_messages").insert({ thread_id: threadId, sender_id: sender, content }).select("*").single();
-    if (r.error) throw new Error(/row-level security|policy/i.test(r.error.message) ? "You can't message this person" : r.error.message);
+    const r = await withTimeout<any>(db.from("people_messages").insert({ ...(messageId ? { id: messageId } : {}), thread_id: threadId, sender_id: sender, content }).select("*").single(), 20_000, "Sending timed out. Check your connection and tap retry — your message is kept here.");
+    if (r.error) {
+      // Idempotent retry: the same client id already landed.
+      if (messageId && (r.error.code === "23505" || /duplicate key/i.test(r.error.message || ""))) {
+        const { data: saved } = await db.from("people_messages").select("*").eq("id", messageId).eq("sender_id", sender).maybeSingle();
+        if (saved) return saved as PeopleMessage;
+      }
+      throw new Error(/row-level security|policy/i.test(r.error.message) ? "You can't message this person" : r.error.message);
+    }
     return r.data as PeopleMessage;
   },
   /** Messages newer than the given time, used to catch anything a live update missed. */
@@ -134,7 +142,7 @@ export const peopleApi = {
     return Object.fromEntries(((r.data as any[]) || []).map((x) => [x.user_id, x.last_read_at]));
   },
   reactions: async (threadId: string): Promise<PeopleReaction[]> => {
-    const r = await db.from("people_reactions").select("message_id,user_id,emoji").eq("thread_id", threadId);
+    const r = await db.from("people_reactions").select("message_id,user_id,emoji").eq("thread_id", threadId).limit(1000);
     return r.error ? [] : (r.data as PeopleReaction[]) || [];
   },
   /** Sets my reaction on a message; tapping the same emoji again removes it. */
@@ -147,7 +155,7 @@ export const peopleApi = {
   askBots: async (threadId: string, messageId: string) => {
     const { data } = await supabase.auth.getSession();
     if (!data.session) return;
-    await fetch("/api/people-bot", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ threadId, messageId }) }).catch(() => {});
+    await fetchWithTimeout("/api/people-bot", { timeoutMs: 300_000, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ threadId, messageId }) }).catch(() => {});
   },
 };
 
