@@ -55,7 +55,7 @@ const DOMAIN_OVERRIDES: Record<string, string> = {
   stripe_mcp: "stripe.com", productboard_mcp: "productboard.com", netlify: "netlify.com",
   anthropic: "anthropic.com", evernote: "evernote.com", etsy: "etsy.com",
   docker: "docker.com", kubernetes: "kubernetes.io", mysql: "mysql.com", redis: "redis.io",
-  google_cloud: "cloud.google.com", square: "squareup.com",
+  google_cloud: "cloud.google.com", square: "squareup.com", glide_mcp: "glideapps.com", addresszen: "addresszen.com",
 };
 
 /** Brands whose app icon carries its own filled background (Facebook blue,
@@ -88,9 +88,19 @@ const FULL_BLEED_SLUGS = new Set([
 const appSlugOf = (item: Integration) => (item.app || item.id || "").toLowerCase();
 export const isFullBleedBrand = (item: Integration) => FULL_BLEED_SLUGS.has(appSlugOf(item));
 /** Favicon services return the square app icon itself — always full-bleed. */
-const isFaviconSource = (src: string) => /google\.com\/s2\/favicons|duckduckgo\.com\/ip3|unavatar\.io/.test(src);
+const isFaviconSource = (src: string) => /google\.com\/s2\/favicons|duckduckgo\.com\/ip3|unavatar\.io|\/favicon\.ico(?:\?|$)/.test(src);
 
-function logoSources(item: Integration): string[] {
+/** Favicon domain for an app: curated override first (catalogue app_url can
+ *  be the parent company — jira/confluence -> atlassian.com), otherwise the
+ *  official website domain Composio reports for the toolkit (meta.app_url,
+ *  threaded through as item.domain). Never guessed from the app name. */
+export function integrationDomain(item: Integration): string | undefined {
+  const raw = DOMAIN_OVERRIDES[appSlugOf(item)] || item.domain || "";
+  const host = raw.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : undefined;
+}
+
+export function logoSources(item: Integration): string[] {
   const appSlug = appSlugOf(item);
   const composio = item.logoUrl && !PLACEHOLDER_LOGO_SLUGS.has(appSlug) ? item.logoUrl : "";
   const slug = SIMPLE_ICON_ALIASES[appSlug] || (item.pipedreamSlug || item.app || item.id)
@@ -98,10 +108,12 @@ function logoSources(item: Integration): string[] {
     .replace(/[_\s]+/g, "")
     .replace(/[^a-z0-9-]/g, "");
   const simple = slug ? `https://cdn.simpleicons.org/${slug}` : "";
-  const domain = item.domain || DOMAIN_OVERRIDES[appSlug];
+  const domain = integrationDomain(item);
   const favicons = domain ? [
-    `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
+    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
     `https://icons.duckduckgo.com/ip3/${domain}.ico`,
+    // The site's own icon, straight from its official domain.
+    `https://${domain}/favicon.ico`,
     `https://unavatar.io/${domain}?fallback=false`,
   ] : [];
   // One preferred source first; fallbacks fire only on error (no parallel
@@ -119,9 +131,9 @@ function logoSources(item: Integration): string[] {
 const logoCache = new Map<string, string>();
 const bleedCache = new Map<string, boolean>();
 try {
-  const saved = JSON.parse(localStorage.getItem("ceyo-logo-cache-v2") || "{}") as Record<string, string>;
+  const saved = JSON.parse(localStorage.getItem("ceyo-logo-cache-v3") || "{}") as Record<string, string>;
   for (const [k, v] of Object.entries(saved)) logoCache.set(k, v);
-  const bleed = JSON.parse(localStorage.getItem("ceyo-logo-bleed-v2") || "{}") as Record<string, boolean>;
+  const bleed = JSON.parse(localStorage.getItem("ceyo-logo-bleed-v3") || "{}") as Record<string, boolean>;
   for (const [k, v] of Object.entries(bleed)) bleedCache.set(k, v);
 } catch { /* private mode */ }
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -130,8 +142,8 @@ function persistLogoCaches() {
   persistTimer = setTimeout(() => {
     persistTimer = null;
     try {
-      localStorage.setItem("ceyo-logo-cache-v2", JSON.stringify(Object.fromEntries([...logoCache].slice(-400))));
-      localStorage.setItem("ceyo-logo-bleed-v2", JSON.stringify(Object.fromEntries([...bleedCache].slice(-400))));
+      localStorage.setItem("ceyo-logo-cache-v3", JSON.stringify(Object.fromEntries([...logoCache].slice(-400))));
+      localStorage.setItem("ceyo-logo-bleed-v3", JSON.stringify(Object.fromEntries([...bleedCache].slice(-400))));
     } catch { /* full */ }
   }, 800);
 }
