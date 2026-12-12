@@ -236,7 +236,7 @@ html:root .agent-hub.ceyo-vault .ceyo-vault-menu { inset-inline-end:0;inset-inli
 
 /* Bot profile actions: quiet spacing instead of full-width divider lines. */
 .cx-profile .cx-card { display: grid; gap: 4px; padding: 5px; border-color: var(--hub-line); background: var(--hub-surface-soft); }
-.cx-profile .cx-card > button { min-height: 50px; border-radius: 13px; transition: background .16s ease; }
+.cx-profile .cx-card > button { min-height: 44px; border-radius: 13px; transition: background .16s ease; }
 .cx-profile .cx-card > button + button::before { content: none; }
 .cx-profile .cx-card > button:hover { background: var(--hub-surface-raised); }
 
@@ -400,3 +400,97 @@ html:root .gx-apps .gx-apps-title { margin:calc(max(12px,env(safe-area-inset-top
 .ceyo-device-security { margin: -8px 4px 20px; }
 .ceyo-device-security summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--st-muted); font-size: 13px; list-style: none; cursor: pointer; }
 .ceyo-device-security p { color: var(--st-muted); font-size: 13px; line-height: 1.7; }
+
+/* Internal settings pages: same compact rhythm as main Settings (owner order
+   2026-12-12) — smaller rows/buttons, tighter spacing, touch targets >= 40px.
+   Scoped to settings sub-screens only; main list and bot editor unchanged. */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .app-page-title { margin: 0 0 18px; font-size: 22px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-scroll { padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-group { margin: 0 0 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-group h2 { margin: 0 0 5px 12px; font-size: 11.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-group > div { padding: 4px; border-radius: 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-row { min-height: 44px; padding: 8px 10px; gap: 10px; border-radius: 12px; font-size: 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-row + .ceyo-row { margin-top: 2px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-row-label strong { font-size: 14px; line-height: 1.3; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-row-label small { margin-top: 1px; font-size: 11.5px; line-height: 1.35; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-row-value { font-size: 13px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-row-icon { width: 20px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-row-chev { width: 16px; height: 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-switch { width: 42px; height: 25px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-switch i { top: 3px; width: 19px; height: 19px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-switch[data-on="true"] i { transform: translateX(17px); }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) :is(.ceyo-note, .ceyo-sub-note, .ceyo-legal-note) { margin: -6px 12px 14px; font-size: 12px; line-height: 1.45; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-section { margin: 0 0 6px 12px; font-size: 11.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-input { height: 46px; padding: 0 14px; border-radius: 12px; font-size: 15px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-textarea { height: auto; min-height: 130px; padding: 12px 14px; font-size: 15px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-btn { height: 44px; padding: 0 18px; font-size: 15px !important; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-chip { height: 40px; padding: 0 12px; font-size: 13.5px !important; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-hint { margin: 0 12px 16px; font-size: 12px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-empty { padding: 14px 16px; font-size: 13.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-line { min-height: 52px; padding: 8px 12px; gap: 10px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-line-copy strong { font-size: 14.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-line-copy small { margin-top: 1px; font-size: 12px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-call-icon { width: 32px; height: 32px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-badge { padding: 3px 9px; font-size: 12px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-bottom-search { height: 44px; padding: 0 14px; }
+/* Account */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-account-hero { padding: 2px 0 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-account-photo { width: 80px; height: 80px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-account-photo > span { font-size: 30px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-account-photo i { width: 27px; height: 27px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-account-field { height: 46px; padding: 0 14px; border-radius: 12px; font-size: 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-account-field input { font-size: 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-account-save { height: 44px; font-size: 15px; }
+/* Appearance */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) :is(.ceyo-theme-grid, .ceyo-surface-grid) { gap: 8px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) :is(.ceyo-theme-grid, .ceyo-surface-grid) button { gap: 7px; font-size: 13px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) :is(.ceyo-theme-grid, .ceyo-surface-grid) button > span { height: 72px; border-radius: 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-accent-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-accent-grid button { gap: 6px; padding: 10px 4px; border-radius: 14px; min-height: 64px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-accent-grid i { width: 24px; height: 24px; }
+/* Vault */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-vault-tabs { gap: 6px; margin: 0 0 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-vault-tabs button { height: 40px; padding: 0 12px; font-size: 13.5px !important; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-vault-menu button { min-height: 44px; gap: 10px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .hub-empty-state { padding: 22px 12px; }
+/* Feedback */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-fb textarea { min-height: 130px; padding: 12px 14px; border-radius: 16px; font-size: 15px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-fb > p { margin: 8px 12px 16px; font-size: 12px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-fb-label { margin: 0 0 6px 12px; font-size: 11.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-fb-pick { height: 46px; padding: 0 14px; border-radius: 16px; font-size: 15px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-fb-list button { min-height: 44px; padding: 10px 14px; font-size: 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-fb-send { height: 44px; font-size: 15px; }
+/* Permissions */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-permission-section { margin: 0 0 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-permission-head { gap: 10px; margin: 0 4px 8px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-permission-head h2 { font-size: 15px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-permission-head p { margin-top: 2px; font-size: 12.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-permission-head button { height: 40px; padding: 0 12px; font-size: 13.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-rule-list > p { padding: 12px 14px; font-size: 13.5px; }
+/* Memory */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-transfer { margin-bottom: 16px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-heading { gap: 10px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-heading h2 { font-size: 15px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-heading p { margin-top: 2px; font-size: 12.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-export { margin-top: 10px; padding: 0 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-export summary { min-height: 44px; font-size: 13.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-step { margin: 0 0 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-prompt p { max-height: 150px; padding: 12px 14px; font-size: 13.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-memory-prompt button { min-height: 44px; padding: 10px 14px; font-size: 14px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main).ceyo-memory-screen .ceyo-textarea { min-height: 170px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .st-memory-list .ceyo-row-label strong { font-size: 14px; }
+/* Devices */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-device-row { gap: 12px; padding: 12px 10px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-device-symbol { width: 36px; height: 36px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-device-copy strong { font-size: 15px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-device-copy > span { margin-top: 3px; font-size: 12.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-device-copy small { margin-top: 5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-device-security { margin: -4px 4px 14px; }
+/* Subscription + referrals */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-subscription-overview { padding: 10px 0 18px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-subscription-overview h2 { margin: 8px 0 4px; font-size: 26px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-subscription-primary { height: 44px; margin-top: 18px; font-size: 14.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-ref-actions > button { height: 42px; font-size: 13.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-ref-payout { height: 42px; font-size: 13.5px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-ref-details summary { min-height: 56px; }
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main) .ceyo-ref-how li { padding: 10px 0; }

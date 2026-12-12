@@ -52,7 +52,7 @@
 .gift-redeem-section>p:not(.gift-fine-print){margin:7px 0 20px;color:var(--gift-muted);font-size:13px}
 .gift-code-field{display:flex;flex-direction:column;gap:7px;text-align:start;margin-bottom:14px}
 .gift-code-field>span{font-size:12px;color:var(--gift-muted)}
-.gift-code-field input{width:100%;height:54px;padding:0 15px;border:1px solid var(--gift-line);border-radius:15px;outline:0;background:var(--hub-surface);color:var(--gift-ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;letter-spacing:.04em;text-transform:uppercase}
+.gift-code-field input{width:100%;height:46px;padding:0 15px;border:1px solid var(--gift-line);border-radius:12px;outline:0;background:var(--hub-surface);color:var(--gift-ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;letter-spacing:.04em;text-transform:uppercase}
 .gift-code-field input:focus{border-color:var(--gift-ink)}
 .gift-message{margin:16px 0 0;padding:12px 14px;border-radius:13px;font-size:13px;line-height:1.45}
 .gift-message-error{background:color-mix(in srgb,var(--hub-danger) 10%,transparent);color:var(--hub-danger)}
@@ -61,8 +61,8 @@
 .gift-empty{display:flex;align-items:center;justify-content:center;gap:10px;min-height:82px;padding:16px;border:1px dashed var(--gift-line);border-radius:16px;color:var(--gift-muted)}
 .gift-empty p{margin:0;font-size:13px}
 .gift-history-list{display:grid;gap:9px}
-.gift-history-card{display:flex;align-items:center;gap:11px;padding:13px;border:1px solid var(--gift-line);border-radius:16px;background:var(--hub-surface)}
-.gift-history-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:var(--hub-surface-raised)}
+.gift-history-card{display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:48px;border:1px solid var(--gift-line);border-radius:16px;background:var(--hub-surface)}
+.gift-history-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:12px;background:var(--hub-surface-raised)}
 .gift-history-card>div{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
 .gift-history-card strong{font-size:13px}
 .gift-history-card code{overflow-wrap:anywhere;font-size:12px;color:var(--gift-ink)}
@@ -76,7 +76,7 @@
 
 /* One screen for buying/redeeming; saved cards have their own view. */
 html:root .gift-cards-page .gift-cards-scroll { display:flex;flex-direction:column;gap:14px;max-width:520px;height:100%;padding:calc(max(12px,env(safe-area-inset-top)) + 48px) 20px max(16px,env(safe-area-inset-bottom));overflow-y:auto; }
-html:root .gift-cards-page .app-page-title { margin:0;text-align:center;font-size:24px;line-height:32px; }
+html:root .gift-cards-page .app-page-title { margin:0;text-align:center;font-size:22px;line-height:28px; }
 html:root .gift-cards-page .gift-card-stage { width:min(100%,320px);height:clamp(140px,24dvh,200px);min-height:140px;flex:none;margin:0 auto; }
 html:root .gift-cards-page .gift-card-stage :is(.gift-card-front,.gift-card-back) { height:82%;border-radius:16px; }
 html:root .gift-cards-page .gift-card-front { padding:16px 20px; }
@@ -93,7 +93,7 @@ html:root .gift-cards-page .gift-plan>b { margin:0;font-size:15px; }
 html:root .gift-cards-page .gift-buy-section>.w-full { margin-top:14px;min-height:44px; }
 html:root .gift-cards-page .gift-redeem-section { padding:0; }
 html:root .gift-cards-page .gift-redeem-icon { display:none; }
-html:root .gift-cards-page .gift-redeem-section h3 { font-size:18px; }
+html:root .gift-cards-page .gift-redeem-section h3 { font-size:17px; }
 html:root .gift-cards-page .gift-redeem-section>p:not(.gift-fine-print) { margin:6px 0 14px;line-height:1.5; }
 html:root .gift-cards-page .gift-fine-print { margin-top:10px; }
 html:root .gift-cards-page .gift-history { min-height:0;margin:0;padding:0;border:0;flex:1;overflow-y:auto; }
