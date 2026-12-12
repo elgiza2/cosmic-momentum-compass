@@ -39,6 +39,7 @@ export async function chatModelResponse(
   signal: AbortSignal,
   coarenaModels?: string[],
   fallbackOnly = false,
+  toolChoice?: { type: "function"; function: { name: string } },
 ): Promise<Response> {
   // Never let one odd stored message kill the whole reply: drop/coerce
   // anything the strict schema rejects instead of throwing before any
@@ -106,6 +107,7 @@ export async function chatModelResponse(
     {
       messages: parsedMessages,
       tools: parsedTools,
+      ...(toolChoice && parsedTools.some((t) => t.function.name === toolChoice.function.name) ? { tool_choice: toolChoice } : {}),
       stream: true,
       // Agent turns plan multi-step work; "low" produced shallow, manual-instruction answers.
       reasoning_effort: "medium",

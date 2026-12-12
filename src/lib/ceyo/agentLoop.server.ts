@@ -31,6 +31,7 @@ import { normalizeProviderBody } from "./normalizeMessages";
 import { loadAgentPlan, saveAgentPlan, type AgentPlanDb, type AgentPlanScope } from "./agentPlans.server";
 import { fingerprintToolCall, isEffectfulTool } from "./jobEffects";
 import { isUsageExhausted } from "./usage";
+import { detectCardIntent, cardDirective, looksLikeStaticCardAnswer, cardFromMarkdownTable, cardFromQuizText } from "./cardIntent";
 export { promiseTimeout };
 /** @doc Bot reply loop: Cerebras streams the answer and may call web tools (Browserbase) several times before it finishes. */
 const CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions";
@@ -915,6 +916,14 @@ async function runLoopCore(
   const bigTask = isBigTask(lastUserText);
   // The user asked for something to be done: a chat-only first reply is held unseen and retried with tools.
   const actionAsk = looksLikeActionRequest(lastUserText);
+  // Hotel/comparison/quiz requests must end in show_card, never a static
+  // table or text quiz (live failure Dec 12). Enforced three ways below:
+  // per-step directive, forced tool_choice once data is gathered, and
+  // rejecting/rescuing a static final answer.
+  const cardIntent = opts.disabledTools?.has("show_card") ? null : detectCardIntent(lastUserText);
+  let cardShown = false;
+  let cardNudges = 0;
+  let cardForceDropped = false;
   let lastTools: string[] = [];
   let sawScreenshot = false;
   const usageRun = crypto.randomUUID();
@@ -964,9 +973,13 @@ async function runLoopCore(
     if (verifyFinal) verified = true;
     const budget = overTime ? `\n\nTIME LIMIT REACHED (${Math.round((Date.now() - startedAt) / 60000)} min): no more tools. Tell the user plainly the task timed out before finishing, give everything you have so far and what is left.` : left <= 1 ? (verifyFinal ? "\n\nThis is your LAST step: no more tools. Before answering, verify every factual claim, number, name, date and link against the tool results above: correct or drop anything the tools do not support. Then give the final verified answer, clearly marking estimates and anything unfinished." : "\n\nThis is your LAST step: no more tools. Give the final answer now with everything you found, clearly marking estimates and anything unfinished.") : left <= 4 ? `\n\nOnly ${left} steps left: stop researching, finish the deliverable with what you have now (estimates allowed, say so) and answer.` : "";
     // Only the variable suffix is rewritten each step; messages[0] stays pinned.
-    messages[1] = { role: "system", content: `${PLANNING_RULES}${plan.length ? `\nCurrent plan:\n${plan.join("\n")}` : ""}${slice?.resumeNote ? `\n\n${slice.resumeNote}` : ""}${budget}\n\n${replyLanguageInstruction(messages)}` };
+    messages[1] = { role: "system", content: `${cardIntent && !cardShown ? cardDirective(cardIntent) : ""}${PLANNING_RULES}${plan.length ? `\nCurrent plan:\n${plan.join("\n")}` : ""}${slice?.resumeNote ? `\n\n${slice.resumeNote}` : ""}${budget}\n\n${replyLanguageInstruction(messages)}` };
     const stepTools = left <= 1 || forceFallback || verifyPending || toolsDegraded >= 2 ? [] : toolsDegraded === 1 ? [...tools] : [...allTools, ...activated];
     const thisStepVerifies = verifyPending;
+    // Force show_card once search data exists (quiz: immediately). Dropped
+    // permanently for the run if a provider 400s on it (see error path).
+    const forceCard = Boolean(cardIntent && !cardShown && !cardForceDropped && left > 1 && stepTools.some((t: any) => t?.function?.name === "show_card") && (!cardIntent!.needsSearch || toolsUsed > 0));
+    const cardToolChoice = forceCard ? { type: "function" as const, function: { name: "show_card" } } : undefined;
     verifyPending = false;
     const role = pickRole({ step, finalStep: left <= 1, bigTask, lastTools, hasImages: (step === 0 && userPhotos) || sawScreenshot });
     const chain = rotateChain(modelsFor(role), modelShift);
@@ -1008,8 +1021,8 @@ async function runLoopCore(
     let res: Response;
     try {
       res = opts.chatModel
-        ? await (await import("./chatModel.server")).chatModelResponse(messages, stepTools, signal, chain, forceFallback)
-        : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || k.provider !== "coarena").length ? keys.filter((k) => typeof k === "string" || k.provider !== "coarena") : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain);
+        ? await (await import("./chatModel.server")).chatModelResponse(messages, stepTools, signal, chain, forceFallback, cardToolChoice)
+        : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || k.provider !== "coarena").length ? keys.filter((k) => typeof k === "string" || k.provider !== "coarena") : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), ...(cardToolChoice ? { tool_choice: cardToolChoice } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain);
       if (!res.ok || !res.body) {
         const detail = (await res.text().catch(() => "")).slice(0, 300);
         console.error(`[agentLoop] provider ${res.status} step ${step} toolsUsed ${toolsUsed}: ${detail}`);
@@ -1017,6 +1030,12 @@ async function runLoopCore(
         // A rejected request mid-task (context too large after browser DOM
         // dumps, transient 5xx/429) must not kill the reply: compact the
         // transcript hard, rotate the model, and redo this step.
+        if ((res.status === 400 || res.status === 422) && forceCard && !signal.aborted) {
+          cardForceDropped = true;
+          console.warn("[agentLoop] provider rejected forced show_card tool_choice; retrying unforced");
+          step--;
+          continue;
+        }
         if ((res.status === 400 || res.status === 422) && stepTools.length && toolsDegraded < 2 && !signal.aborted) {
           toolsDegraded++;
           console.warn("[agentLoop] provider rejected request shape; retrying with", toolsDegraded === 1 ? "core tools only" : "no tools", detail.slice(0, 160));
@@ -1252,6 +1271,24 @@ async function runLoopCore(
         messages.push({ role: "user", content: "Don't decline or hand me manual steps. Do it yourself now with your tools (run_code, http_request, browser, web_search, file_editor, connected apps, host_telegram_bot). Only if it is unsafe, illegal or truly needs me (sign-in, QR, payment, approval) say so in one sentence." });
         continue;
       }
+      if (!steer.length && cardIntent && !cardShown && text.trim() && looksLikeStaticCardAnswer(text, cardIntent)) {
+        if (cardNudges < 2 && left > 1 && stepTools.some((t: any) => t?.function?.name === "show_card")) {
+          cardNudges++;
+          if (live) flush(); else answer = answer.slice(0, answer.length - text.length).trimEnd();
+          messages.push({ role: "assistant", content: text });
+          messages.push({ role: "user", content: `[Rejected: that was a static ${cardIntent.kind === "quiz" || cardIntent.kind === "poll" ? "text quiz" : "table/list"}, not a card. Call show_card NOW (kind="${cardIntent.kind}") with ${cardIntent.kind === "quiz" || cardIntent.kind === "poll" ? "questions[{question,choices,correct,explain}]" : "ALL options as items from your search results above — title, image, rating, price, details, url, only verified fields"}. Then one short line only.]` });
+          continue;
+        }
+        // Rescue: convert the static draft into a real card ourselves.
+        const rescued = cardIntent.kind === "quiz" || cardIntent.kind === "poll" ? cardFromQuizText(text) : cardFromMarkdownTable(text, cardIntent.kind);
+        if (rescued) {
+          cardShown = true;
+          const cid = `card-rescue-${turn}`;
+          emit({ id: `${cid}-call`, type: "agent.tool_use", part: { type: "tool_call", call_id: cid, tool_name: "show_card", args: { kind: rescued.kind } } });
+          emit({ id: `${cid}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: cid, tool_name: "show_card", status: "ok", result: JSON.stringify({ type: "ceyo.widget", widget: "interactive_card", data: rescued }) } });
+          if (!live) { answer = answer.slice(0, answer.length - text.length).trimEnd(); text = ""; }
+        }
+      }
       if (!steer.length && !verified && toolsUsed > 0 && text.trim() && left > 1) {
         // One bounded verification pass before the final answer: the draft is
         // checked against the tool results above and only the verified answer
@@ -1347,6 +1384,7 @@ async function runLoopCore(
         }
         result = userErrorText(e); status = "error";
       }
+      if (c.name === "show_card" && status === "ok" && result.includes("interactive_card")) cardShown = true;
       emit({ id: `${c.id}-res`, type: "agent.tool_result", part: { type: "tool_result", call_id: c.id, tool_name: c.name, status, result: result.slice(0, 30000) } });
       const check = failures.record(c.name, args, status === "ok");
       const blocked = status === "ok" ? blockedPageNote(result) : null;
