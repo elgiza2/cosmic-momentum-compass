@@ -4,7 +4,7 @@ import { useMyProfile } from "@/lib/profile/myProfile";
 import { askConfirm, askText } from "@/components/common/CeyoConfirm";
 import { toast } from "sonner";
 /** Grok-style home for Ceyo bots and multi-bot groups, backed by real AgentSky chats. */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { backToPrevious } from "@/hooks/useSmartBack";
 import { capturePhonePrompt, phoneBotIdentity } from "@/lib/native/assistantBridge";
@@ -34,15 +34,33 @@ import { agentApi, type AgentInfo, type SessionInfo } from "@/lib/agentsky/clien
 import { loadWorkspace, useWorkspaceStore, workspace } from "@/lib/agentsky/store";
 import { promptUpgrade } from "@/lib/upgradeMoment";
 import { HubChat } from "./hub/HubChat";
-import { WelcomeTour } from "./hub/WelcomeTour";
 import { PermissionPromptQueue, permissionQueueReady } from "@/components/permissions/PermissionPromptSheet";
-import { NewPeopleChat, PeopleChat, PeopleSection } from "./hub/people/People";
 import { setBotLook } from "./hub/botLooks";
-import { AgentForm, GroupForm, ProfilePanel, SearchOverlay, type AgentFormValue } from "./hub/HubPanels";
+import type { AgentFormValue } from "./hub/HubPanels";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
+import { runOnIdle } from "@/lib/lazyOnIdle";
+
+// Phase 7 code splitting: profile/people/panels/welcome are NOT needed for
+// first paint (home list + chat are). They load on demand, with an idle
+// warm-up for the two most likely next hops (bot profile, create panels)
+// and hover/focus preload on the create button — never all screens at boot.
+const loadPeople = () => import("./hub/people/People");
+const loadPanels = () => import("./hub/HubPanels");
+const loadBotProfile = () => import("./hub/BotProfilePage");
+const WelcomeTour = lazyWithRetry(() => import("./hub/WelcomeTour").then((m) => ({ default: m.WelcomeTour })));
+const PeopleSection = lazyWithRetry(() => loadPeople().then((m) => ({ default: m.PeopleSection })));
+const PeopleChat = lazyWithRetry(() => loadPeople().then((m) => ({ default: m.PeopleChat })));
+const NewPeopleChat = lazyWithRetry(() => loadPeople().then((m) => ({ default: m.NewPeopleChat })));
+const AgentForm = lazyWithRetry(() => loadPanels().then((m) => ({ default: m.AgentForm })));
+const GroupForm = lazyWithRetry(() => loadPanels().then((m) => ({ default: m.GroupForm })));
+const ProfilePanel = lazyWithRetry(() => loadPanels().then((m) => ({ default: m.ProfilePanel })));
+const SearchOverlay = lazyWithRetry(() => loadPanels().then((m) => ({ default: m.SearchOverlay })));
+const BotProfilePage = lazyWithRetry(() => loadBotProfile().then((m) => ({ default: m.BotProfilePage })));
+const preloadCreate = () => { void loadPanels().catch(() => {}); void loadPeople().catch(() => {}); };
+import { EMPTY_PROFILE_DATA } from "./hub/botProfileData";
 import { BotAvatar, GroupRowAvatar, HubIconButton, type HubLang } from "./hub/HubParts";
 import {
   EMPTY_HUB_LOCAL,
-  groupPrompt,
   itemKey,
   loadHubLocal,
   makeGroup,
@@ -107,6 +125,8 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   const [appsOpen, setAppsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // Idle warm-up of likely next hops only (profile + panels), after first paint.
+  useEffect(() => { if (!demo) runOnIdle(() => { void loadBotProfile().catch(() => {}); void loadPanels().catch(() => {}); }, 4000); }, [demo]);
   useEffect(() => { try { const saved: unknown = JSON.parse(localStorage.getItem("ceyo_hub_collapsed") || "[]"); if (Array.isArray(saved)) setCollapsed(new Set(saved.filter((v): v is string => typeof v === "string"))); } catch { /* optional preference */ } }, []);
   const toggleCategory = (category: string) => setCollapsed((current) => {
     const next = new Set(current);
@@ -309,12 +329,17 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
     setBusy(true);
     setFormError("");
     try {
-      const members = value.memberIds.map((id) => ws.agents.find((agent) => agent.id === id)).filter((agent): agent is AgentInfo => !!agent);
-      const payload = { name: value.name, description: `${members.length} coordinated bots`, prompt: groupPrompt(value.name, members), color: "rose" as const };
-      const result = initial ? await agentApi.updateAgent(initial.coordinatorId, payload) : await agentApi.createAgent(payload);
-      if (initial) workspace.updateAgent(result.agent); else workspace.addAgent(result.agent);
-      const draft = makeGroup({ id: initial?.id, createdAt: initial?.createdAt, name: value.name, coordinatorId: result.agent.id, memberIds: value.memberIds, category: value.category });
+      // Phase 5: the coordinator is a real member (the first one), never a
+      // hidden ghost bot. Saving a legacy ghost group migrates it.
+      const coordinatorId = value.memberIds[0];
+      if (!coordinatorId) throw new Error(ar ? "اختار أعضاء الجروب الأول" : "Choose the group members first");
+      const draft = makeGroup({ id: initial?.id, createdAt: initial?.createdAt, name: value.name, coordinatorId, memberIds: value.memberIds, category: value.category });
       const group = await agentApi.saveGroup(draft);
+      if (initial && initial.coordinatorId !== coordinatorId && !value.memberIds.includes(initial.coordinatorId)) {
+        // Legacy ghost coordinator: remove the hidden bot (best effort —
+        // its chats may keep it alive; the group no longer depends on it).
+        await agentApi.deleteAgent(initial.coordinatorId).then(() => workspace.removeAgent(initial.coordinatorId)).catch(() => undefined);
+      }
       updateLocal((current) => ({ ...current, groups: [...current.groups.filter((item) => item.id !== group.id), group] }));
       openChat("group", group.id, false);
     } catch (error) {
@@ -344,10 +369,13 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
 
   const deleteGroup = async (group: AgentGroup) => {
     if (demo) return;
-    if (!(await askConfirm({ title: ar ? `تمسح جروب ${group.name}؟` : `Delete ${group.name}?`, body: ar ? "الجروب هيتمسح نهائيًا." : "This group will be deleted for good.", confirm: ar ? "مسح" : "Delete", cancel: ar ? "إلغاء" : "Cancel", danger: true }))) return;
+    if (!(await askConfirm({ title: ar ? `تمسح جروب ${group.name}؟` : `Delete ${group.name}?`, body: ar ? "الجروب هيتمسح نهائيًا، والأعضاء نفسهم هيفضلوا موجودين." : "The group will be deleted for good; its members stay.", confirm: ar ? "مسح" : "Delete", cancel: ar ? "إلغاء" : "Cancel", danger: true }))) return;
     try {
-      await agentApi.deleteAgent(group.coordinatorId);
-      workspace.removeAgent(group.coordinatorId);
+      await agentApi.deleteGroup(group.id);
+      // Legacy ghost coordinator (not a member) goes with the group.
+      if (!group.memberIds.includes(group.coordinatorId)) {
+        await agentApi.deleteAgent(group.coordinatorId).then(() => workspace.removeAgent(group.coordinatorId)).catch(() => undefined);
+      }
       updateLocal((current) => ({ ...current, groups: current.groups.filter((item) => item.id !== group.id), hidden: current.hidden.filter((key) => key !== itemKey("group", group.id)) }));
       goHome();
     } catch (error) {
@@ -408,12 +436,12 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       <header className="hub-home-header">
         <button type="button" aria-label="Account" className="hub-user-avatar" onClick={() => nav("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</button>
         <div className="hub-plus-wrap" ref={plusRef}>
-          <HubIconButton label={ar ? "إنشاء" : "Create"} onClick={() => setPlusOpen((open) => !open)} active={plusOpen}><Plus size={22} /></HubIconButton>
+          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><HubIconButton label={ar ? "إنشاء" : "Create"} onClick={() => setPlusOpen((open) => !open)} active={plusOpen}><Plus size={22} /></HubIconButton></span>
           {plusOpen && <div className="hub-menu hub-plus-menu" role="menu"><button type="button" role="menuitem" onClick={() => go({ new: "bot" })}>{ar ? "بوت جديد" : "New Bot"}</button><button type="button" role="menuitem" onClick={() => go({ new: "pgroup" })}>{ar ? "جروب جديد" : "New Group"}</button><button type="button" role="menuitem" onClick={() => go({ new: "dm" })}>{ar ? "رسالة لشخص" : "New Message"}</button></div>}
         </div>
       </header>
 
-      {!demo && <WelcomeTour ar={ar} onDone={finishWelcome} />}
+      {!demo && <Suspense fallback={null}><WelcomeTour ar={ar} onDone={finishWelcome} /></Suspense>}
       {!demo && permissionQueueReady(ws.ready, welcomeDone) && <PermissionPromptQueue ar={ar} ready={ws.ready} />}
       <div className="hub-home-scroll">
         {primary ? (
@@ -424,7 +452,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
         ) : !ws.ready ? <div className="hub-primary-skeleton"><Loader2 size={24} className="animate-spin" /></div> : null}
 
         
-        {!demo && <PeopleSection lang={lang} agents={ws.agents} active={params.get("people")} onOpen={(id) => go({ people: id })} />}
+        {!demo && <Suspense fallback={null}><PeopleSection lang={lang} agents={ws.agents} active={params.get("people")} onOpen={(id) => go({ people: id })} /></Suspense>}
 
         {ws.error && <div className="hub-workspace-error"><p>{ar ? "البوتات مش متاحة دلوقتي. المحادثة الأساسية لسه شغالة." : "Your bots are unavailable right now. Quick Chat still works."}</p><button type="button" onClick={() => void loadWorkspace(true)}>{ar ? "حاول تاني" : "Try again"}</button></div>}
 
@@ -522,6 +550,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   else if (newKind === "dm" || newKind === "pgroup") content = <NewPeopleChat lang={lang} mode={newKind === "dm" ? "dm" : "group"} agents={directoryAgents} onCancel={goHome} onOpened={(id) => go({ people: id })} />;
   else if (params.get("people")) content = <PeopleChat key={params.get("people")!} lang={lang} threadId={params.get("people")!} agents={directoryAgents} onBack={backHome} />;
   else if (newKind === "group") content = <GroupForm lang={lang} agents={groupMembersAgents} busy={busy} error={formError} onSubmit={(value) => void saveGroup(value)} onCancel={goHome} />;
+  else if (profileTarget?.kind === "bot" && activeAgent) content = <BotProfilePage agent={activeAgent} data={demo ? EMPTY_PROFILE_DATA : undefined} onBack={() => backToPrevious(() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession, true) : go({}, true))} onEdit={() => go({ edit: itemKey("bot", activeAgent.id) })} onOpenChat={() => openChat("bot", activeAgent.id)} onMakePrimary={!demo && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => nav("/settings/computer")} onDelete={!activeAgent.isDefault ? () => void deleteBot(activeAgent) : undefined} />;
   else if (profileTarget && activeAgent) content = <ProfilePanel lang={lang} agent={activeAgent} group={activeGroup} agents={ws.agents} sessions={activeSessions} onBack={() => backToPrevious(() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession, true) : go({}, true))} onEdit={() => go({ edit: itemKey(profileTarget.kind, profileTarget.id) })} onOpenChat={() => openChat(profileTarget.kind, profileTarget.id)} onRename={activeGroup ? (name) => void saveGroup({ name, memberIds: activeGroup.memberIds, category: activeGroup.category || "Unassigned" }, activeGroup) : undefined} onMakePrimary={!demo && !activeGroup && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => nav("/settings/computer")} onDelete={!activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} />;
   else if (editTarget?.kind === "bot" && activeAgent) content = <AgentForm lang={lang} initial={activeAgent} category={categoryFor("bot", activeAgent.id)} voice={activeAgent.voiceSettings || voiceFor(local, activeAgent.id)} busy={busy} error={formError} onSubmit={(value) => void saveAgent(value, activeAgent)} onCancel={() => go({ profile: itemKey("bot", activeAgent.id) })} />;
   else if (editTarget?.kind === "group" && activeGroup) content = <GroupForm lang={lang} initial={activeGroup} agents={groupMembersAgents} busy={busy} error={formError} onSubmit={(value) => void saveGroup(value, activeGroup)} onCancel={() => go({ profile: itemKey("group", activeGroup.id) })} />;
@@ -532,8 +561,8 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
     <div className="agent-hub" data-first-screen-ready={ws.ready && storageReady} data-content-open={contentOpen} dir={ar ? "rtl" : "ltr"}>
       <SEOHead path="/" title={ar ? "Ceyo — بوتاتك وجروباتك" : "Ceyo — Your bots and groups"} description={ar ? "اتكلم مع Ceyo واعمل بوتات وجروبات ذكية لكل شغلك." : "Chat with Ceyo and create personal bots and coordinated groups for your work."} />
       {listContent}
-      <main className="hub-content">{content || <section className="ceyo-desktop-welcome"><div aria-hidden="true">{primary && <BotAvatar agent={primary} size={104} state="idle" />}</div><h1>{primary ? `Hello, ${primary.name}` : "Ceyo"}</h1>{primary && <Button variant="neutral" className="ceyo-desktop-start" onClick={() => openChat("bot", primary.id)}>Start chatting</Button>}<Button variant="ghost" onClick={() => go({ new: "bot" })}><Plus size={18} />New bot</Button></section>}</main>
-      {searchOpen && <SearchOverlay lang={lang} agents={orderedAgents} groups={local.groups} sessions={ws.sessions} onClose={() => setSearchOpen(false)} onBot={(id) => openChat("bot", id)} onGroup={(id) => openChat("group", id)} onSession={(session) => { const group = local.groups.find((item) => item.coordinatorId === session.agentId); openChat(group ? "group" : "bot", group?.id || session.agentId, false, session.id); }} onPeople={(id) => go({ people: id })} />}
+      <main className="hub-content"><Suspense fallback={<div className="hub-primary-skeleton"><Loader2 size={24} className="animate-spin" /></div>}>{content || <section className="ceyo-desktop-welcome"><div aria-hidden="true">{primary && <BotAvatar agent={primary} size={104} state="idle" />}</div><h1>{primary ? `Hello, ${primary.name}` : "Ceyo"}</h1>{primary && <Button variant="neutral" className="ceyo-desktop-start" onClick={() => openChat("bot", primary.id)}>Start chatting</Button>}<Button variant="ghost" onClick={() => go({ new: "bot" })}><Plus size={18} />New bot</Button></section>}</Suspense></main>
+      {searchOpen && <Suspense fallback={null}><SearchOverlay lang={lang} agents={orderedAgents} groups={local.groups} sessions={ws.sessions} onClose={() => setSearchOpen(false)} onBot={(id) => openChat("bot", id)} onGroup={(id) => openChat("group", id)} onSession={(session) => { const group = local.groups.find((item) => item.coordinatorId === session.agentId); openChat(group ? "group" : "bot", group?.id || session.agentId, false, session.id); }} onPeople={(id) => go({ people: id })} /></Suspense>}
     </div>
   );
 }
