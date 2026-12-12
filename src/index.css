@@ -217,7 +217,7 @@ html.lenis body {
   --overlay-black-55: rgba(0, 0, 0, 0.55);
   --page-bg: #1c1c1c;
   /* Nova brand blue — used across ThinkingLoader, AgentStatusLine, ChatMessage sources, MegsyStar */
-  --megsy-blue: #5b8def;
+  --megsy-blue: #ec4899;
   /* Nova computer gold — the rotating star on the computer dock */
   --megsy-gold: #e0b25a;
   --megsy-gold-strong: #f5d489;
@@ -243,7 +243,7 @@ html.lenis body {
      instead of writing literal hex values in components. */
   --brand-ink: 0 0% 4%;            /* #0A0A0A */
   --brand-parchment: 35 38% 93%;   /* #F5F0E8 */
-  --brand-action: 217 91% 60%;     /* #3B82F6 */
+  --brand-action: 330 81% 60%;     /* #3B82F6 */
   --brand-mint: 147 56% 78%;       /* #A8E6CF */
   --brand-blush: 333 100% 85%;     /* #FFB3D1 */
   --brand-muted: 0 0% 54%;         /* #8A8A8A */
@@ -1803,10 +1803,10 @@ body {
 
 /* Fancy Button Color Variants */
 .fancy-btn-blue {
-  background: linear-gradient(135deg, #3b82f6, #6366f1, #8b5cf6) !important;
+  background: linear-gradient(135deg, #ec4899, #d946ef, #8b5cf6) !important;
 }
 .fancy-btn-blue::after {
-  background: linear-gradient(135deg, #3b82f6, #6366f1, #8b5cf6) !important;
+  background: linear-gradient(135deg, #ec4899, #d946ef, #8b5cf6) !important;
 }
 .fancy-btn-blue .fold {
   background: linear-gradient(135deg, rgba(99, 102, 241, 0.8), rgba(139, 92, 246, 0.5)) !important;
@@ -3105,7 +3105,7 @@ html[dir="rtl"] .prose-chat.lang-ar :is(code, kbd, samp) {
   border: 1px solid rgba(139, 92, 246, 0.3);
 }
 .flow-card-blue {
-  background: linear-gradient(135deg, #3b82f6, #2563eb, #1d4ed8);
+  background: linear-gradient(135deg, #f472b6, #ec4899, #db2777);
   border: 1px solid rgba(59, 130, 246, 0.3);
 }
 .flow-card-green {
@@ -3929,26 +3929,26 @@ select,
 .megsy-service-thinking > svg { transform-origin: center; animation: megsy-thinking-breathe 1.8s ease-in-out infinite; filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 28%, transparent)); }
 .megsy-service-star { position: absolute; inset: 0; display: grid; place-items: center; opacity: .32; }
 .megsy-service-star > svg { transform-origin: center; }
-.megsy-service-glyph { position: relative; display: grid; place-items: center; color: var(--megsy-blue, #4d7fff); }
+.megsy-service-glyph { position: relative; display: grid; place-items: center; color: var(--megsy-blue, #ec4899); }
 /* calm breathe for every glyph by default */
 .megsy-service-active .megsy-service-glyph { animation: megsy-service-breathe 1.8s ease-in-out infinite; }
 @keyframes megsy-service-breathe { 0%,100% { transform: scale(.94); opacity: .85; } 50% { transform: scale(1.06); opacity: 1; } }
 /* search: ping ring */
-.megsy-service-active.megsy-service-search::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid var(--megsy-blue, #4d7fff); opacity: 0; animation: megsy-service-ping 1.6s ease-out infinite; }
+.megsy-service-active.megsy-service-search::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid var(--megsy-blue, #ec4899); opacity: 0; animation: megsy-service-ping 1.6s ease-out infinite; }
 @keyframes megsy-service-ping { 0% { transform: scale(.6); opacity: .7; } 80%,100% { transform: scale(1.25); opacity: 0; } }
 /* browse: orbiting dot */
-.megsy-service-active.megsy-service-browse::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; background: conic-gradient(from 0deg, var(--megsy-blue, #4d7fff) 0 25%, transparent 25% 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); animation: megsy-service-spin 1.4s linear infinite; }
+.megsy-service-active.megsy-service-browse::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; background: conic-gradient(from 0deg, var(--megsy-blue, #ec4899) 0 25%, transparent 25% 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); animation: megsy-service-spin 1.4s linear infinite; }
 @keyframes megsy-service-spin { to { transform: rotate(360deg); } }
 /* agent: rotating dashed ring */
-.megsy-service-active.megsy-service-agent::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px dashed var(--megsy-blue, #4d7fff); opacity: .8; animation: megsy-service-spin 3s linear infinite; }
+.megsy-service-active.megsy-service-agent::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px dashed var(--megsy-blue, #ec4899); opacity: .8; animation: megsy-service-spin 3s linear infinite; }
 /* code: blinking caret */
 .megsy-service-caret { display: none; }
-.megsy-service-active.megsy-service-code .megsy-service-caret { display: block; position: absolute; inset-inline-end: -2px; bottom: 0; width: 2px; height: 55%; border-radius: 1px; background: var(--megsy-blue, #4d7fff); animation: megsy-service-blink 1s steps(2) infinite; }
+.megsy-service-active.megsy-service-code .megsy-service-caret { display: block; position: absolute; inset-inline-end: -2px; bottom: 0; width: 2px; height: 55%; border-radius: 1px; background: var(--megsy-blue, #ec4899); animation: megsy-service-blink 1s steps(2) infinite; }
 @keyframes megsy-service-blink { 50% { opacity: 0; } }
 /* image/video/slides: shimmer sweep */
 .megsy-service-active.megsy-service-image::before, .megsy-service-active.megsy-service-video::before, .megsy-service-active.megsy-service-slides::before { content: ""; position: absolute; inset: -2px; border-radius: 6px; background: linear-gradient(110deg, transparent 42%, rgba(255,255,255,.7) 50%, transparent 58%); transform: translateX(-115%); animation: megsy-star-sweep 2.4s ease-in-out infinite; pointer-events: none; }
 /* computer: soft pulse dot */
-.megsy-service-active.megsy-service-computer::after { content: ""; position: absolute; inset: -2px; border-radius: 6px; border: 1.5px solid var(--megsy-blue, #4d7fff); opacity: 0; animation: megsy-service-ping 2s ease-out infinite; }
+.megsy-service-active.megsy-service-computer::after { content: ""; position: absolute; inset: -2px; border-radius: 6px; border: 1.5px solid var(--megsy-blue, #ec4899); opacity: 0; animation: megsy-service-ping 2s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .megsy-service-thinking > svg, .megsy-service-active .megsy-service-glyph, .megsy-service-active::after, .megsy-service-active::before, .megsy-service-active .megsy-service-caret { animation: none !important; }
 }
