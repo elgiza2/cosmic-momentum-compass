@@ -91,7 +91,7 @@ export function DynamicNotifications({
   const timer = useRef<number | null>(null);
   const closer = useRef<number | null>(null);
   const opener = useRef<number | null>(null);
-  const pointer = useRef({ x: 0, y: 0, dx: 0, dy: 0, active: false, moved: false });
+  const pointer = useRef({ x: 0, y: 0, dx: 0, dy: 0, active: false, moved: false, axis: null as null | "x" | "y", lastX: 0, lastY: 0, lastT: 0, vx: 0, vy: 0 });
 
   const clearTimers = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
@@ -145,6 +145,12 @@ export function DynamicNotifications({
       dy: 0,
       active: true,
       moved: false,
+      axis: null,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      lastT: performance.now(),
+      vx: 0,
+      vy: 0,
     };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
@@ -156,8 +162,19 @@ export function DynamicNotifications({
     state.dy = event.clientY - state.y;
     if (!state.moved && Math.hypot(state.dx, state.dy) < 6) return;
     state.moved = true;
-    // Only the axis the finger actually committed to, so the card tracks it.
-    const horizontal = Math.abs(state.dx) >= Math.abs(state.dy);
+    const now = performance.now();
+    const dt = now - state.lastT;
+    if (dt >= 8) {
+      state.vx = state.vx * 0.6 + ((event.clientX - state.lastX) / dt) * 0.4;
+      state.vy = state.vy * 0.6 + ((event.clientY - state.lastY) / dt) * 0.4;
+      state.lastX = event.clientX;
+      state.lastY = event.clientY;
+      state.lastT = now;
+    }
+    // Lock to the axis the finger first committed to; never flip mid-drag
+    // (flipping made the card jump sideways while swiping up).
+    if (!state.axis) state.axis = Math.abs(state.dx) >= Math.abs(state.dy) ? "x" : "y";
+    const horizontal = state.axis === "x";
     setDrag({
       dx: horizontal ? state.dx : state.dx * 0.25,
       dy: horizontal ? state.dy * 0.25 : state.dy,
@@ -165,13 +182,15 @@ export function DynamicNotifications({
     });
   };
 
-  const endDrag = () => {
+  const endDrag = (cancelled = false) => {
     const state = pointer.current;
     if (!state.active) return;
     state.active = false;
-    const sideways = Math.abs(state.dx) >= SWIPE_X;
-    const upwards = state.dy <= -SWIPE_UP;
-    const downwards = state.dy >= SWIPE_DOWN;
+    if (cancelled) { setDrag(null); return; } // system took the gesture: snap back, never dismiss
+    // Distance OR a clear flick in that direction.
+    const sideways = state.axis === "x" && (Math.abs(state.dx) >= SWIPE_X || (Math.abs(state.dx) > 32 && Math.abs(state.vx) > 0.6 && Math.sign(state.vx) === Math.sign(state.dx)));
+    const upwards = state.axis === "y" && (state.dy <= -SWIPE_UP || (state.dy < -24 && state.vy < -0.6));
+    const downwards = state.axis === "y" && (state.dy >= SWIPE_DOWN || (state.dy > 32 && state.vy > 0.6));
     if (!sideways && !upwards && !downwards) {
       setDrag(null);
       return;
@@ -213,8 +232,8 @@ export function DynamicNotifications({
             role="status"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
+            onPointerUp={() => endDrag()}
+            onPointerCancel={() => endDrag(true)}
             onClick={() => {
               if (pointer.current.moved) return;
               current.onPress?.();
