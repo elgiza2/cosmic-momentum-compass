@@ -46,7 +46,7 @@ export default function LegalDocPage({ slug }: { slug: LegalSlug }) {
   return (
     <div className="agent-hub ceyo-page ceyo-company" data-no-translate>
       <header className="ceyo-top">
-        <Button variant="ghost" size="icon" type="button" className="gx-round" aria-label="Back" onClick={() => backToPrevious(() => nav("/"))}>
+        <Button variant="ghost" size="icon" type="button" className="gx-round" aria-label="Back" onClick={() => backToPrevious(() => nav("/", { replace: true }))}>
           <ChevronLeft size={20} />
         </Button>
         <h1>Ceyo · Megsy LLC</h1>
