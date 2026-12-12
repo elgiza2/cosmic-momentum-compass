@@ -60,6 +60,7 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
     </Route>
 
     <Route path="/settings/apps" element={guard(<CeyoAppsSettings />)} />
+    <Route path="/settings/apps/category/:slug" element={guard(<CeyoAppsSettings />)} />
     <Route path="/settings/apps/:appId" element={guard(<CeyoAppsSettings />)} />
     <Route path="/settings/apps/:appId/permissions" element={guard(<CeyoAppsSettings />)} />
     <Route path="/referrals" element={<Navigate to="/settings/referrals" replace />} />
