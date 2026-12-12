@@ -2,11 +2,12 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Voice } from "./voiceSchema";
 import { createSpeechDetector } from "./speechDetector";
 import { voiceErrorMessage } from "./voiceError";
+import { fetchWithTimeout } from "@/lib/chat/chatStability";
 
-async function voiceFetch(path: string, init: RequestInit = {}) {
+async function voiceFetch(path: string, init: RequestInit & { timeoutMs?: number } = {}) {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Please sign in");
-  const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${data.session.access_token}` } });
+  const response = await fetchWithTimeout(path, { timeoutMs: 30_000, ...init, headers: { ...init.headers, Authorization: `Bearer ${data.session.access_token}` } });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(voiceErrorMessage(body.error));
@@ -15,15 +16,41 @@ async function voiceFetch(path: string, init: RequestInit = {}) {
 }
 
 let catalogue: Promise<Voice[]> | undefined;
+let catalogueAt = 0;
+const CATALOGUE_TTL_MS = 10 * 60_000;
+const CATALOGUE_CACHE_KEY = "ceyo_voice_catalogue_v2";
+
+/** Last known catalogue from localStorage: instant paint, refreshed behind. */
+function cachedVoices(): Voice[] | null {
+  try {
+    const raw = localStorage.getItem(CATALOGUE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { at?: number; voices?: Voice[] };
+    if (!Array.isArray(parsed.voices) || !parsed.voices.length) return null;
+    if (Date.now() - (parsed.at || 0) > 24 * 3600_000) return null;
+    return parsed.voices;
+  } catch { return null; }
+}
+
 export function getVoices() {
-  if (!catalogue) {
-    // Bounded so the call screen never waits forever for the voice list; a failure can be retried.
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    catalogue = voiceFetch("/api/voice", { signal: controller.signal }).then((r) => r.json()).then((d) => d.voices as Voice[])
-      .catch((error) => { catalogue = undefined; throw controller.signal.aborted ? new Error("Voice selection timed out. Please retry.") : error; })
-      .finally(() => clearTimeout(timer));
+  if (catalogue && Date.now() - catalogueAt < CATALOGUE_TTL_MS) return catalogue;
+  const cached = cachedVoices();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  const fresh = voiceFetch("/api/voice", { signal: controller.signal }).then((r) => r.json()).then((d) => {
+    const voices = d.voices as Voice[];
+    try { localStorage.setItem(CATALOGUE_CACHE_KEY, JSON.stringify({ at: Date.now(), voices })); } catch { /* private mode */ }
+    return voices;
+  }).finally(() => clearTimeout(timer));
+  if (cached) {
+    // Instant stored catalogue; refresh in the background for next time.
+    catalogueAt = Date.now();
+    catalogue = Promise.resolve(cached);
+    void fresh.then((voices) => { catalogue = Promise.resolve(voices); catalogueAt = Date.now(); }).catch(() => {});
+    return catalogue;
   }
+  catalogueAt = Date.now();
+  catalogue = fresh.catch((error) => { catalogue = undefined; throw controller.signal.aborted ? new Error("Voice selection timed out. Please retry.") : error; });
   return catalogue;
 }
 
@@ -47,7 +74,7 @@ export async function transcribeRecording(file: Blob, signal?: AbortSignal) {
   }
   const form = new FormData();
   form.append("file", wav, "recording.wav");
-  const body = await (await voiceFetch("/api/voice-transcribe", { method: "POST", body: form, signal })).json();
+  const body = await (await voiceFetch("/api/voice-transcribe", { method: "POST", body: form, signal, timeoutMs: 60_000 })).json();
   if (!body.text?.trim()) throw new Error("No speech detected. Try recording again.");
   return String(body.text);
 }

@@ -29,13 +29,13 @@ export function assignAgentVoices(voices: Voice[], agentIds: string[], existing:
 
 export function resolveVoice(voices: Voice[], agentId: string, agentIds: string[], settings: AgentVoiceSettings, userLanguage: string) {
   const language = resolveLanguage(settings.language, userLanguage);
-  // The curated catalogue tags voices by the languages they can speak, not by
-  // native speaker — so a stored voice is honoured even when no same-language
-  // match exists, and the fallback is the full catalogue, never an empty list.
-  const matching = voicesForLanguage(voices, language);
-  const pool = matching.length ? matching : voices;
+  // Phase 4: catalogue voices are native speakers of their language. A
+  // language NEVER falls back to another language's voice — no match means
+  // no voice (honest empty), and a stored voice is honoured only when it
+  // belongs to the resolved language.
+  const pool = voicesForLanguage(voices, language);
   const explicit = pool.find((v) => v.id === settings.voice) || pool.find((v) => v.id === settings.autoVoiceId);
-  const voiceId = explicit?.id || assignAgentVoices(pool, [...agentIds, agentId])[agentId] || "";
+  const voiceId = explicit?.id || (pool.length ? assignAgentVoices(pool, [...agentIds, agentId])[agentId] : "") || "";
   return { language, voiceId };
 }
 
