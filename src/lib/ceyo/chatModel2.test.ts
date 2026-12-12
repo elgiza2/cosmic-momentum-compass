@@ -71,31 +71,31 @@ describe("chatModelResponse", () => {
     const fn = await request();
     expect(fn.mock.calls[0][0].messages[0].content).toEqual(parts);
   });
-  it("rejects an unknown role", async () => {
-    await expect(chatModelResponse([{ role: "admin", content: "hi" }], [], signal)).rejects.toThrow();
+  it("coerces an unknown role instead of killing the reply", async () => {
+    await expect(chatModelResponse([{ role: "admin", content: "hi" }], [], signal)).resolves.toBeInstanceOf(Response);
   });
-  it("rejects a message with the wrong content type", async () => {
-    await expect(chatModelResponse([{ role: "user", content: 42 }], [], signal)).rejects.toThrow();
+  it("coerces a message with the wrong content type", async () => {
+    await expect(chatModelResponse([{ role: "user", content: 42 }], [], signal)).resolves.toBeInstanceOf(Response);
   });
   it("accepts more than 8 user content parts", async () => {
     const parts = Array.from({ length: 9 }, (_, i) => ({ type: "text", text: String(i) }));
     await expect(chatModelResponse([{ role: "user", content: parts }], [], signal)).resolves.toBeInstanceOf(Response);
   });
-  it("rejects a tool with a non-function type", async () => {
+  it("drops a tool with a non-function type", async () => {
     await expect(
       chatModelResponse([{ role: "user", content: "hi" }], [{ type: "custom", function: { name: "x" } }], signal),
-    ).rejects.toThrow();
+    ).resolves.toBeInstanceOf(Response);
   });
-  it("rejects a tool call without a function name", async () => {
+  it("drops a tool call without a function name", async () => {
     await expect(
       chatModelResponse(
         [{ role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { arguments: "{}" } }] }],
         [],
         signal,
       ),
-    ).rejects.toThrow();
+    ).resolves.toBeInstanceOf(Response);
   });
-  it("rejects a tool message without a tool_call_id", async () => {
-    await expect(chatModelResponse([{ role: "tool", content: "x" }], [], signal)).rejects.toThrow();
+  it("coerces a tool message without a tool_call_id", async () => {
+    await expect(chatModelResponse([{ role: "tool", content: "x" }], [], signal)).resolves.toBeInstanceOf(Response);
   });
 });

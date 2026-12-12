@@ -45,9 +45,25 @@ export async function chatModelResponse(
   // provider is tried.
   const safeMessages = (Array.isArray(messages) ? messages : []).flatMap((m: any) => {
     if (!m || typeof m !== "object") return [];
-    const role = ["system", "user", "assistant", "tool"].includes(m.role) ? m.role : "user";
+    let role = ["system", "user", "assistant", "tool"].includes(m.role) ? m.role : "user";
     const content = typeof m.content === "string" || Array.isArray(m.content) || m.content == null ? m.content : String(m.content);
-    return [{ ...m, role, content: role === "system" || role === "tool" ? (typeof content === "string" ? content : "") : content }];
+    // A stored tool result without its call id (or a tool call without a
+    // function name) used to throw in zod and kill every reply in that chat.
+    if (role === "tool" && !m.tool_call_id) role = "user";
+    const tool_calls = role === "assistant" && Array.isArray(m.tool_calls)
+      ? m.tool_calls
+          .filter((c: any) => typeof c?.function?.name === "string" && c.function.name)
+          .map((c: any, i: number) => ({
+            id: typeof c.id === "string" && c.id ? c.id : `call_${i}`,
+            type: "function" as const,
+            function: {
+              name: c.function.name,
+              arguments: typeof c.function.arguments === "string" ? c.function.arguments : JSON.stringify(c.function.arguments ?? {}),
+            },
+            ...(c.extra_content && typeof c.extra_content === "object" ? { extra_content: c.extra_content } : {}),
+          }))
+      : undefined;
+    return [{ ...m, role, ...(tool_calls ? { tool_calls: tool_calls.length ? tool_calls : undefined } : {}), content: role === "system" || role === "tool" ? (typeof content === "string" ? content : "") : content }];
   });
   const parsedMessages = z
     .array(message)

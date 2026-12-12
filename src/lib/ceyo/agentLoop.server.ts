@@ -336,7 +336,7 @@ function fetchSignal(signal: AbortSignal, ms: number): { signal: AbortSignal; do
  * provider's Retry-After before trying again, so the reply continues instead of failing.
  */
 export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: string, signal: AbortSignal, maxWaitMs = 120_000, authorizedBackup = process.env.CEREBRAS_INDEPENDENT_BACKUP_ALLOWED === "true", coarenaModels: string[] = [COARENA_MODEL]): Promise<Response> {
-  if (!keys.length) throw new Error("AI is not configured");
+  if (!keys.length) throw new Error(`AI is not configured: no provider keys (key pool ${process.env.SUPABASE_SERVICE_ROLE_KEY ? "reachable but empty/all cooling down" : "unreachable — SUPABASE_SERVICE_ROLE_KEY missing in server secrets"}; no CEREBRAS_API_KEY/COARENA_API_KEY env fallback)`);
   // Chat templates reject system messages anywhere but first; merge them all up front.
   const body = normalizeProviderBody(rawBody);
   // One provider request — every key/model rotation and rate-limit wait
@@ -393,7 +393,7 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
     // 400/422 (unknown/retired model id) must advance the model chain, while
     // a request-shaped 400 must not rotate keys or models.
     let detail = "";
-    if (coarena || res.status === 400 || res.status === 404 || res.status === 422) {
+    if (coarena || res.status === 400 || res.status === 402 || res.status === 404 || res.status === 422) {
       try { detail = (await res.clone().text()).slice(0, 500); } catch { /* body already consumed */ }
     }
     const modelError = isModelError(res.status, detail);
@@ -402,9 +402,11 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
     // on that key, so it rotates straight to the next key instead.
     const advanceModel = coarena && modelCursor + 1 < models.length && failure !== "invalid_key"
       && (failure !== "request_error" || res.status === 404 || modelError);
+    // 402 insufficient_quota can be per-model (paid model, free account):
+    // try the other Cerebras model on this key before abandoning it.
     const advanceCerebrasModel = !coarena && cerebrasModelCursor + 1 < cerebrasChain.length
-      && (res.status === 404 || modelError);
-    if (typeof key !== "string" && failure !== "request_error" && !advanceModel) void markCerebrasFailure(key, res.status, failure, after).catch(() => {});
+      && (res.status === 404 || res.status === 402 || modelError);
+    if (typeof key !== "string" && failure !== "request_error" && (!advanceModel || failure === "exhausted")) void markCerebrasFailure(key, res.status, failure, after).catch(() => {});
     // CoArena is a separate primary provider: on any non-request failure fall through to the next key (Cerebras) instead of waiting.
     if (coarena) console.warn(`[${compat ? (key as CerebrasKey).name : "coarena"}] ${models[modelCursor]} ${res.status}, falling back: ${detail.slice(0, 200)}`);
     if (advanceModel) {
@@ -430,6 +432,15 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
       keyCursor++;
       cerebrasModelCursor = 0;
       continue;
+    }
+    // Every key/model rotated and still quota-dead or rejected: fail with a
+    // clear, diagnosable error instead of a bare 402 the caller genericizes.
+    // (One visible fallback key + inaccessible pool used to die exactly here.)
+    if (failure === "exhausted" || failure === "invalid_key") {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(failure === "exhausted"
+        ? `Provider quota exhausted on all ${keys.length} available key(s) — rotating providers/keys did not help. [provider ${res.status}: ${detail.slice(0, 160) || "insufficient_quota"}]`
+        : `Provider rejected all ${keys.length} available key(s). [provider ${res.status}: ${detail.slice(0, 160)}]`);
     }
     if (failure !== "rate_limit" && failure !== "temporary") return res;
     await res.body?.cancel().catch(() => {});
