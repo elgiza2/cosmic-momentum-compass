@@ -17,7 +17,7 @@ export async function composio(path: string, method = "GET", body?: unknown) {
   return response.status === 204 ? {} : response.json();
 }
 export type ToolkitAuthType = "managed" | "no_auth" | "own_credentials" | "oauth_app";
-export type ToolkitInfo = { slug: string; name: string; description: string; logo?: string; categories: string[]; available: boolean; authType: ToolkitAuthType; docsUrl?: string };
+export type ToolkitInfo = { slug: string; name: string; description: string; logo?: string; categories: string[]; available: boolean; authType: ToolkitAuthType; docsUrl?: string; domain?: string };
 
 const OAUTH_SCHEMES = ["OAUTH1", "OAUTH2"];
 /** True when the only ways in are OAuth and Composio holds no managed app:
@@ -27,6 +27,23 @@ const OAUTH_SCHEMES = ["OAUTH1", "OAUTH2"];
 export function isOAuthOnly(schemes: string[], managed: string[] | null): boolean {
   const upper = schemes.map((s) => s.toUpperCase());
   return upper.length > 0 && upper.every((s) => OAUTH_SCHEMES.includes(s)) && !(managed && managed.length > 0);
+}
+/** Official website domain from Composio catalogue metadata (meta.app_url,
+ *  e.g. github -> https://github.com). This is the ONLY trustworthy source
+ *  for favicon fetching: guessing a domain from the app name gives wrong
+ *  icons, and without it most of the 2,259 apps had no favicon at all
+ *  (owner Dec 12 03:38). Docs/auth URLs are never used — they point at
+ *  developer portals, not the product site. */
+export function domainOf(t: any): string | undefined {
+  const meta = t?.meta || {};
+  for (const candidate of [meta.app_url, meta.appUrl, meta.website_url, meta.website, meta.homepage, t?.app_url, t?.appUrl]) {
+    if (typeof candidate !== "string") continue;
+    try {
+      const host = new URL(candidate).hostname.toLowerCase().replace(/^www\./, "");
+      if (host.includes(".") && host !== "composio.dev" && !host.endsWith(".composio.dev")) return host;
+    } catch { /* not a URL */ }
+  }
+  return undefined;
 }
 function docsUrlOf(t: any): string | undefined {
   const meta = t?.meta || {};
@@ -63,6 +80,7 @@ function mapToolkit(t: any): ToolkitInfo | null {
     available,
     authType,
     docsUrl: docsUrlOf(t),
+    domain: domainOf(t),
   };
 }
 

@@ -20,6 +20,7 @@ export const integrationToolkits = createServerFn({ method: "POST" }).handler(as
     ...(t.available ? {} : { available: false as const }),
     ...(t.authType === "oauth_app" || t.authType === "own_credentials" ? { authType: t.authType } : {}),
     ...(t.docsUrl ? { docsUrl: t.docsUrl } : {}),
+    ...(t.domain ? { domain: t.domain } : {}),
   }));
   return { toolkits };
 });
