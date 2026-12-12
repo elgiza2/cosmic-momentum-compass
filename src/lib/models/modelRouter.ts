@@ -67,6 +67,7 @@ export const PROVIDER_TIER_ORDER = [
   "openrouter",
   "mistral",
   "github",
+  "cloudflare",
   "deepseek",
   "openai",
   "xai",
