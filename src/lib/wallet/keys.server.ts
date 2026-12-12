@@ -5,8 +5,8 @@ import { HDKey as EdHDKey } from "micro-key-producer/slip10.js";
 import { createClient } from "@supabase/supabase-js";
 
 function admin() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL) || process.env.VITE_SUPABASE_URL;
+  const service = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CEYO_SERVICE_ROLE_KEY);
   if (!url || !service) throw new Error("Wallet service is not configured");
   return createClient(url, service, { auth: { persistSession: false } });
 }
