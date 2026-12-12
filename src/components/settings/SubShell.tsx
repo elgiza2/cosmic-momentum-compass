@@ -7,6 +7,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { DesktopSettingsLayout } from "@/components/settings/DesktopSettingsLayout";
 import ProfileGlassShell from "@/components/profile/ProfileGlassShell";
 import { useNavigate } from "react-router-dom";
+import { backToPrevious } from "@/hooks/useSmartBack";
 
 // ============================================================================
 // SubShell — top-level wrapper for every settings sub-page.
@@ -32,9 +33,10 @@ export function SubShell({
 }: SubShellProps) {
   const isMobile = useIsMobile();
   const navigate = useNavigate();
-  // Settings pages always step up to their parent screen — browser history can
-  // point anywhere (deep links, redirects) and used to land users on the wrong page.
-  const goBack = onBack ?? (() => navigate(backTo));
+  // Back = the actual previous screen (same as hardware back); only a deep
+  // link with no in-app history falls back to the logical parent, replaced
+  // so hardware back can't bounce into this page again.
+  const goBack = onBack ?? (() => backToPrevious(() => navigate(backTo, { replace: true })));
 
   if (!isMobile) {
     return (
