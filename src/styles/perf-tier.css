@@ -74,3 +74,20 @@ html[data-perf="low"] video[data-decorative="true"] {
     scroll-behavior: auto !important;
   }
 }
+
+/* Phase 7 mobile blur budget: on coarse-pointer phones the glass look stays
+   (same surfaces, same pink/clean design) but the backdrop blur radius is
+   capped — large-radius blur over scrolling chat is the main compositor cost
+   on mobile GPUs. Desktop and fine pointers are untouched. */
+@media (max-width: 820px) and (pointer: coarse) {
+  .agent-glass-header, .agent-glass-main, .agent-glass-shell, .btn-glass-accent,
+  .chat-options-glass-item, .composer-liquid-glass, .cx-glass, .gemini-glass-pill,
+  .gemini-glass-tile, .glass-input, .glass-ios, .glass-panel, .glass-sheet-content,
+  .ios-glass, .ios-glass-strong, .ios26-glass-chip, .ios26-glass-menu, .liquid-glass,
+  .liquid-glass-button, .liquid-glass-input, .liquid-glass-milk, .liquid-glass-pill,
+  .liquid-glass-pro, .liquid-glass-strong, .liquid-glass-subtle, .lumina-glass,
+  .mobile-header-glass-pill, .mobile-more-glass-item, .mobile-plus-glass-menu {
+    backdrop-filter: blur(10px) saturate(1.25) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(1.25) !important;
+  }
+}

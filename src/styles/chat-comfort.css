@@ -140,3 +140,116 @@ html:root .cx-bubble-agent pre { overscroll-behavior-x: contain; }
   html:root .cx-stream-caret,
   html:root .cx-shimmer { animation: none !important; }
 }
+
+/* ---- Phase 3: stability + UX (owner rules Dec 12) ---- */
+
+/* Composer layout is fixed in both directions: + on the left, mic and
+   call/send on the right inside the pill, even in RTL. The textarea keeps
+   dir=auto so Arabic text still types right-to-left. */
+html:root .cx-composer { direction: ltr; }
+html:root .cx-composer textarea { text-align: start; }
+
+/* User bubble: healthy pink family in dark and light, readable white text
+   (#db2777 on white text = 4.6:1; the brighter #ec4899 stays on the send
+   button and accents). Wins over any saved accent, blue included. */
+html:root .cx-chat .cx-bubble-user,
+html[data-accent]:root .cx-chat .cx-bubble-user,
+html[data-theme="light"]:root .cx-chat .cx-bubble-user {
+  background: #db2777 !important;
+  background-image: none !important;
+  color: #fff !important;
+}
+html:root .cx-chat .cx-bubble-user :is(a, strong, span, p, code, small) { color: inherit !important; }
+html:root .cx-chat .cx-bubble-user[data-deleted="true"] {
+  background: transparent !important;
+  border: 1px dashed rgba(127, 127, 127, .45);
+  color: var(--cx-mute, #9a9a9a) !important;
+  font-style: italic;
+}
+html:root .cx-chat .cx-bubble-user[data-failed="true"] { opacity: .75; }
+html:root .cx-edited { display: block; margin-top: 2px; font-size: 11px; opacity: .8; text-align: end; }
+html:root .cx-deleted { font-size: 14px; }
+
+/* Bot name: identity comes from the header/avatar; the group label that
+   remains (speaker change only) stays light. */
+html:root .cx-author { font-size: 12px; opacity: .72; font-weight: 600; }
+
+/* Stop reply: ghost like every composer button except Send; pink glyph. */
+html:root .cx-composer .cx-stop,
+html:root .cx-composer .cx-stop svg { color: #ec4899 !important; stroke: #ec4899; }
+html[data-theme="light"]:root .cx-composer .cx-stop,
+html[data-theme="light"]:root .cx-composer .cx-stop svg { color: #db2777 !important; stroke: #db2777; }
+html:root .cx-composer .cx-stop:disabled { opacity: .45; }
+
+/* Failed send: the message stays, with a clear retry row under it. */
+html:root .cx-send-failed {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 2px 4px 8px; font-size: 13px; color: #ff6961;
+}
+html:root .cx-send-failed button {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 36px; padding: 4px 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 105, 97, .5); background: transparent;
+  color: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+html:root .cx-sending { margin: 2px 6px 6px; font-size: 12px; color: var(--cx-mute, #9a9a9a); text-align: end; }
+
+/* Connection + usage: quiet bars, never blocking. */
+html:root .cx-connection {
+  position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 62px);
+  inset-inline: 14px; z-index: 30;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 14px;
+  background: rgba(60, 16, 36, .92); color: #ffd7e8; font-size: 13px; line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+html[data-theme="light"]:root .cx-connection { background: rgba(253, 231, 241, .96); color: #831843; }
+html:root .cx-connection + .cx-chat-error { top: calc(max(14px, env(safe-area-inset-top)) + 126px); }
+html:root .cx-usage-note {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 16px 6px; padding: 7px 12px; border-radius: 14px;
+  background: rgba(127, 127, 127, .12); font-size: 12.5px; color: var(--cx-mute, #9a9a9a);
+}
+html:root .cx-usage-note span { flex: 1; }
+html:root .cx-usage-note button {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer;
+}
+html:root .cx-chat-error .cx-retry { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Empty chat starters. */
+html:root .cx-suggestions {
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding: 24px 20px; text-align: center; max-width: 420px; margin: auto;
+}
+html:root .cx-suggestions p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--cx-mute, #9a9a9a); }
+html:root .cx-suggestion-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+html:root .cx-suggestion-list button {
+  min-height: 48px; padding: 10px 16px; border-radius: 18px; cursor: pointer;
+  border: 1px solid rgba(236, 72, 153, .35); background: rgba(236, 72, 153, .08);
+  color: inherit; font-size: 14.5px; text-align: start;
+}
+html:root .cx-suggestion-list button:active { background: rgba(236, 72, 153, .18); }
+
+/* Older-messages window control. */
+html:root .cx-older {
+  display: block; margin: 4px auto 12px; min-height: 40px; padding: 6px 16px;
+  border-radius: 999px; border: 1px solid rgba(127, 127, 127, .35);
+  background: transparent; color: var(--cx-mute, #9a9a9a); font-size: 13px; cursor: pointer;
+}
+
+/* Edit-own-message dialog (bot chat). */
+html:root .cx-edit-dialog {
+  position: fixed; z-index: 60; inset-inline: 16px; bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  border-radius: 24px; background: var(--cx-card, #262628); color: inherit;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+html:root .cx-edit-dialog header { display: flex; align-items: center; justify-content: space-between; }
+html:root .cx-edit-dialog h2 { margin: 0; font-size: 17px; }
+html:root .cx-edit-dialog textarea {
+  width: 100%; box-sizing: border-box; border-radius: 16px; padding: 12px;
+  border: 1px solid rgba(127, 127, 127, .35); background: transparent; color: inherit;
+  font-size: 16px; line-height: 1.5; resize: vertical;
+}
+html:root .cx-edit-note { margin: 0; font-size: 12.5px; color: var(--cx-mute, #9a9a9a); }
