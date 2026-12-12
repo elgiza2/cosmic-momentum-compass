@@ -497,7 +497,8 @@ function Plans({ nav }: { nav: Nav }) {
   const [slide, setSlide] = useState<"next" | "prev">("next");
   const [paying, setPaying] = useState(false);
   const [wantYearly, setWantYearly] = useState(false);
-  const swipeX = useRef<number | null>(null);
+  const swipeX = useRef<{ id: number; x: number; y: number; locked: boolean | null; dx: number } | null>(null);
+  const swipeClickBlock = useRef(0);
   useEffect(() => { const saved = readPageState(getAuthState().userId, "/settings/plans"); if (saved?.tab !== undefined) setTab(saved.tab); }, []);
   const chooseTab = (value: number) => {
     if (value === tab || value < 0 || value >= PLANS.length) return;
@@ -559,13 +560,28 @@ function Plans({ nav }: { nav: Nav }) {
         )}
         <section
           id="subscription-details" className="paywall-card" role="tabpanel" aria-label={p.name}
-          onPointerDown={(e) => { swipeX.current = e.clientX; }}
-          onPointerUp={(e) => {
-            if (swipeX.current === null) return;
-            const dx = (e.clientX - swipeX.current) * (ar ? -1 : 1); swipeX.current = null;
-            if (Math.abs(dx) > 50) chooseTab(tab + (dx < 0 ? 1 : -1));
+          onPointerDown={(e) => { if (e.pointerType !== "mouse" && !swipeX.current) swipeX.current = { id: e.pointerId, x: e.clientX, y: e.clientY, locked: null, dx: 0 }; }}
+          onPointerMove={(e) => {
+            const sw = swipeX.current; if (!sw || e.pointerId !== sw.id) return;
+            const dx = e.clientX - sw.x; const dy = e.clientY - sw.y;
+            if (sw.locked === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) sw.locked = Math.abs(dx) > Math.abs(dy) * 1.4;
+            if (!sw.locked) return;
+            sw.dx = dx;
+            // Follow the finger with resistance; the card springs back on release.
+            const pull = Math.sign(dx) * Math.min(72, Math.abs(dx) * 0.45);
+            e.currentTarget.style.transition = "none";
+            e.currentTarget.style.transform = `translate3d(${pull}px,0,0)`;
           }}
-          onPointerCancel={() => { swipeX.current = null; }}
+          onPointerUp={(e) => {
+            const sw = swipeX.current; swipeX.current = null;
+            e.currentTarget.style.transition = "transform .3s cubic-bezier(.22,1,.36,1)";
+            e.currentTarget.style.transform = "";
+            if (!sw || e.pointerId !== sw.id || !sw.locked) return;
+            const dx = sw.dx * (ar ? -1 : 1);
+            if (Math.abs(dx) > 56) { swipeClickBlock.current = Date.now(); chooseTab(tab + (dx < 0 ? 1 : -1)); }
+          }}
+          onPointerCancel={(e) => { swipeX.current = null; e.currentTarget.style.transition = "transform .3s cubic-bezier(.22,1,.36,1)"; e.currentTarget.style.transform = ""; }}
+          onClickCapture={(e) => { if (Date.now() - swipeClickBlock.current < 350) { e.preventDefault(); e.stopPropagation(); } }}
         >
           <div className="paywall-card-body" key={p.id} data-slide={slide}>
           <div className="paywall-card-head">
@@ -888,10 +904,34 @@ function callTime(iso: string) {
 }
 
 function Computer({ nav }: { nav: Nav }) {
+  const ar = useUserLang().startsWith("ar");
+  const [pairCode, setPairCode] = useState<string | null>(null);
+  const makePairCode = () => {
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setPairCode(code);
+    try {
+      localStorage.setItem("ceyo.desktop.pairCode",
+        JSON.stringify({ code, expiresAt: Date.now() + 10 * 60 * 1000 }));
+    } catch { /* ignore */ }
+  };
+  const copyPairCode = async () => {
+    if (!pairCode) return;
+    try { await navigator.clipboard.writeText(pairCode); toast.success(ar ? "اتنسخ الكود" : "Code copied"); }
+    catch { toast(pairCode); }
+  };
   return (
     <Shell title="Agent Computer" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <Group><Row label="Status" value="Ready" right={<Check size={18} />} /></Group>
       <p className="ceyo-note">Each bot gets its own private cloud computer (Linux with Python, Node.js and a web browser) whenever a task needs it. It starts on its own and is wiped when the task ends — just ask your bot to do the work.</p>
+      <Group title="Ceyo Desktop">
+        {pairCode
+          ? <Row label={ar ? "كود الربط" : "Pairing code"} value={pairCode} sub={ar ? "صالح 10 دقايق — دخّله في برنامج Ceyo Desktop على كمبيوترك" : "Valid 10 minutes — enter it in Ceyo Desktop on your computer"} onClick={copyPairCode} right={<Copy size={17} />} />
+          : <Row label={ar ? "اربط كمبيوترك" : "Connect your computer"} sub={ar ? "اعمل كود ربط لبرنامج Ceyo Desktop" : "Create a pairing code for Ceyo Desktop"} onClick={makePairCode} right={<Plus size={17} />} />}
+        <Row label={ar ? "الكمبيوترات المتصلة" : "Connected computers"} value={ar ? "لا يوجد بعد" : "None yet"} right={<Monitor size={17} />} />
+      </Group>
+      <p className="ceyo-note">{ar
+        ? "Ceyo Desktop بيخلي بوتاتك تتحكم في كمبيوترك: تفتح برامج، سكرين شوت، ماوس وكيبورد وأوامر — وكل حركة خطيرة بتطلب موافقتك على الكمبيوتر نفسه الأول."
+        : "Ceyo Desktop lets your bots control your computer: open apps, screenshot, mouse, keyboard and shell — dangerous actions always ask for your approval on the computer first."}</p>
     </Shell>
   );
 }
