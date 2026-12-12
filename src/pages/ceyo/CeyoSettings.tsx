@@ -55,7 +55,7 @@ import { USERNAME_RE, normalizeUsername } from "@/lib/people/peopleApi";
 import { APP_LANGUAGES } from "@/lib/i18n/bundledLocales";
 import { hasPhoneAssistant, phoneOpenSettings, phoneOption, phoneRoutine, phoneScreenMode, phoneStatus, type PhoneAssistantStatus, type ScreenMode } from "@/lib/native/assistantBridge";
 
-type Nav = (to: string) => void;
+type Nav = (to: string, opts?: { replace?: boolean }) => void;
 
 function Shell({ title, back, children, action, className = "" }: { title: string; back: () => void; children: ReactNode; action?: ReactNode; className?: string }) {
   return (
@@ -137,7 +137,7 @@ function PhoneSettings({ nav }: { nav: Nav }) {
   const modeName: Record<ScreenMode, string> = { off: "Off", notify: "Tell me", silence: "Silence & offer text reply" };
   const nextMode = modes[(modes.indexOf(st.screen_mode || "notify") + 1) % modes.length];
   return (
-    <Shell title="Phone settings" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Phone settings" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
     <Group title="Privacy">
       <Row label="App lock" sub="Fingerprint, face or screen lock when you return to Ceyo" checked={!!st.app_lock} right={<Toggle on={!!st.app_lock} />} onClick={() => toggle("app_lock")} />
     </Group>
@@ -221,7 +221,7 @@ function Main({ nav }: { nav: Nav }) {
   };
 
   return (
-    <Shell title="Settings" className="ceyo-settings-main" back={() => backToPrevious(() => nav("/"))}>
+    <Shell title="Settings" className="ceyo-settings-main" back={() => backToPrevious(() => nav("/", { replace: true }))}>
       <Group>
         <MeCard onClick={() => nav("/settings/account")} />
         <Row label="Usage" value={usage.isPending ? "…" : usage.isError ? "Unavailable" : usage.data?.isPaid ? "Subscribed" : "Free plan"} onClick={() => nav("/settings/usage")} />
@@ -317,7 +317,7 @@ function Account({ nav }: { nav: Nav }) {
     </Shell>
   );
   return (
-    <Shell title="Account" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Account" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <div className="ceyo-account-hero">
         <button type="button" className="ceyo-account-photo" onClick={() => fileRef.current?.click()} disabled={photoBusy} aria-label="Change profile photo">
           {me.avatar ? <img src={me.avatar} alt="" /> : <span>{(me.name || me.email || "C").charAt(0).toUpperCase()}</span>}
@@ -357,7 +357,7 @@ function Usage({ nav }: { nav: Nav }) {
   ];
   return (
     <div className="zu-page" dir={ar ? "rtl" : "ltr"}>
-      <button type="button" className="zu-back" aria-label={ar ? "رجوع" : "Back"} onClick={() => backToPrevious(() => nav("/settings"))}><PhCaretLeft weight="bold" /></button>
+      <button type="button" className="zu-back" aria-label={ar ? "رجوع" : "Back"} onClick={() => backToPrevious(() => nav("/settings", { replace: true }))}><PhCaretLeft weight="bold" /></button>
       <h1 className="zu-title">{title}</h1>
       {usage.isError && <button type="button" className="zu-card" onClick={() => void usage.refetch()}><div className="zu-row"><span>{ar ? "تعذر التحميل" : "Could not load usage"}</span><em>{ar ? "حاول تاني" : "Try again"}</em></div></button>}
       <div className="zu-card">
@@ -411,7 +411,7 @@ function Storage({ nav }: { nav: Nav }) {
     if (error) toast.error(error.message); else { toast.success("File deleted"); void load(); }
   };
   return (
-    <Shell title="Storage" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Storage" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       {loadError && <Group><Row label={loadError} sub="Retry" onClick={() => void load()} /></Group>}
       <Group title="Overview">
         <Row label="Files" value={docs ? `${docs.length} · ${fmtBytes(total)}` : "…"} right={<span />} />
@@ -530,7 +530,7 @@ function Plans({ nav }: { nav: Nav }) {
     <div className="agent-hub ceyo-page subscription-page ceyo-paywall" data-tier={p.id} dir={ar ? "rtl" : "ltr"}>
       <div className="paywall-scroll">
         <header className="paywall-top">
-          <button type="button" className="paywall-close paywall-back" aria-label={ar ? "رجوع" : "Back"} onClick={() => { if (window.history.state?.idx > 0) navigate(-1); else nav("/"); }}><PhCaretLeft weight="bold" /></button>
+          <button type="button" className="paywall-close paywall-back" aria-label={ar ? "رجوع" : "Back"} onClick={() => backToPrevious(() => navigate("/", { replace: true }))}><PhCaretLeft weight="bold" /></button>
         </header>
         <h1 className="paywall-mark" aria-label={`Ceyo ${p.name}`} dir="ltr">
           <span className="paywall-row paywall-row-brand" aria-hidden>{"CEYO".split("").map((c, i) => <i key={i}>{c}</i>)}</span>
@@ -672,7 +672,7 @@ function Vault_({ nav }: { nav: Nav }) {
     <Shell
       className="ceyo-vault"
       title={adding ? `New ${labels[adding].toLowerCase()}` : "Vault"}
-      back={() => adding ? setAdding(null) : backToPrevious(() => nav("/settings"))}
+      back={() => adding ? setAdding(null) : backToPrevious(() => nav("/settings", { replace: true }))}
       action={!adding && <div className="hub-plus-wrap" ref={menuRef}>
         <Button variant="ghost" size="icon" type="button" className="gx-round" aria-label="Add vault item" aria-expanded={menu} onClick={() => setMenu((value) => !value)}><Plus size={21} /></Button>
         {menu && <div className="hub-menu hub-plus-menu ceyo-vault-menu" role="menu">
@@ -739,7 +739,7 @@ function Devices({ nav }: { nav: Nav }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not sign out other devices"); } finally { setBusy(false); }
   };
   return (
-    <Shell title="Manage your devices" back={() => backToPrevious(() => nav("/settings"))} className="ceyo-devices-screen">
+    <Shell title="Manage your devices" back={() => backToPrevious(() => nav("/settings", { replace: true }))} className="ceyo-devices-screen">
       {q.isPending ? <p className="st-empty" role="status">Loading devices…</p> : q.isError ? <div className="ceyo-device-error" role="alert"><p>Could not load your signed-in devices.</p><Button variant="secondary" onClick={() => void q.refetch()}>Try again</Button></div> : <>
         <Group title="Signed-in devices">
           {q.data.length ? q.data.map((session) => <article className="ceyo-device-row" key={session.id}>
@@ -827,7 +827,7 @@ function Phone({ nav }: { nav: Nav }) {
   const callTone = (status: string) => status === "completed" ? "ok" : status === "failed" || status === "no_answer" ? "bad" : status === "dialing" || status === "in_progress" ? "live" : undefined;
 
   return (
-    <Shell title="Phone calls" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Phone calls" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <h2 className="st-section">Your mobile number</h2>
       <form className="st-phone-field" onSubmit={(event) => { event.preventDefault(); void saveMobile(); }}>
         <input className="ceyo-input" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" aria-label="Your mobile number" placeholder="+20 101 234 5678" value={mobile} maxLength={24} onChange={(event) => setMobile(event.target.value)} />
@@ -889,7 +889,7 @@ function callTime(iso: string) {
 
 function Computer({ nav }: { nav: Nav }) {
   return (
-    <Shell title="Agent Computer" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Agent Computer" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <Group><Row label="Status" value="Ready" right={<Check size={18} />} /></Group>
       <p className="ceyo-note">Each bot gets its own private cloud computer (Linux with Python, Node.js and a web browser) whenever a task needs it. It starts on its own and is wiped when the task ends — just ask your bot to do the work.</p>
     </Shell>
@@ -980,7 +980,7 @@ function Permissions({ nav }: { nav: Nav }) {
       )}
       <Shell
         title={ar ? "صلاحيات الذكاء الاصطناعي" : "AI Permissions"}
-        back={() => backToPrevious(() => nav("/settings"))}
+        back={() => backToPrevious(() => nav("/settings", { replace: true }))}
         className="ceyo-permissions-screen"
       >
         <Group title={ar ? "الأساسيات" : "Essentials"}>
@@ -1027,7 +1027,7 @@ function Memory({ nav }: { nav: Nav }) {
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not add memory"); } finally { setSaving(false); }
   };
   return (
-    <Shell title="Import Memory" back={() => backToPrevious(() => nav("/settings"))} className="ceyo-memory-screen">
+    <Shell title="Import Memory" back={() => backToPrevious(() => nav("/settings", { replace: true }))} className="ceyo-memory-screen">
       <section className="ceyo-memory-transfer">
         <div className="ceyo-memory-heading"><span className="ceyo-row-icon"><Copy size={22} /></span><div><h2>Bring your memories</h2><p>Copy the prompt to your other assistant.</p></div><Button variant="ghost" size="icon" aria-label="Copy memory export prompt" onClick={() => void copyPrompt()}><Copy size={20} /></Button></div>
         <details className="ceyo-memory-export"><summary>Export prompt<ChevronDown size={18} /></summary><p>{MEMORY_PROMPT}</p></details>
@@ -1074,7 +1074,7 @@ function Appearance({ nav }: { nav: Nav }) {
   const options: [ThemeMode, string, ReactNode][] = [["system", "Follow System", <Contrast size={28} />], ["light", "Light", <Sun size={28} />], ["dark", "Dark", <Moon size={28} />]];
   const chooseSurface = (value: SurfaceMode) => { setSurface(value); applySurface(value); };
   return (
-    <Shell title="Appearance" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Appearance" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <h2 className="st-section">Theme</h2>
       <div className="ceyo-theme-grid" style={{ marginBottom: 28 }}>{options.map(([value, label, icon]) => <button type="button" key={value} data-active={mode === value} onClick={() => { setTheme(value); setMode(value); }}><span>{icon}</span><strong>{label}</strong></button>)}</div>
       <h2 className="st-section">Chat background</h2>
@@ -1104,7 +1104,7 @@ function Language({ nav }: { nav: Nav }) {
     toast.success("Language saved");
   };
   return (
-    <Shell title="Language" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Language" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <Group>{LANGUAGES.map(([code, label]) => <Row key={code} label={label} onClick={() => choose(code)} right={selected === code ? <Check size={18} /> : <span />} />)}</Group>
       <p className="ceyo-note">Your language choice is saved on this device.</p>
     </Shell>
@@ -1132,7 +1132,7 @@ function Timezone({ nav }: { nav: Nav }) {
     toast.success(zone ? "Time zone saved" : "Time zone set to automatic");
   };
   return (
-    <Shell title="Time Zone" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Time Zone" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <div className="ceyo-bottom-search"><Search size={20} /><input aria-label="Search time zones" placeholder="Search time zones" value={filter} onChange={(event) => setFilter(event.target.value)} /></div>
       <Group>
         <Row label="Automatic" sub={deviceTz ? `Follows this device (${deviceTz})` : "Follows this device"} onClick={() => choose("")} right={selected === "" ? <Check size={18} /> : <span />} />
@@ -1154,7 +1154,7 @@ function Subscription({ nav }: { nav: Nav }) {
   const play = provider === "google_play";
   const openBilling = () => window.open(PLAY_BILLING, "_blank", "noopener");
   return (
-    <Shell title="Subscription" back={() => backToPrevious(() => nav("/settings"))} className="ceyo-subscription-settings">
+    <Shell title="Subscription" back={() => backToPrevious(() => nav("/settings", { replace: true }))} className="ceyo-subscription-settings">
       <section className="ceyo-subscription-overview">
         <span className="ceyo-subscription-label">Current plan</span>
         {usage.isPending ? <p role="status">Loading your plan…</p> : usage.isError ? <p role="alert">Could not load your current plan.</p> : <><h2>{plan === "free" ? "Free" : `Ceyo ${plan.charAt(0).toUpperCase() + plan.slice(1)}`}</h2><span className="ceyo-subscription-status">{data?.isPaid ? "Active subscription" : "Free plan"}</span></>}
@@ -1168,7 +1168,7 @@ function Subscription({ nav }: { nav: Nav }) {
 function ReportContentInfo({ nav }: { nav: Nav }) {
   const lang = useUserLang();
   return (
-    <Shell title={t("reportContent", lang)} back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title={t("reportContent", lang)} back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <div className="ceyo-fb" dir={lang.startsWith("ar") ? "rtl" : "ltr"} data-no-translate>
         <p>{t("reportNotice", lang)}</p>
         <p>{t("reportHelp", lang)}</p>
@@ -1198,7 +1198,7 @@ function Feedback({ nav }: { nav: Nav }) {
   };
 
   return (
-    <Shell title="Send Feedback" back={() => backToPrevious(() => nav("/settings"))}>
+    <Shell title="Send Feedback" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <div className="ceyo-fb">
         <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="What happened? What did you expect?" />
         <p>We value all feedback, whether it&apos;s a bug, an idea, or a question.</p>
@@ -1251,7 +1251,7 @@ function Referrals({ nav }: { nav: Nav }) {
     <div className="agent-hub ceyo-page subscription-page ceyo-paywall" data-tier="pro" dir={ar ? "rtl" : "ltr"}>
       <div className="paywall-scroll">
         <header className="paywall-top">
-          <button type="button" className="paywall-close paywall-back" aria-label={ar ? "رجوع" : "Back"} onClick={() => backToPrevious(() => nav("/settings"))}><PhCaretLeft weight="bold" /></button>
+          <button type="button" className="paywall-close paywall-back" aria-label={ar ? "رجوع" : "Back"} onClick={() => backToPrevious(() => nav("/settings", { replace: true }))}><PhCaretLeft weight="bold" /></button>
         </header>
         <h1 className="paywall-mark" aria-label={ar ? `اكسب ${pct}٪ من الإحالة` : `Earn ${pct}% with referrals`} dir="ltr">
           <span className="paywall-row paywall-row-brand" aria-hidden>{"EARN".split("").map((c, i) => <i key={i}>{c}</i>)}</span>
@@ -1282,7 +1282,7 @@ function Referrals({ nav }: { nav: Nav }) {
 export default function CeyoSettings() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const nav: Nav = useCallback((to) => navigate(to), [navigate]);
+  const nav: Nav = useCallback((to, opts) => navigate(to, opts), [navigate]);
   const [, , section] = pathname.split("/");
   switch (section) {
     case "account": return <Account nav={nav} />;

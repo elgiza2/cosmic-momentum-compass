@@ -110,7 +110,7 @@ export default function GiftCardsPage() {
     <div className="agent-hub ceyo-page subscription-page ceyo-paywall" data-tier={tier}>
       <div className="paywall-scroll">
         <header className="paywall-top">
-          <button type="button" className="paywall-close paywall-back" aria-label="Back" onClick={() => backToPrevious(() => navigate("/settings/subscription"))}><ChevronLeft /></button>
+          <button type="button" className="paywall-close paywall-back" aria-label="Back" onClick={() => backToPrevious(() => navigate("/settings/subscription", { replace: true }))}><ChevronLeft /></button>
         </header>
         <h1 className="paywall-mark" aria-label="Ceyo gift cards" dir="ltr">
           <span className="paywall-row paywall-row-brand" aria-hidden>{"CEYO".split("").map((c, i) => <i key={i}>{c}</i>)}</span>
