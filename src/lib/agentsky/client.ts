@@ -116,7 +116,7 @@ function watchSavedReply(sessionId: string, messageId: string) {
         }
         if (!data || meta?.in_progress !== true) break;
         if (!isFreshProgress(meta)) { stale = true; break; }
-        await new Promise((r) => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, Math.min(4000, 1500 + pushed.size * 25)));
       }
     } catch { /* the history reload shows whatever was saved */ }
     if (running.get(sessionId) === live) running.delete(sessionId);
@@ -316,7 +316,7 @@ export const agentApi = {
   bootstrap: async () => {
     const user = await uid();
     const [{ data: bots, error }, { data: prof }] = await Promise.all([
-      db.from("bots").select("*").eq("owner_id", user).order("created_at"),
+      db.from("bots").select("id,name,description,instructions,look,created_at").eq("owner_id", user).order("created_at"),
       db.from("profiles").select("primary_bot_id").eq("id", user).maybeSingle(),
     ]);
     if (error) fail(error);
@@ -389,7 +389,7 @@ export const agentApi = {
     return { session: toSession(data) };
   },
   session: async (id: string) => {
-    const { data, error } = await db.from("conversations").select("*").eq("id", id).single();
+    const { data, error } = await db.from("conversations").select("id,bot_id,title,created_at").eq("id", id).single();
     if (error) fail(error);
     return { session: toSession(data) };
   },
