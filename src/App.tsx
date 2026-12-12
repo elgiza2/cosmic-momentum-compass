@@ -266,7 +266,7 @@ const App = () => {
                     <ErrorBoundary silent><PageViewTracker /></ErrorBoundary>
                     <ErrorBoundary silent><ReminderWatcher /></ErrorBoundary>
                     <InternalLinkInterceptor />
-                    <Toaster position="top-center" duration={3200} visibleToasts={1} closeButton />
+                    <Toaster />
 
                     <Suspense fallback={null}>
                       <ErrorBoundary silent><CostConfirmationHost /></ErrorBoundary>
