@@ -46,7 +46,7 @@ export default function DocsPage() {
   return (
     <div className="agent-hub ceyo-page ceyo-docs" data-no-translate>
       <header className="ceyo-top">
-        <button type="button" className="gx-round" aria-label="Back" onClick={() => backToPrevious(() => nav("/"))}>
+        <button type="button" className="gx-round" aria-label="Back" onClick={() => backToPrevious(() => nav("/", { replace: true }))}>
           <ChevronLeft size={20} />
         </button>
         <h1>Docs</h1>
