@@ -27,6 +27,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ApiAnythingRouteImport } from './routes/api/anything'
 import { Route as ApiBillingRouteImport } from './routes/api/billing'
+import { Route as ApiBotProfileRouteImport } from './routes/api/bot-profile'
 import { Route as ApiCallFollowupRouteImport } from './routes/api/call-followup'
 import { Route as ApiCallVisionRouteImport } from './routes/api/call-vision'
 import { Route as ApiCeyoChatRouteImport } from './routes/api/ceyo-chat'
@@ -43,6 +44,7 @@ import { Route as ApiLongRunRouteImport } from './routes/api/long-run'
 import { Route as ApiManusAdminRouteImport } from './routes/api/manus-admin'
 import { Route as ApiMarketNewsRouteImport } from './routes/api/market-news'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiMorningRecordAudioRouteImport } from './routes/api/morning-record-audio'
 import { Route as ApiPeopleBotRouteImport } from './routes/api/people-bot'
 import { Route as ApiPhoneRouteImport } from './routes/api/phone'
 import { Route as ApiQuickToolRouteImport } from './routes/api/quick-tool'
@@ -53,6 +55,7 @@ import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiVideoCallRouteImport } from './routes/api/video-call'
 import { Route as ApiVoiceRouteImport } from './routes/api/voice'
 import { Route as ApiVoiceTranscribeRouteImport } from './routes/api/voice-transcribe'
+import { Route as ApiVoiceTurnRouteImport } from './routes/api/voice-turn'
 import { Route as ApiWalletRouteImport } from './routes/api/wallet'
 import { Route as ApiWalletActionRouteImport } from './routes/api/wallet-action'
 import { Route as ApiWebSearchRouteImport } from './routes/api/web-search'
@@ -201,6 +204,11 @@ const ApiBillingRoute = ApiBillingRouteImport.update({
   path: '/api/billing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBotProfileRoute = ApiBotProfileRouteImport.update({
+  id: '/api/bot-profile',
+  path: '/api/bot-profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCallFollowupRoute = ApiCallFollowupRouteImport.update({
   id: '/api/call-followup',
   path: '/api/call-followup',
@@ -281,6 +289,11 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
   path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMorningRecordAudioRoute = ApiMorningRecordAudioRouteImport.update({
+  id: '/api/morning-record-audio',
+  path: '/api/morning-record-audio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPeopleBotRoute = ApiPeopleBotRouteImport.update({
   id: '/api/people-bot',
   path: '/api/people-bot',
@@ -329,6 +342,11 @@ const ApiVoiceRoute = ApiVoiceRouteImport.update({
 const ApiVoiceTranscribeRoute = ApiVoiceTranscribeRouteImport.update({
   id: '/api/voice-transcribe',
   path: '/api/voice-transcribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVoiceTurnRoute = ApiVoiceTurnRouteImport.update({
+  id: '/api/voice-turn',
+  path: '/api/voice-turn',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWalletRoute = ApiWalletRouteImport.update({
@@ -643,6 +661,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/api/anything': typeof ApiAnythingRoute
   '/api/billing': typeof ApiBillingRoute
+  '/api/bot-profile': typeof ApiBotProfileRoute
   '/api/call-followup': typeof ApiCallFollowupRoute
   '/api/call-vision': typeof ApiCallVisionRoute
   '/api/ceyo-chat': typeof ApiCeyoChatRoute
@@ -659,6 +678,7 @@ export interface FileRoutesByFullPath {
   '/api/manus-admin': typeof ApiManusAdminRoute
   '/api/market-news': typeof ApiMarketNewsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/morning-record-audio': typeof ApiMorningRecordAudioRoute
   '/api/people-bot': typeof ApiPeopleBotRoute
   '/api/phone': typeof ApiPhoneRoute
   '/api/quick-tool': typeof ApiQuickToolRoute
@@ -669,6 +689,7 @@ export interface FileRoutesByFullPath {
   '/api/video-call': typeof ApiVideoCallRoute
   '/api/voice': typeof ApiVoiceRoute
   '/api/voice-transcribe': typeof ApiVoiceTranscribeRoute
+  '/api/voice-turn': typeof ApiVoiceTurnRoute
   '/api/wallet': typeof ApiWalletRoute
   '/api/wallet-action': typeof ApiWalletActionRoute
   '/api/web-search': typeof ApiWebSearchRoute
@@ -746,6 +767,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/api/anything': typeof ApiAnythingRoute
   '/api/billing': typeof ApiBillingRoute
+  '/api/bot-profile': typeof ApiBotProfileRoute
   '/api/call-followup': typeof ApiCallFollowupRoute
   '/api/call-vision': typeof ApiCallVisionRoute
   '/api/ceyo-chat': typeof ApiCeyoChatRoute
@@ -762,6 +784,7 @@ export interface FileRoutesByTo {
   '/api/manus-admin': typeof ApiManusAdminRoute
   '/api/market-news': typeof ApiMarketNewsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/morning-record-audio': typeof ApiMorningRecordAudioRoute
   '/api/people-bot': typeof ApiPeopleBotRoute
   '/api/phone': typeof ApiPhoneRoute
   '/api/quick-tool': typeof ApiQuickToolRoute
@@ -772,6 +795,7 @@ export interface FileRoutesByTo {
   '/api/video-call': typeof ApiVideoCallRoute
   '/api/voice': typeof ApiVoiceRoute
   '/api/voice-transcribe': typeof ApiVoiceTranscribeRoute
+  '/api/voice-turn': typeof ApiVoiceTurnRoute
   '/api/wallet': typeof ApiWalletRoute
   '/api/wallet-action': typeof ApiWalletActionRoute
   '/api/web-search': typeof ApiWebSearchRoute
@@ -850,6 +874,7 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/api/anything': typeof ApiAnythingRoute
   '/api/billing': typeof ApiBillingRoute
+  '/api/bot-profile': typeof ApiBotProfileRoute
   '/api/call-followup': typeof ApiCallFollowupRoute
   '/api/call-vision': typeof ApiCallVisionRoute
   '/api/ceyo-chat': typeof ApiCeyoChatRoute
@@ -866,6 +891,7 @@ export interface FileRoutesById {
   '/api/manus-admin': typeof ApiManusAdminRoute
   '/api/market-news': typeof ApiMarketNewsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/morning-record-audio': typeof ApiMorningRecordAudioRoute
   '/api/people-bot': typeof ApiPeopleBotRoute
   '/api/phone': typeof ApiPhoneRoute
   '/api/quick-tool': typeof ApiQuickToolRoute
@@ -876,6 +902,7 @@ export interface FileRoutesById {
   '/api/video-call': typeof ApiVideoCallRoute
   '/api/voice': typeof ApiVoiceRoute
   '/api/voice-transcribe': typeof ApiVoiceTranscribeRoute
+  '/api/voice-turn': typeof ApiVoiceTurnRoute
   '/api/wallet': typeof ApiWalletRoute
   '/api/wallet-action': typeof ApiWalletActionRoute
   '/api/web-search': typeof ApiWebSearchRoute
@@ -955,6 +982,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/anything'
     | '/api/billing'
+    | '/api/bot-profile'
     | '/api/call-followup'
     | '/api/call-vision'
     | '/api/ceyo-chat'
@@ -971,6 +999,7 @@ export interface FileRouteTypes {
     | '/api/manus-admin'
     | '/api/market-news'
     | '/api/mcp'
+    | '/api/morning-record-audio'
     | '/api/people-bot'
     | '/api/phone'
     | '/api/quick-tool'
@@ -981,6 +1010,7 @@ export interface FileRouteTypes {
     | '/api/video-call'
     | '/api/voice'
     | '/api/voice-transcribe'
+    | '/api/voice-turn'
     | '/api/wallet'
     | '/api/wallet-action'
     | '/api/web-search'
@@ -1058,6 +1088,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/anything'
     | '/api/billing'
+    | '/api/bot-profile'
     | '/api/call-followup'
     | '/api/call-vision'
     | '/api/ceyo-chat'
@@ -1074,6 +1105,7 @@ export interface FileRouteTypes {
     | '/api/manus-admin'
     | '/api/market-news'
     | '/api/mcp'
+    | '/api/morning-record-audio'
     | '/api/people-bot'
     | '/api/phone'
     | '/api/quick-tool'
@@ -1084,6 +1116,7 @@ export interface FileRouteTypes {
     | '/api/video-call'
     | '/api/voice'
     | '/api/voice-transcribe'
+    | '/api/voice-turn'
     | '/api/wallet'
     | '/api/wallet-action'
     | '/api/web-search'
@@ -1161,6 +1194,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/anything'
     | '/api/billing'
+    | '/api/bot-profile'
     | '/api/call-followup'
     | '/api/call-vision'
     | '/api/ceyo-chat'
@@ -1177,6 +1211,7 @@ export interface FileRouteTypes {
     | '/api/manus-admin'
     | '/api/market-news'
     | '/api/mcp'
+    | '/api/morning-record-audio'
     | '/api/people-bot'
     | '/api/phone'
     | '/api/quick-tool'
@@ -1187,6 +1222,7 @@ export interface FileRouteTypes {
     | '/api/video-call'
     | '/api/voice'
     | '/api/voice-transcribe'
+    | '/api/voice-turn'
     | '/api/wallet'
     | '/api/wallet-action'
     | '/api/web-search'
@@ -1265,6 +1301,7 @@ export interface RootRouteChildren {
   WelcomeRoute: typeof WelcomeRoute
   ApiAnythingRoute: typeof ApiAnythingRoute
   ApiBillingRoute: typeof ApiBillingRoute
+  ApiBotProfileRoute: typeof ApiBotProfileRoute
   ApiCallFollowupRoute: typeof ApiCallFollowupRoute
   ApiCallVisionRoute: typeof ApiCallVisionRoute
   ApiCeyoChatRoute: typeof ApiCeyoChatRoute
@@ -1281,6 +1318,7 @@ export interface RootRouteChildren {
   ApiManusAdminRoute: typeof ApiManusAdminRoute
   ApiMarketNewsRoute: typeof ApiMarketNewsRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiMorningRecordAudioRoute: typeof ApiMorningRecordAudioRoute
   ApiPeopleBotRoute: typeof ApiPeopleBotRoute
   ApiPhoneRoute: typeof ApiPhoneRoute
   ApiQuickToolRoute: typeof ApiQuickToolRoute
@@ -1291,6 +1329,7 @@ export interface RootRouteChildren {
   ApiVideoCallRoute: typeof ApiVideoCallRoute
   ApiVoiceRoute: typeof ApiVoiceRoute
   ApiVoiceTranscribeRoute: typeof ApiVoiceTranscribeRoute
+  ApiVoiceTurnRoute: typeof ApiVoiceTurnRoute
   ApiWalletRoute: typeof ApiWalletRoute
   ApiWalletActionRoute: typeof ApiWalletActionRoute
   ApiWebSearchRoute: typeof ApiWebSearchRoute
@@ -1478,6 +1517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBillingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bot-profile': {
+      id: '/api/bot-profile'
+      path: '/api/bot-profile'
+      fullPath: '/api/bot-profile'
+      preLoaderRoute: typeof ApiBotProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/call-followup': {
       id: '/api/call-followup'
       path: '/api/call-followup'
@@ -1590,6 +1636,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/morning-record-audio': {
+      id: '/api/morning-record-audio'
+      path: '/api/morning-record-audio'
+      fullPath: '/api/morning-record-audio'
+      preLoaderRoute: typeof ApiMorningRecordAudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/people-bot': {
       id: '/api/people-bot'
       path: '/api/people-bot'
@@ -1658,6 +1711,13 @@ declare module '@tanstack/react-router' {
       path: '/api/voice-transcribe'
       fullPath: '/api/voice-transcribe'
       preLoaderRoute: typeof ApiVoiceTranscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/voice-turn': {
+      id: '/api/voice-turn'
+      path: '/api/voice-turn'
+      fullPath: '/api/voice-turn'
+      preLoaderRoute: typeof ApiVoiceTurnRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/wallet': {
@@ -2081,6 +2141,7 @@ const rootRouteChildren: RootRouteChildren = {
   WelcomeRoute: WelcomeRoute,
   ApiAnythingRoute: ApiAnythingRoute,
   ApiBillingRoute: ApiBillingRoute,
+  ApiBotProfileRoute: ApiBotProfileRoute,
   ApiCallFollowupRoute: ApiCallFollowupRoute,
   ApiCallVisionRoute: ApiCallVisionRoute,
   ApiCeyoChatRoute: ApiCeyoChatRoute,
@@ -2097,6 +2158,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiManusAdminRoute: ApiManusAdminRoute,
   ApiMarketNewsRoute: ApiMarketNewsRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiMorningRecordAudioRoute: ApiMorningRecordAudioRoute,
   ApiPeopleBotRoute: ApiPeopleBotRoute,
   ApiPhoneRoute: ApiPhoneRoute,
   ApiQuickToolRoute: ApiQuickToolRoute,
@@ -2107,6 +2169,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVideoCallRoute: ApiVideoCallRoute,
   ApiVoiceRoute: ApiVoiceRoute,
   ApiVoiceTranscribeRoute: ApiVoiceTranscribeRoute,
+  ApiVoiceTurnRoute: ApiVoiceTurnRoute,
   ApiWalletRoute: ApiWalletRoute,
   ApiWalletActionRoute: ApiWalletActionRoute,
   ApiWebSearchRoute: ApiWebSearchRoute,

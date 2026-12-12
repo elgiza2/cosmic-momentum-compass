@@ -1,4 +1,5 @@
 import ReminderWatcher from "@/components/life/ReminderWatcher";
+import { isBlueAccent } from "@/lib/chat/chatStability";
 import { CeyoConfirmHost } from "@/components/common/CeyoConfirm";
 import { useCallback, useEffect, useState, Suspense } from "react";
 import { BrowserRouter } from "react-router-dom";
@@ -177,7 +178,8 @@ const useAppChrome = () => {
     window.addEventListener("megsy:navigation", apply);
 
     const savedAccent = localStorage.getItem("accent");
-    if (savedAccent) html.style.setProperty("--primary", savedAccent);
+    if (savedAccent && !isBlueAccent(savedAccent)) html.style.setProperty("--primary", savedAccent);
+    else if (savedAccent) localStorage.removeItem("accent");
 
     return () => {
       window.removeEventListener("popstate", apply);
