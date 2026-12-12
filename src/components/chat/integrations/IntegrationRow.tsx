@@ -16,25 +16,70 @@ const PLACEHOLDER_LOGO_SLUGS = new Set([
   "spider", "spider_mcp", "stripe_mcp", "supermemory", "tiingo", "vibe_prospecting_mcp",
 ]);
 
+/** Simple Icons slug differs from the toolkit slug for these brands. */
+const SIMPLE_ICON_ALIASES: Record<string, string> = {
+  googlecalendar: "googlecalendar", googledrive: "googledrive", googlesheets: "googlesheets",
+  googledocs: "googledocs", microsoft_teams: "microsoftteams", outlook: "microsoftoutlook",
+  twitter: "x", monday: "mondaydotcom", google_analytics: "googleanalytics", google_ads: "googleads",
+  meta_ads: "meta", open_table: "opentable", aws: "amazonwebservices", google_cloud: "googlecloud",
+  postgres: "postgresql", perplexityai: "perplexity", make: "make", zoho: "zoho",
+};
+/** Real domains for favicon fallback when the catalogue has none. */
+const DOMAIN_OVERRIDES: Record<string, string> = {
+  gmail: "gmail.com", googlecalendar: "calendar.google.com", googledrive: "drive.google.com",
+  googlesheets: "sheets.google.com", googledocs: "docs.google.com", outlook: "outlook.com",
+  slack: "slack.com", notion: "notion.so", microsoft_teams: "teams.microsoft.com", zoom: "zoom.us",
+  dropbox: "dropbox.com", github: "github.com", gitlab: "gitlab.com", linear: "linear.app",
+  jira: "atlassian.com", trello: "trello.com", asana: "asana.com", airtable: "airtable.com",
+  figma: "figma.com", canva: "canva.com", instagram: "instagram.com", facebook: "facebook.com",
+  twitter: "x.com", linkedin: "linkedin.com", youtube: "youtube.com", whatsapp: "whatsapp.com",
+  telegram: "telegram.org", discord: "discord.com", spotify: "spotify.com", salesforce: "salesforce.com",
+  hubspot: "hubspot.com", stripe: "stripe.com", shopify: "shopify.com", wordpress: "wordpress.com",
+  mailchimp: "mailchimp.com", supabase: "supabase.com", vercel: "vercel.com", openai: "openai.com",
+  reddit: "reddit.com", twitch: "twitch.tv", tiktok: "tiktok.com", calendly: "calendly.com",
+  zapier: "zapier.com", todoist: "todoist.com", zendesk: "zendesk.com", intercom: "intercom.com",
+  twilio: "twilio.com", sendgrid: "sendgrid.com", firebase: "firebase.google.com", ebay: "ebay.com",
+  productboard: "productboard.com", aha: "aha.io", tiingo: "tiingo.com", supermemory: "supermemory.ai",
+  humanitix: "humanitix.com", open_table: "opentable.com",
+};
+
 function logoSources(item: Integration): string[] {
   const out: string[] = [];
-  if (item.logoUrl && !PLACEHOLDER_LOGO_SLUGS.has((item.app || item.id || "").toLowerCase())) out.push(item.logoUrl);
-  const slug = (item.pipedreamSlug || item.app || item.id)
+  const appSlug = (item.app || item.id || "").toLowerCase();
+  if (item.logoUrl && !PLACEHOLDER_LOGO_SLUGS.has(appSlug)) out.push(item.logoUrl);
+  const slug = SIMPLE_ICON_ALIASES[appSlug] || (item.pipedreamSlug || item.app || item.id)
     .toLowerCase()
     .replace(/[_\s]+/g, "")
     .replace(/[^a-z0-9-]/g, "");
-  // Simple Icons first: crisp brand marks; then site favicons that privacy browsers don't block.
   if (slug) out.push(`https://cdn.simpleicons.org/${slug}`);
-  if (item.domain) {
-    out.push(`https://icons.duckduckgo.com/ip3/${item.domain}.ico`);
-    out.push(`https://unavatar.io/${item.domain}?fallback=false`);
-    out.push(`https://www.google.com/s2/favicons?domain=${item.domain}&sz=128`);
+  const domain = item.domain || DOMAIN_OVERRIDES[appSlug];
+  if (domain) {
+    out.push(`https://www.google.com/s2/favicons?domain=${domain}&sz=128`);
+    out.push(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
+    out.push(`https://unavatar.io/${domain}?fallback=false`);
   }
-  return out;
+  return [...new Set(out)];
+}
+
+/** Remember which source worked per app so rows don't flicker through
+ *  404s on every visit (module cache + localStorage). */
+const logoCache = new Map<string, string>();
+try {
+  const saved = JSON.parse(localStorage.getItem("ceyo-logo-cache") || "{}") as Record<string, string>;
+  for (const [k, v] of Object.entries(saved)) logoCache.set(k, v);
+} catch { /* private mode */ }
+function rememberLogo(app: string, src: string) {
+  if (logoCache.get(app) === src) return;
+  logoCache.set(app, src);
+  try { localStorage.setItem("ceyo-logo-cache", JSON.stringify(Object.fromEntries([...logoCache].slice(-400)))); } catch { /* full */ }
 }
 
 export function IntegrationLogo({ item, size = 40 }: { item: Integration; size?: number }) {
-  const sources = useMemo(() => logoSources(item), [item]);
+  const sources = useMemo(() => {
+    const all = logoSources(item);
+    const cached = logoCache.get(item.app);
+    return cached && all.includes(cached) ? [cached, ...all.filter((s) => s !== cached)] : all;
+  }, [item]);
   const [idx, setIdx] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const src = sources[idx];
@@ -42,7 +87,7 @@ export function IntegrationLogo({ item, size = 40 }: { item: Integration; size?:
   return (
     <span
       className="relative inline-flex shrink-0 items-center justify-center overflow-hidden"
-      style={{ width: size, height: size, background: "#fff", borderRadius: Math.round(size * 0.28) }}
+      style={{ width: size, height: size, background: "#fff", borderRadius: Math.round(size * 0.28), boxShadow: "inset 0 0 0 1px rgba(0,0,0,.06)" }}
     >
       {!loaded && <span className="text-sm font-semibold" style={{ color: "#1c1c1e" }} aria-hidden="true">{item.name.slice(0, 1)}</span>}
       {src && (
@@ -50,9 +95,16 @@ export function IntegrationLogo({ item, size = 40 }: { item: Integration; size?:
           src={src}
           alt={item.name}
           loading="lazy"
+          decoding="async"
           className="absolute object-contain"
-          style={{ width: size * 0.68, height: size * 0.68, background: "transparent" }}
-          onLoad={() => setLoaded(true)}
+          style={{ width: size * 0.78, height: size * 0.78, background: "transparent", opacity: loaded ? 1 : 0 }}
+          onLoad={(e) => {
+            // Tiny placeholder images "load" fine; reject them so the
+            // next fallback (real brand mark) gets its chance.
+            const img = e.currentTarget;
+            if (img.naturalWidth > 0 && img.naturalWidth <= 16 && idx < sources.length - 1) { setIdx(idx + 1); return; }
+            setLoaded(true); rememberLogo(item.app, src);
+          }}
           onError={() => { setLoaded(false); setIdx((i) => i + 1); }}
         />
       )}
