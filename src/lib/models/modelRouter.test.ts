@@ -27,3 +27,17 @@ describe("model router", () => {
     for (const role of ["orchestrator", "fast", "web", "coding", "vision"] as const) expect(free).toContain(modelsFor(role)[0]);
   });
 });
+
+import { PRIMARY_PROVIDER, PROVIDER_TIER_ORDER, providerTier } from "./modelRouter";
+
+describe("provider tiers", () => {
+  it("Meta is primary, then CoArena, Cerebras and the compat fallbacks", () => {
+    expect(PRIMARY_PROVIDER).toBe("meta");
+    expect(PROVIDER_TIER_ORDER.slice(0, 4)).toEqual(["meta", "coarena", "cerebras", "gemini"]);
+    expect(providerTier("meta")).toBeLessThan(providerTier("gemini"));
+    expect(providerTier("deepseek")).toBeGreaterThan(providerTier("github"));
+  });
+  it("unknown generic compat providers tier after every known provider", () => {
+    expect(providerTier("myhost")).toBe(PROVIDER_TIER_ORDER.length);
+  });
+});

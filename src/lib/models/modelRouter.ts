@@ -47,3 +47,40 @@ export function pickRole(c: StepContext): ModelRole {
 export function modelsFor(role: ModelRole): string[] {
   return MODEL_ROLES[role];
 }
+
+/**
+ * Provider tier order for the whole key pool (lower = preferred).
+ * Meta Model API is the primary provider by owner order — first
+ * whenever it is healthy; health ordering (providerFailover.ts)
+ * demotes it behind healthy fallbacks while its breaker is open or
+ * half-open, and it returns here on its first success. CoArena, then
+ * Cerebras, then the OpenAI-compatible free/paid fallbacks. A generic
+ * provider configured through CEYO_COMPAT_PROVIDERS (cerebrasKey.ts)
+ * tiers after every known provider without any code change here.
+ */
+export const PROVIDER_TIER_ORDER = [
+  "meta",
+  "coarena",
+  "cerebras",
+  "gemini",
+  "groq",
+  "openrouter",
+  "mistral",
+  "github",
+  "deepseek",
+  "openai",
+  "xai",
+  "together",
+  "fireworks",
+  "sambanova",
+  "nvidia",
+  "huggingface",
+] as const;
+
+export const PRIMARY_PROVIDER = "meta";
+
+/** Tier of a provider name; unknown (generic compat) providers go last. */
+export function providerTier(name: string): number {
+  const i = (PROVIDER_TIER_ORDER as readonly string[]).indexOf(name);
+  return i === -1 ? PROVIDER_TIER_ORDER.length : i;
+}
