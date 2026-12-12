@@ -256,7 +256,11 @@ async function addUserMessageOnce(sessionId: string, text: string, images: strin
   }
   const e: RawEvent = { id: data.id, type: "user.message", internal, ...origin, at: data.created_at, content: [{ type: "text", text: safeText }, ...images.map((url) => ({ type: "image", source: { type: "url", url } }))] };
   if (live) {
-    // The bot is still working: this message is queued and answered right after the current reply.
+    // The bot is still working: metadata.queued marks this message for the
+    // running reply's steering poll, which folds it into the work in
+    // progress and consumes it (queued:false) so it is not answered twice.
+    // If it lands after the run's last poll it stays queued and the server
+    // queue loop answers it as its own turn instead.
     live.events.push(e);
     live.subs.forEach((f) => f(e));
     return e;
