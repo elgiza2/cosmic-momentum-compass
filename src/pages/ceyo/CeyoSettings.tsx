@@ -390,7 +390,7 @@ function Storage({ nav }: { nav: Nav }) {
   const [cache, setCache] = useState(0);
   const measureCache = () => { let t = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith(PAGE_STATE_PREFIX)) t += k.length + (readSetting(k)?.length || 0); } } catch { /* Device storage is optional. */ } setCache(t * 2); };
   const load = async () => {
-    const { data, error } = await supabase.from("agent_documents").select("id,name,content").order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("agent_documents").select("id,name,content").order("created_at", { ascending: false }).limit(1000);
     if (error) { setLoadError("Could not load files. Please try again."); return; }
     setDocs((data || []).map((d: { id: string; name: string; content?: string }) => ({ id: d.id, name: d.name, size: new Blob([d.content || ""]).size })));
     const { count, error: memoryError } = await supabase.from("agent_memories").select("id", { count: "exact", head: true });
@@ -1174,7 +1174,7 @@ function applySurface(mode: SurfaceMode) {
   saveSetting("ceyo_surface", mode);
 }
 
-const ACCENTS: [string, string, string][] = [["mono", "Classic", "#8e8e93"], ["emerald", "Emerald", "#00a884"], ["telegram", "Telegram blue", "#2aabee"], ["violet", "Cyber violet", "#8b5cf6"], ["ember", "Ember sunset", "#f97316"]];
+const ACCENTS: [string, string, string][] = [["mono", "Classic", "#8e8e93"], ["pink", "Healthy pink", "#ec4899"], ["emerald", "Emerald", "#00a884"], ["violet", "Cyber violet", "#8b5cf6"], ["ember", "Ember sunset", "#f97316"]];
 function applyAccent(value: string) {
   if (value === "mono") delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = value;
   try { localStorage.setItem("megsy_accent", value); } catch { /* storage blocked */ }
@@ -1182,7 +1182,7 @@ function applyAccent(value: string) {
 
 function Appearance({ nav }: { nav: Nav }) {
   const [accent, setAccent] = useState("mono");
-  useEffect(() => { try { setAccent(localStorage.getItem("megsy_accent") || "mono"); } catch { /* storage blocked */ } }, []);
+  useEffect(() => { try { const saved = localStorage.getItem("megsy_accent"); setAccent(saved && saved !== "telegram" && saved !== "blue" ? saved : "mono"); } catch { /* storage blocked */ } }, []);
   const [mode, setMode] = useState<ThemeMode>("dark");
   const [surface, setSurface] = useState<SurfaceMode>("black");
   useEffect(() => {
