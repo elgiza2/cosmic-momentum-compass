@@ -9,11 +9,14 @@ export const DESKTOP_COMMANDS = [
   "ping", "system_info", "screenshot", "open_app", "mouse_move",
   "mouse_click", "keyboard_type", "keyboard_key", "shell",
   "files_list", "files_read",
+  "web_open", "web_navigate", "web_click", "web_type", "web_key",
+  "web_read", "web_list_tabs", "web_screenshot", "web_back", "web_close",
 ] as const;
 export type DesktopCommand = (typeof DESKTOP_COMMANDS)[number];
 /** Commands that change things on the computer: chat approval + local approval. */
 export const DANGEROUS_DESKTOP_COMMANDS: ReadonlySet<string> = new Set([
   "open_app", "mouse_click", "keyboard_type", "keyboard_key", "shell", "files_read",
+  "web_open", "web_navigate", "web_click", "web_type", "web_key", "web_close",
 ]);
 export const isDangerousDesktopCommand = (c: string) => DANGEROUS_DESKTOP_COMMANDS.has(c);
 

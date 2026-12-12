@@ -16,9 +16,9 @@ describe("desktop pairing helpers", () => {
       "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92");
   });
   it("dangerous commands need approval, safe ones do not", () => {
-    for (const c of ["shell", "keyboard_type", "mouse_click", "open_app", "files_read"])
+    for (const c of ["shell", "keyboard_type", "mouse_click", "open_app", "files_read", "web_open", "web_click", "web_type", "web_navigate"])
       expect(isDangerousDesktopCommand(c)).toBe(true);
-    for (const c of ["ping", "system_info", "screenshot", "files_list", "mouse_move"])
+    for (const c of ["ping", "system_info", "screenshot", "files_list", "mouse_move", "web_read", "web_list_tabs", "web_screenshot"])
       expect(isDangerousDesktopCommand(c)).toBe(false);
   });
   it("pair attempts rate-limit after 10", () => {
