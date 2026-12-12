@@ -1,40 +1,36 @@
 /**
- * LiveKit voice agent worker: `ceyo-voice-agent`.
+ * LiveKit voice agent worker: `ceyo-voice-agent` (Phase 4).
  *
- * Long-running process — run with `bun run agent:livekit` (Node >= 22.6, erasable
- * TS only, no build step). It does NOT run inside the serverless app: deploy it
- * on an always-on host (VPS / Fly.io / LiveKit Cloud managed agents).
+ * Long-running process — run with `bun run agent:livekit` (Node >= 22.6,
+ * erasable TS only, no build step), or deploy as a LiveKit Cloud managed
+ * agent (`lk agent deploy`, see docs/livekit-voice-migration.md).
  *
- * Flow: the token endpoint embeds the call metadata in the agent dispatch; this
- * worker reads `ctx.job.metadata`, builds an AgentSession on LiveKit Inference
- * (STT/TTS, no per-provider keys), greets first, and publishes every turn
- * as a data packet on topic `ceyo-turns` so the browser can feed call follow-up.
+ * Flow: the token endpoint embeds a server-verified identity in the agent
+ * dispatch (user/bot/conversation/group/call ids — never persona text).
+ * This worker builds an AgentSession on LiveKit Inference (STT/TTS, no
+ * per-provider keys), speaks a ready-made greeting instantly (`session.say`,
+ * no LLM), and for every user turn posts the transcript to the signed
+ * /api/voice-turn endpoint, which saves it in the same chat conversation
+ * and runs the shared chat-turn builder (same bot, memory, model chain,
+ * tools, permissions, cards, background tasks). Cleaned sentences stream
+ * back and are spoken as they arrive; the full reply with cards stays in
+ * the chat. Barge-in aborts the in-flight turn request and the speech.
  *
- * Voice answers come from Ceyo's own agent loop (`runAgentLoop`, Cerebras pool
- * + CoArena only — no new provider): the session's LLM is a small custom
- * `llm.LLM` plugin (`CeyoLoopLLM`) that turns each LiveKit chat context into
- * one loop run and speaks the loop's final text. If the loop fails, the session
- * falls back to the LiveKit Inference LLM (the previous voice LLM — no new
- * provider), exactly like the STT/TTS fallback adapters in this file.
+ * Fallback honesty: if the turn endpoint is not configured/reachable
+ * (no identity/turnUrl in dispatch, no signing secret, HTTP failure before
+ * any sentence), the session falls back to the LiveKit Inference LLM with
+ * instructions that plainly say tools/chat are unavailable on this call —
+ * it never pretends to have done work.
  *
- * Tool set wired into the voice loop (exact):
- *   allowed — web_search, news_search, read_url (read/search only).
- *   disabled — everything else runAgentLoop registers (see
- *   VOICE_LOOP_DISABLED_TOOLS: run_code, file_editor, git, browser,
- *   export_file, find_tools, find_skills, load_skill, ...). No `extras` are
- *   passed, so no workspace tool (message_person, save_file, create_bot, ...)
- *   ever reaches the model. Memory (list_memories / remember) is NOT wired:
- *   the dispatch metadata carries no owner/bot id and the worker has no
- *   owner-scoped DB client — wiring it needs owner + bot id in the dispatch
- *   (token.server.ts and the /api/livekit-call route) plus a memory-only
- *   workspaceTools filter.
+ * Signing secret: CEYO_VOICE_TURN_SECRET when set, else derived from
+ * LIVEKIT_API_SECRET (managed agents receive LIVEKIT_* automatically), so
+ * no new secret is required. Set CEYO_VOICE_TURN_SECRET on BOTH the app
+ * server and the worker (`lk agent secret`) only to rotate independently.
  *
- * Deployment verification is PENDING: the worker's published deployment is not
- * confirmed from this repo, so none of this is verified live. The worker host
- * also needs the pool env for runAgentLoop (SUPABASE_URL +
- * SUPABASE_SERVICE_ROLE_KEY for the provider_api_keys pool, or the env
- * fallbacks CEREBRAS_API_KEY / COARENA_API_KEY); without them the loop throws
- * "AI is not configured" and the call falls back to the Inference LLM.
+ * Metering: on close the worker posts duration/turns/TTS chars/STT seconds
+ * + session usage summaries to the turn endpoint (kind "end"); the server
+ * records minutes + estimated cost. A max-duration timer says goodbye and
+ * hangs up at the dispatch's maxSeconds.
  */
 import { fileURLToPath } from "node:url";
 import {
@@ -55,182 +51,288 @@ import {
   LIVEKIT_STT_LANGUAGE,
   LIVEKIT_STT_MODEL,
   LIVEKIT_TTS_FALLBACK_MODEL,
-  LIVEKIT_TTS_MODEL,
+  SpeechSentenceStream,
   buildCallInstructions,
+  callGreeting,
   chatMessageText,
+  cleanForSpeech,
+  createSpeakerQueue,
+  hasCallIdentity,
   parseDispatchMetadata,
   type LivekitCallMetadata,
 } from "./session";
+import { voiceTurnHeaders, voiceTurnSecret } from "./voiceTurnSign";
 
 const TURN_TOPIC = "ceyo-turns";
 
-/** Voice turns get a small step budget: a spoken answer must arrive fast. */
-export const VOICE_LOOP_MAX_STEPS = 4;
-/** Whole-turn wall clock for one loop run (model steps + tools). */
-export const VOICE_LOOP_DEADLINE_MS = 90_000;
-
 /**
- * The only tools the voice loop may call: read/search the web. No purchases,
- * no messages to other people, no writes of any kind.
+ * Phase 2 task-update packet: published on TASK_UPDATE_TOPIC during a call;
+ * the client shows it in chat and important kinds are also spoken briefly.
+ * The same text already landed in the chat server-side.
  */
-export const VOICE_LOOP_ALLOWED_TOOLS = ["web_search", "news_search", "read_url"] as const;
-
-/**
- * Every other tool runAgentLoop registers is switched off for voice turns.
- * The loop also receives no `extras`, so workspace tools never exist here at
- * all — this set is the second lock on the same door.
- * (Base: run_code. Computer: prepare_media, search_stock_media, analyze_media,
- * transcribe_words, inspect_media, make_promo_video, file_editor, grep_code,
- * code_outline, git, update_plan, find_tools, find_skills, load_skill.
- * Owner-gated: create_video_montage, create_voiceover, create_full_video,
- * create_motion_video, generate_pdf, render_html_video, export_file,
- * export_project_zip. Browser: browser.)
- */
-export const VOICE_LOOP_DISABLED_TOOLS: ReadonlySet<string> = new Set([
-  "run_code",
-  "prepare_media", "search_stock_media", "analyze_media", "transcribe_words",
-  "inspect_media", "make_promo_video", "file_editor", "grep_code",
-  "code_outline", "git", "update_plan", "find_tools", "find_skills",
-  "load_skill",
-  "create_video_montage", "create_voiceover", "create_full_video",
-  "create_motion_video", "generate_pdf", "render_html_video", "export_file",
-  "export_project_zip",
-  "browser",
-]);
-
-/** The exact loop options every voice turn runs with. */
-export function voiceLoopOptions(): { maxSteps: number; deadlineMs: number; disabledTools: Set<string> } {
-  return { maxSteps: VOICE_LOOP_MAX_STEPS, deadlineMs: VOICE_LOOP_DEADLINE_MS, disabledTools: new Set(VOICE_LOOP_DISABLED_TOOLS) };
+export const TASK_UPDATE_TOPIC = "ceyo-task-updates";
+export function taskUpdatePacket(update: { taskId: string; kind: string; text: string; speak: boolean }): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify({ type: "ceyo.task_update", ...update }));
+}
+export async function publishTaskUpdate(
+  room: { localParticipant: { publishData: (payload: Uint8Array, opts: { reliable: boolean; topic: string }) => Promise<unknown> } },
+  update: { taskId: string; kind: string; text: string; speak: boolean },
+): Promise<boolean> {
+  try {
+    await room.localParticipant.publishData(taskUpdatePacket(update), { reliable: true, topic: TASK_UPDATE_TOPIC });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/**
- * Split a LiveKit chat context into the loop's system prompt + history.
- * Only text messages count; function calls and empty items are skipped, and
- * the first system/developer message becomes the system prompt (the loop
- * prepends it itself, so it must not also appear in the history).
- */
-export function chatContextToLoopMessages(chatCtx: { items: readonly unknown[] }): {
-  system: string;
-  history: Array<{ role: "user" | "assistant"; content: string }>;
-} {
-  let system = "";
-  const history: Array<{ role: "user" | "assistant"; content: string }> = [];
+/** Last user transcript in a LiveKit chat context (the turn to answer). */
+export function lastUserText(chatCtx: { items: readonly unknown[] }): string {
+  let text = "";
   for (const item of chatCtx.items ?? []) {
     if (!item || typeof item !== "object") continue;
     const msg = item as { type?: unknown; role?: unknown; textContent?: unknown };
-    if (msg.type !== "message" || typeof msg.role !== "string") continue;
-    const text = typeof msg.textContent === "string" ? msg.textContent.trim() : "";
-    if (!text) continue;
-    if (msg.role === "system" || msg.role === "developer") {
-      if (!system) system = text;
-      continue;
-    }
-    if (msg.role === "user" || msg.role === "assistant") history.push({ role: msg.role, content: text });
+    if (msg.type !== "message" || msg.role !== "user") continue;
+    const t = typeof msg.textContent === "string" ? msg.textContent.trim() : "";
+    if (t) text = t;
   }
-  return { system, history };
+  return text;
 }
 
-export type VoiceLoopRunner = (input: {
-  system: string;
-  history: Array<{ role: string; content?: string | null }>;
+export type TurnPoster = (input: {
+  meta: LivekitCallMetadata;
+  turnId: string;
+  transcript: string;
   signal: AbortSignal;
-}) => Promise<string>;
+  onSentence: (sentence: string, speaker?: string) => void;
+}) => Promise<{ fullText: string; waiting: boolean }>;
 
 /**
- * The real runner: one runAgentLoop call on the existing Cerebras/CoArena
- * pool (the loop does its own key lookup — no new provider, no new keys).
- * Imported lazily so the heavy server graph loads only when a voice turn
- * actually needs the loop, never at worker boot.
+ * POST one spoken turn to the signed endpoint and stream its sentences.
+ * Throws when nothing was spoken yet (so the Inference fallback can answer
+ * honestly); after the first sentence, a stream failure ends the turn
+ * quietly — the full reply is already saved in chat server-side.
  */
-export async function defaultVoiceLoopRunner(input: {
-  system: string;
-  history: Array<{ role: string; content?: string | null }>;
-  signal: AbortSignal;
-}): Promise<string> {
-  const { runAgentLoop } = await import("../ceyo/agentLoop.server");
-  const opts = voiceLoopOptions();
-  return runAgentLoop(input.system, input.history, () => {}, input.signal, async () => [], {
-    maxSteps: opts.maxSteps,
-    deadlineMs: opts.deadlineMs,
-    disabledTools: opts.disabledTools,
+export const postVoiceTurn: TurnPoster = async ({ meta, turnId, transcript, signal, onSentence }) => {
+  const secret = voiceTurnSecret();
+  if (!meta.turnUrl || !secret) throw new Error("voice turn endpoint not configured");
+  const body = JSON.stringify({
+    kind: "turn",
+    callId: meta.callId, userId: meta.userId, botId: meta.botId,
+    conversationId: meta.conversationId, groupId: meta.groupId || null,
+    language: meta.language, turnId, transcript,
   });
+  const res = await fetch(meta.turnUrl, { method: "POST", headers: voiceTurnHeaders(secret, body), body, signal });
+  if (!res.ok || !res.body) throw new Error(`voice turn endpoint ${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let spoken = 0;
+  let fullText = "";
+  let waiting = false;
+  const handleLine = (line: string) => {
+    if (!line.trim()) return;
+    let obj: { type?: string; text?: string; speaker?: string; fullText?: string; waiting?: boolean };
+    try { obj = JSON.parse(line); } catch { return; }
+    if (obj.type === "sentence" && obj.text) { spoken++; onSentence(obj.text, obj.speaker || ""); }
+    if (obj.type === "final") { fullText = obj.fullText || ""; waiting = obj.waiting === true; }
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl = buffer.indexOf("\n");
+      while (nl !== -1) {
+        handleLine(buffer.slice(0, nl));
+        buffer = buffer.slice(nl + 1);
+        nl = buffer.indexOf("\n");
+      }
+    }
+    handleLine(buffer);
+  } catch (error) {
+    if (spoken === 0) throw error;
+    // Barge-in / dropped stream after speech started: the server turn
+    // still completes and lands in chat; we just stop speaking it.
+  }
+  return { fullText, waiting };
+};
+
+/** Fire-and-forget signed control post (greeting / task-poll / end). */
+export async function postVoiceControl(meta: LivekitCallMetadata, payload: Record<string, unknown>): Promise<any | null> {
+  const secret = voiceTurnSecret();
+  if (!meta.turnUrl || !secret || !hasCallIdentity(meta)) return null;
+  const body = JSON.stringify({
+    callId: meta.callId, userId: meta.userId, botId: meta.botId,
+    conversationId: meta.conversationId, groupId: meta.groupId || null,
+    language: meta.language, ...payload,
+  });
+  try {
+    const res = await fetch(meta.turnUrl, { method: "POST", headers: voiceTurnHeaders(secret, body), body });
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+  } catch {
+    return null;
+  }
 }
 
-type VoiceLoopConnOptions = NonNullable<Parameters<llm.LLM["chat"]>[0]["connOptions"]>;
-const DEFAULT_VOICE_LOOP_CONN_OPTIONS: VoiceLoopConnOptions = { maxRetry: 0, retryIntervalMs: 2000, timeoutMs: 10000 };
+type VoiceConnOptions = NonNullable<Parameters<llm.LLM["chat"]>[0]["connOptions"]>;
+const DEFAULT_CONN_OPTIONS: VoiceConnOptions = { maxRetry: 0, retryIntervalMs: 2000, timeoutMs: 10000 };
 
-/**
- * One loop run as a LiveKit LLM stream: the loop's final text is the only
- * chunk. A thrown loop error propagates (the base stream emits it on the LLM
- * instance) so the session's FallbackAdapter can try the Inference LLM.
- * Note the adapter's attempt timeout is not enforced here: the loop run is
- * bounded by its own deadlineMs (VOICE_LOOP_DEADLINE_MS) instead.
- */
-class CeyoLoopLLMStream extends llm.LLMStream {
+export type CallStats = { turns: number; ttsChars: number; startedAt: number };
+
+/** Injected after the session exists: speak one sentence in a member's voice. */
+export type SpeakerVoice = { speak: ((text: string, speaker: string) => Promise<void>) | null; interrupt: (() => void) | null };
+
+class CeyoTurnLLMStream extends llm.LLMStream {
   private readonly meta: LivekitCallMetadata;
-  private readonly runLoop: VoiceLoopRunner;
+  private readonly poster: TurnPoster;
+  private readonly stats: CallStats;
+  private readonly speakerVoice: SpeakerVoice;
 
   constructor(
-    owner: CeyoLoopLLM,
-    opts: { chatCtx: llm.ChatContext; connOptions: VoiceLoopConnOptions; meta: LivekitCallMetadata; runLoop: VoiceLoopRunner },
+    owner: CeyoTurnLLM,
+    opts: { chatCtx: llm.ChatContext; connOptions: VoiceConnOptions; meta: LivekitCallMetadata; poster: TurnPoster; stats: CallStats; speakerVoice?: SpeakerVoice },
   ) {
     super(owner, { chatCtx: opts.chatCtx, connOptions: opts.connOptions });
     this.meta = opts.meta;
-    this.runLoop = opts.runLoop;
+    this.poster = opts.poster;
+    this.stats = opts.stats;
+    this.speakerVoice = opts.speakerVoice ?? { speak: null, interrupt: null };
   }
 
   protected async run(): Promise<void> {
-    const { system, history } = chatContextToLoopMessages(this.chatCtx);
-    const answer = await this.runLoop({
-      system: system || buildCallInstructions(this.meta),
-      history,
-      signal: this.abortController.signal,
-    });
-    const text = answer.trim();
-    if (!text) return;
-    this.queue.put({ id: crypto.randomUUID(), delta: { role: "assistant", content: text } });
+    const transcript = lastUserText(this.chatCtx);
+    if (!transcript) return;
+    this.stats.turns++;
+    let spoke = false;
+    // Group call (Phase 5): members speak one at a time, each in its own
+    // voice, through the injected say(); the LLM stream itself stays
+    // silent so nobody is spoken twice. Barge-in aborts the request,
+    // interrupts the current member and drops the queued sentences.
+    const groupSpeech = this.meta.groupId && this.meta.members.length && this.speakerVoice.speak
+      ? createSpeakerQueue(async (text, speaker) => {
+          this.stats.ttsChars += text.length;
+          await this.speakerVoice.speak!(text, speaker);
+        }, this.abortController.signal)
+      : null;
+    const onAbort = () => { try { this.speakerVoice.interrupt?.(); } catch { /* already stopped */ } };
+    this.abortController.signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      await this.poster({
+        meta: this.meta,
+        turnId: crypto.randomUUID(),
+        transcript,
+        // Barge-in aborts this controller: the HTTP request is cancelled and
+        // no further sentences are queued for speech.
+        signal: this.abortController.signal,
+        onSentence: (sentence, speaker) => {
+          const clean = cleanForSpeech(sentence);
+          if (!clean || this.abortController.signal.aborted) return;
+          spoke = true;
+          if (groupSpeech) { void groupSpeech.push(clean, speaker || this.meta.agentName); return; }
+          this.stats.ttsChars += clean.length;
+          this.queue.put({ id: crypto.randomUUID(), delta: { role: "assistant", content: `${clean} ` } });
+        },
+      });
+      if (groupSpeech) await groupSpeech.drain();
+    } finally {
+      this.abortController.signal.removeEventListener("abort", onAbort);
+    }
+    if (!spoke && !this.abortController.signal.aborted) {
+      throw new Error("voice turn produced no speech");
+    }
   }
 }
 
 /**
- * The voice agent's LLM: Ceyo's own agent loop on the Cerebras/CoArena pool.
- * The session speaks the loop's final text; the loop's own tool calls never
- * reach the LiveKit session as tool calls.
+ * The voice agent's LLM: the app server's shared chat-turn builder via the
+ * signed voice-turn endpoint. Tool calls never reach the LiveKit session;
+ * they run server-side and their cards land in the chat.
  */
-export class CeyoLoopLLM extends llm.LLM {
+export class CeyoTurnLLM extends llm.LLM {
   private readonly meta: LivekitCallMetadata;
-  private readonly runLoop: VoiceLoopRunner;
+  private readonly poster: TurnPoster;
+  private readonly stats: CallStats;
+  readonly speakerVoice: SpeakerVoice = { speak: null, interrupt: null };
 
-  constructor(meta: LivekitCallMetadata, runLoop: VoiceLoopRunner = defaultVoiceLoopRunner) {
+  constructor(meta: LivekitCallMetadata, poster: TurnPoster = postVoiceTurn, stats: CallStats = { turns: 0, ttsChars: 0, startedAt: Date.now() }) {
     super();
     this.meta = meta;
-    this.runLoop = runLoop;
+    this.poster = poster;
+    this.stats = stats;
   }
 
-  label(): string {
-    return "ceyo-agent-loop";
-  }
-
-  get model(): string {
-    return "ceyo-pool";
-  }
-
-  get provider(): string {
-    return "ceyo";
-  }
+  label(): string { return "ceyo-voice-turn"; }
+  get model(): string { return "ceyo-chat-turn"; }
+  get provider(): string { return "ceyo"; }
 
   chat(args: Parameters<llm.LLM["chat"]>[0]): llm.LLMStream {
-    return new CeyoLoopLLMStream(this, {
+    return new CeyoTurnLLMStream(this, {
       chatCtx: args.chatCtx,
-      connOptions: args.connOptions ?? DEFAULT_VOICE_LOOP_CONN_OPTIONS,
+      connOptions: args.connOptions ?? DEFAULT_CONN_OPTIONS,
       meta: this.meta,
-      runLoop: this.runLoop,
+      poster: this.poster,
+      stats: this.stats,
+      speakerVoice: this.speakerVoice,
     });
   }
 }
 
-function buildSession(meta: ReturnType<typeof parseDispatchMetadata>) {
-  return new voice.AgentSession({
+/**
+ * Agent whose TTS input is cleaned sentence-by-sentence: links, markdown,
+ * lists, code and markup are never read aloud, whichever LLM produced the
+ * text (server turn or Inference fallback).
+ */
+export class CleanSpeechAgent extends voice.Agent {
+  async ttsNode(
+    text: ReadableStream<string> | AsyncIterable<string>,
+    modelSettings: Parameters<voice.Agent["ttsNode"]>[1],
+  ): ReturnType<voice.Agent["ttsNode"]> {
+    const sentences = new SpeechSentenceStream();
+    const cleaned = new ReadableStream<string>({
+      async start(controller) {
+        try {
+          for await (const chunk of text as AsyncIterable<string>) {
+            for (const s of sentences.push(chunk)) controller.enqueue(`${s} `);
+          }
+          for (const s of sentences.flush()) controller.enqueue(`${s} `);
+        } catch { /* interrupted: stop feeding TTS */ }
+        try { controller.close(); } catch { /* already closed */ }
+      },
+    });
+    return voice.Agent.default.ttsNode(this, cleaned as unknown as AsyncIterable<string>, modelSettings);
+  }
+}
+
+function memberTts(meta: LivekitCallMetadata, voiceId: string, ttsModel: string) {
+  if (ttsModel === LIVEKIT_TTS_FALLBACK_MODEL) {
+    return new tts.FallbackAdapter({ ttsInstances: [new inference.TTS({ model: LIVEKIT_TTS_FALLBACK_MODEL, language: meta.language })] });
+  }
+  return new tts.FallbackAdapter({
+    ttsInstances: [
+      new inference.TTS({ model: ttsModel, voice: voiceId && !voiceId.includes(":") ? voiceId : undefined, language: meta.language }),
+      new inference.TTS({ model: LIVEKIT_TTS_FALLBACK_MODEL, language: meta.language }),
+    ],
+  });
+}
+
+function buildSession(meta: LivekitCallMetadata, stats: CallStats) {
+  const turnLlm = new CeyoTurnLLM(meta, postVoiceTurn, stats);
+  const useTurnEndpoint = hasCallIdentity(meta) && Boolean(meta.turnUrl) && Boolean(voiceTurnSecret());
+  const ttsInstances = meta.ttsModel === LIVEKIT_TTS_FALLBACK_MODEL
+    ? [new inference.TTS({ model: LIVEKIT_TTS_FALLBACK_MODEL, language: meta.language })]
+    : [
+        new inference.TTS({
+          model: meta.ttsModel,
+          // Sentinel ids (inworld:fa/sw) never reach Cartesia.
+          voice: meta.voiceId && !meta.voiceId.includes(":") ? meta.voiceId : undefined,
+          language: meta.language,
+        }),
+        // Same-language fallback only: Inworld speaking the call language.
+        new inference.TTS({ model: LIVEKIT_TTS_FALLBACK_MODEL, language: meta.language }),
+      ];
+  const session = new voice.AgentSession({
     stt: new stt.FallbackAdapter({
       sttInstances: [
         new inference.STT({ model: LIVEKIT_STT_MODEL, language: LIVEKIT_STT_LANGUAGE }),
@@ -239,27 +341,21 @@ function buildSession(meta: ReturnType<typeof parseDispatchMetadata>) {
     }),
     llm: new llm.FallbackAdapter({
       llms: [
-        // Voice answers come from Ceyo's agent loop on the Cerebras/CoArena
-        // pool (read/search tools only, small step budget); the Inference
-        // LLM below is only the fallback when the loop fails — no new provider.
-        new CeyoLoopLLM(meta),
+        ...(useTurnEndpoint ? [turnLlm] : []),
         new inference.LLM({ model: LIVEKIT_LLM_MODEL }),
         new inference.LLM({ model: LIVEKIT_LLM_FALLBACK_MODEL }),
       ],
     }),
-    tts: new tts.FallbackAdapter({
-      ttsInstances: [
-        new inference.TTS({ model: LIVEKIT_TTS_MODEL, voice: meta.voiceId, language: meta.language }),
-        new inference.TTS({ model: LIVEKIT_TTS_FALLBACK_MODEL }),
-      ],
-    }),
+    tts: new tts.FallbackAdapter({ ttsInstances }),
   });
+  return { session, turnLlm };
 }
 
 export default defineAgent({
   entry: async (ctx: JobContext) => {
     const meta = parseDispatchMetadata(ctx.job.metadata);
-    const session = buildSession(meta);
+    const stats: CallStats = { turns: 0, ttsChars: 0, startedAt: Date.now() };
+    const { session, turnLlm } = buildSession(meta, stats);
     session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
       const item = ev.item;
       if (!item || typeof item !== "object" || !("role" in item)) return;
@@ -272,19 +368,91 @@ export default defineAgent({
         .publishData(payload, { reliable: true, topic: TURN_TOPIC })
         .catch(() => {});
     });
+
+    // Important bot task updates during the call: packet to the client
+    // (shows in chat) + a short spoken line. Same text is already in chat.
+    let lastTaskPoll = new Date().toISOString();
+    const seenTaskUpdates = new Set<string>();
+    const taskTimer = setInterval(() => {
+      void (async () => {
+        const result = await postVoiceControl(meta, { kind: "task-poll", since: lastTaskPoll });
+        const updates = Array.isArray(result?.updates) ? result.updates : [];
+        for (const update of updates) {
+          if (update.at) lastTaskPoll = update.at;
+          const key = `${update.taskId}:${update.kind}:${update.at}`;
+          if (seenTaskUpdates.has(key)) continue;
+          seenTaskUpdates.add(key);
+          if (ctx.room.localParticipant) await publishTaskUpdate(ctx.room as never, update);
+          if (update.speak) {
+            const line = cleanForSpeech(update.text).slice(0, 300);
+            if (line) { stats.ttsChars += line.length; session.say(line); }
+          }
+        }
+      })().catch(() => {});
+    }, 15_000);
+
+    // Max call length: say goodbye in the call language, then hang up.
+    const maxTimer = setTimeout(() => {
+      const line = meta.language.startsWith("ar")
+        ? "المكالمة وصلت لآخرها، نكمل في الشات على طول."
+        : "We've reached the call limit — let's continue in the chat.";
+      try { session.say(line); } catch { /* closing anyway */ }
+      setTimeout(() => { void session.close().catch(() => {}); }, 4000);
+    }, meta.maxSeconds * 1000);
+
+    const agent = new CleanSpeechAgent({ instructions: buildCallInstructions(meta) });
+    // Group call voices: switch the agent TTS to the speaking member, say
+    // the sentence, wait for playout — members never talk over each other.
+    if (meta.groupId && meta.members.length) {
+      const ttsByVoice = new Map<string, ReturnType<typeof memberTts>>();
+      let currentVoice = meta.voiceId;
+      let currentHandle: { interrupt: (force?: boolean) => unknown } | null = null;
+      turnLlm.speakerVoice.speak = async (text, speaker) => {
+        const member = meta.members.find((m) => m.name === speaker) || meta.members[0];
+        if (member.voiceId !== currentVoice) {
+          let memberAdapter = ttsByVoice.get(member.voiceId);
+          if (!memberAdapter) { memberAdapter = memberTts(meta, member.voiceId, member.ttsModel); ttsByVoice.set(member.voiceId, memberAdapter); }
+          await agent.updateOptions({ tts: memberAdapter });
+          currentVoice = member.voiceId;
+        }
+        const handle = session.say(text, { allowInterruptions: true, addToChatCtx: false });
+        currentHandle = handle as never;
+        await handle.waitForPlayout().catch(() => undefined);
+        if (currentHandle === (handle as never)) currentHandle = null;
+      };
+      turnLlm.speakerVoice.interrupt = () => { try { currentHandle?.interrupt(true); } catch { /* stopped */ } };
+    }
     try {
-      await session.start({
-        agent: new voice.Agent({ instructions: buildCallInstructions(meta) }),
-        room: ctx.room,
-      });
-      // The agent always greets first (same as the old Deepgram flow's injected greeting).
-      session.generateReply();
+      await session.start({ agent, room: ctx.room });
+      // Instant ready-made greeting — no LLM generation, speaks immediately.
+      const greeting = callGreeting(meta.language, meta.reason);
+      stats.ttsChars += greeting.length;
+      session.say(greeting, { allowInterruptions: true, addToChatCtx: true });
+      void postVoiceControl(meta, { kind: "greeting", text: greeting });
       await new Promise<void>((resolve) => {
         session.once(voice.AgentSessionEventTypes.Close, () => resolve());
       });
     } catch (error) {
       console.error("[ceyo-voice-agent] session failed", error);
       throw error;
+    } finally {
+      clearInterval(taskTimer);
+      clearTimeout(maxTimer);
+      // The room always closes, whatever path got us here.
+      await session.close().catch(() => undefined);
+      // Metering: exact duration/turns/chars + provider usage summaries.
+      const durationSeconds = Math.max(0, Math.round((Date.now() - stats.startedAt) / 1000));
+      let usage: unknown = null;
+      try { usage = session.usage?.modelUsage ?? null; } catch { /* summaries optional */ }
+      await postVoiceControl(meta, {
+        kind: "end",
+        startedAt: new Date(stats.startedAt).toISOString(),
+        durationSeconds,
+        turns: stats.turns,
+        ttsChars: stats.ttsChars,
+        sttSeconds: durationSeconds,
+        usage,
+      }).catch(() => null);
     }
   },
 });

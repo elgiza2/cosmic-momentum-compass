@@ -3,17 +3,17 @@ import { buildCallInstructions, chatMessageText, parseDispatchMetadata, ttsModel
 
 describe("dispatch metadata", () => {
   it("parses the worker metadata and fills defaults", () => {
-    expect(parseDispatchMetadata(JSON.stringify({ agentName: "Layla", language: "ar" }))).toEqual({
-      agentName: "Layla", agentPrompt: "", reason: "", voiceId: LIVEKIT_DEFAULT_VOICE_ID, language: "ar",
+    expect(parseDispatchMetadata(JSON.stringify({ agentName: "Layla", language: "ar" }))).toMatchObject({
+      agentName: "Layla", agentPrompt: "", reason: "", language: "ar", ttsModel: "cartesia/sonic-3.6",
     });
   });
   it("falls back to defaults on invalid JSON", () => {
-    expect(parseDispatchMetadata("not json").voiceId).toBe(LIVEKIT_DEFAULT_VOICE_ID);
+    expect(parseDispatchMetadata("not json").userId).toBe("");
     expect(parseDispatchMetadata("").language).toBe("en");
   });
   it("maps a stored Cartesia voice id to the Inference TTS model string", () => {
-    expect(ttsModelForVoice("9626c31c-bec5-4cca-baa8-f8ba9e84c8bc")).toBe("cartesia/sonic-3:9626c31c-bec5-4cca-baa8-f8ba9e84c8bc");
-    expect(ttsModelForVoice("")).toBe(`cartesia/sonic-3:${LIVEKIT_DEFAULT_VOICE_ID}`);
+    expect(ttsModelForVoice("9626c31c-bec5-4cca-baa8-f8ba9e84c8bc")).toBe("cartesia/sonic-3.6:9626c31c-bec5-4cca-baa8-f8ba9e84c8bc");
+    expect(ttsModelForVoice("")).toBe(`cartesia/sonic-3.6:${LIVEKIT_DEFAULT_VOICE_ID}`);
   });
 });
 
@@ -23,12 +23,12 @@ describe("call instructions", () => {
     expect(text).toContain("Layla");
     expect(text).toContain("Be kind.");
     expect(text).toContain("Egyptian Arabic");
-    expect(text).toContain("short friendly greeting");
+    expect(text).toContain("greeting was already spoken");
   });
   it("opens with the reason on a bot-initiated call", () => {
     const text = buildCallInstructions({ agentName: "Layla", agentPrompt: "", reason: "Your order shipped.", language: "en" });
     expect(text).toContain("Your order shipped.");
-    expect(text).toContain("telling them why you are calling");
+    expect(text).toContain("greeting already said why");
   });
 });
 

@@ -3,10 +3,11 @@ import { CURATED_VOICES, buildVoiceCatalogue, storedVoicesFromLooks } from "./ca
 import { LIVEKIT_DEFAULT_VOICE_ID } from "./session";
 
 describe("voice catalogue", () => {
-  it("always includes the curated voices, default first", () => {
+  it("always includes the native voices, Arabic default (Maryam) first", () => {
     const voices = buildVoiceCatalogue([]);
-    expect(voices.length).toBeGreaterThanOrEqual(4);
-    expect(voices[0].id).toBe(LIVEKIT_DEFAULT_VOICE_ID);
+    expect(voices.length).toBeGreaterThanOrEqual(40);
+    expect(voices[0].name).toBe("Maryam");
+    expect(voices.some((v) => v.id === LIVEKIT_DEFAULT_VOICE_ID)).toBe(true);
     expect(CURATED_VOICES.map((v) => v.id).every((id) => voices.some((v) => v.id === id))).toBe(true);
   });
   it("adds stored bot voices after the curated ones, deduped by id", () => {

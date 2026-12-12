@@ -17,7 +17,7 @@
 import type { AudioFrame } from "@livekit/rtc-node";
 import type { stt as livekitStt } from "@livekit/agents";
 import type { LivekitCredentials } from "./credentials.server";
-import { LIVEKIT_STT_LANGUAGE, LIVEKIT_STT_MODEL, LIVEKIT_TTS_MODEL } from "./session";
+import { LIVEKIT_STT_LANGUAGE, LIVEKIT_STT_MODEL, LIVEKIT_TTS_FALLBACK_MODEL, LIVEKIT_TTS_MODEL, cleanForSpeech } from "./session";
 
 export const LIVEKIT_TTS_UNAVAILABLE = "Voice service unavailable. Please try again.";
 export const LIVEKIT_STT_UNAVAILABLE = "Could not transcribe the recording.";
@@ -137,15 +137,21 @@ export async function synthesizeSpeech(
   if (input.timestamps) modelOptions.add_timestamps = true;
   if (input.speed !== undefined) modelOptions.speed = input.speed;
   if (input.emotion) modelOptions.emotion = input.emotion;
+  // fa/sw sentinel voices speak through Inworld tts-2 (no native Cartesia
+  // voice exists); everything else is Cartesia sonic-3.6 with the stored id.
+  const inworld = input.voiceId.startsWith("inworld:");
+  const model = inworld ? LIVEKIT_TTS_FALLBACK_MODEL : LIVEKIT_TTS_MODEL;
+  const voice = inworld ? "" : input.voiceId;
+  const spokenText = cleanForSpeech(input.text) || input.text;
 
   let tts: TtsPlugin;
   if (deps.createTts) {
-    tts = deps.createTts({ model: LIVEKIT_TTS_MODEL, voice: input.voiceId, language: input.language, modelOptions });
+    tts = deps.createTts({ model, voice, language: input.language, modelOptions });
   } else {
     const { inference } = await loadInference();
     tts = new inference.TTS({
-      model: LIVEKIT_TTS_MODEL,
-      voice: input.voiceId,
+      model,
+      voice: voice || undefined,
       language: input.language,
       apiKey: creds.apiKey,
       apiSecret: creds.apiSecret,
@@ -153,7 +159,7 @@ export async function synthesizeSpeech(
     });
   }
   try {
-    const stream = tts.synthesize(input.text);
+    const stream = tts.synthesize(spokenText);
     const chunks: Int16Array[] = [];
     let sampleRate = 24000;
     const words: WordTiming[] = [];
