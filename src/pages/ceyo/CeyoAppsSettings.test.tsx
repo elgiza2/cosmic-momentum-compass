@@ -46,6 +46,19 @@ describe("connectors home", () => {
     fireEvent.click(rows[0]);
     expect(await screen.findByRole("button", { name: /Connect / })).toBeInTheDocument();
   });
+  it("detail starts at top even when the home list was scrolled", async () => {
+    api.load.mockImplementation(async () => ({ connectedApps: {}, accounts: [] }));
+    const { container } = render(<MemoryRouter initialEntries={["/settings/apps"]}><CeyoAppsSettings /></MemoryRouter>);
+    const featured = await screen.findByText("Featured");
+    const scroller = featured.closest(".cn-scroll") as HTMLElement;
+    scroller.scrollTop = 900;
+    fireEvent.scroll(scroller);
+    const row = scroller.querySelector(".cn-featured button.cn-row") as HTMLElement;
+    fireEvent.click(row);
+    expect(await screen.findByRole("button", { name: /Connect / })).toBeInTheDocument();
+    expect((container.querySelector(".cn-scroll") as HTMLElement).scrollTop).toBe(0);
+    expect(container.querySelector(".cn-detail-hero")).toBeInTheDocument();
+  });
 });
 describe("connected state honesty", () => {
   beforeEach(() => { api.load.mockReset(); api.disconnect.mockReset(); });

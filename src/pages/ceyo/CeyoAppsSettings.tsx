@@ -87,6 +87,17 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   const [autoApprove, setAutoApprove] = useState<string[]>([]);
   const [menuFor, setMenuFor] = useState("");
   const moreRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const homeScrollRef = useRef(0);
+  // Home/detail/category share one .cn-scroll node, so its scrollTop used
+  // to carry over: opening an app after scrolling the list landed mid-page
+  // with the hero off-screen and the Connect button clipped at the top
+  // (owner screenshot Dec 12 03:46). Detail/category always start at the
+  // top; returning home restores where the list was.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = appId || categorySlug ? 0 : homeScrollRef.current;
+  }, [appId, categorySlug]);
   const [catalog, setCatalog] = useState<Integration[]>(catalogCache || CATALOG);
   const catalogRef = useRef(catalog);
   catalogRef.current = catalog;
@@ -244,7 +255,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     const permControl = (kind: keyof AppPermissions, label: string) => hasAccount ? selector(kind, label) : addBtn;
     return <div className="cn-page">
       {head("", () => backToPrevious(() => nav("/settings/apps")))}
-      <div className="cn-scroll">
+      <div className="cn-scroll" ref={scrollRef}>
         <div className="cn-detail-hero">
           <Logo item={detail} size={76} large /><h2>{detail.name}</h2><p>{detail.description}</p>
         </div>
@@ -329,7 +340,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     const items = category ? pool.filter((item) => sectionSlugOf.get(item.id) === category.slug) : [];
     return <div className="cn-page">
       {head(category?.name || "Category", () => nav("/settings/apps"))}
-      <div className="cn-scroll">
+      <div className="cn-scroll" ref={scrollRef}>
         {searchBox}
         {error && <p className="cn-note" role="alert">{error}</p>}
         {listWithMore(items, q ? "No apps match your search" : "No apps in this category yet")}
@@ -340,7 +351,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
   const searching = !!q || tab === "connected";
   return <div className="cn-page">
     {head("Connectors", () => backToPrevious(() => nav("/settings")))}
-    <div className="cn-scroll">
+    <div className="cn-scroll" ref={scrollRef} onScroll={(e) => { homeScrollRef.current = e.currentTarget.scrollTop; }}>
       {searchBox}
       <div className="cn-segment" role="tablist" aria-label="Connector filter">
         <button type="button" role="tab" aria-selected={tab === "available"} data-active={tab === "available"} onClick={() => setTab("available")}>Available</button>
