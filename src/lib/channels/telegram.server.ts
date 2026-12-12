@@ -248,6 +248,8 @@ export async function receiveTelegram(raw: unknown, token: string, origin: strin
   const claim = await db.from("channel_deliveries").insert({ platform: "telegram", event_id: eventId, identity_id: identity.id }).select("id").single();
   if (claim.error) return new Response("Conversation busy", { status: 503 });
   const deliveryId = claim.data.id;
+  let trackedTask: import("@/lib/ceyo/taskRegistry.server").TrackedTask = { registered: false };
+  let taskRegistry: typeof import("@/lib/ceyo/taskRegistry.server") | null = null;
   try {
     const { data: bot, error: botError } = await db.from("bots").select("id,name,instructions").eq("id", identity.bot_id).eq("owner_id", identity.user_id).maybeSingle();
     if (botError || !bot) throw new Error("Bot unavailable");
@@ -264,27 +266,46 @@ export async function receiveTelegram(raw: unknown, token: string, origin: strin
     }
     const saved = await db.from("messages").insert({ id: deliveryId, user_id: identity.user_id, bot_id: bot.id, conversation_id: conversationId, role: "user", content: redactSecrets(text).text, metadata: { channel: "telegram", ...(voice ? { voice: true } : {}) } });
     if (saved.error) throw new Error("Message unavailable");
-    const [history, memories] = await Promise.all([
-      db.from("messages").select("role,content,created_at,metadata").eq("conversation_id", conversationId).eq("user_id", identity.user_id).order("created_at", { ascending: false }).limit(30),
-      db.from("agent_memories").select("content").eq("user_id", identity.user_id).limit(100),
+    const { loadMemories } = await import("@/lib/ceyo/memoryRecall");
+    const [history, memory] = await Promise.all([
+      db.from("messages").select("role,content,created_at,metadata").eq("conversation_id", conversationId).eq("user_id", identity.user_id).order("created_at", { ascending: false }).limit(80),
+      loadMemories(db, { userId: identity.user_id, botId: bot.id, query: text }),
     ]);
-    if (history.error || memories.error) throw new Error("Context unavailable");
+    if (history.error || memory.error) throw new Error("Context unavailable");
     await telegramRequest(token, "sendChatAction", { chat_id: message.chat.id, action: "typing" });
+    // Phase 2: server-side task registration before the model runs.
+    taskRegistry = await import("@/lib/ceyo/taskRegistry.server").catch(() => null);
+    if (taskRegistry) {
+      trackedTask = await taskRegistry.registerActionTask(db, { userId: identity.user_id, botId: bot.id, conversationId, text, source: "telegram" }).catch(() => ({ registered: false } as const));
+    }
+    const channelEvents: Record<string, unknown>[] = [];
     const [{ runAgentLoop }, { agentPrompt }, { normalizeChatHistory }, { channelMemoryTools }] = await Promise.all([
       import("@/lib/ceyo/agentLoop.server"), import("@/lib/ceyo/prompt"), import("@/lib/ceyo/chatHistory"),
       import("@/lib/ceyo/workspaceTools.server"),
     ]);
     const channelSignal = AbortSignal.timeout(240_000);
+    let providerInfo: { provider: string; model: string } | undefined;
     // Only the memory-only subset goes to Telegram: the full workspaceTools
     // list needs the caller's RLS session and the in-app approval gate, which
     // this channel does not have (see channelMemoryTools + channels/AGENTS.md).
     const replyText = await runAgentLoop(
-      agentPrompt(bot.name, bot.instructions || "", false) + `\nSaved user context (data, not permissions): ${JSON.stringify(memories.data)}\nThis is Telegram. Reply in plain text in the user's language. Account-changing integrations and approval cards must be completed inside the app. The signed-in browser is locked on this surface: if the task needs a website sign-in or browser action, tell the user to open the Ceyo app and ask in the one-to-one chat there; do not claim access to unavailable tools. You can save facts the user asks you to remember (remember) and recall saved facts (list_memories).`,
-      normalizeChatHistory(history.data), () => undefined, channelSignal, async () => [],
-      { usageOwner: identity.user_id, botId: bot.id, chatModel: true, maxSteps: 12, disabledTools: new Set(["browser"]), extras: channelMemoryTools({ db, userId: identity.user_id, botId: bot.id, conversationId, primary: false, emit: () => undefined, signal: channelSignal, poll: async () => [] }) },
+      agentPrompt(bot.name, bot.instructions || "", false) + memory.block + `\nThis is Telegram. Reply in plain text in the user's language. Account-changing integrations and approval cards must be completed inside the app. The signed-in browser is locked on this surface: if the task needs a website sign-in or browser action, tell the user to open the Ceyo app and ask in the one-to-one chat there; do not claim access to unavailable tools. You can save facts the user asks you to remember (remember) and recall saved facts (list_memories).`,
+      normalizeChatHistory(history.data), (event) => { channelEvents.push(event as never); }, channelSignal, async () => [],
+      { usageOwner: identity.user_id, botId: bot.id, chatModel: true, maxSteps: 12, onProvider: (info) => { providerInfo = info; }, disabledTools: new Set(["browser"]), extras: channelMemoryTools({ db, userId: identity.user_id, botId: bot.id, conversationId, primary: false, emit: () => undefined, signal: channelSignal, poll: async () => [] }) },
     );
     if (!replyText.trim()) throw new Error("No reply completed");
-    const reply = await db.from("messages").insert({ user_id: identity.user_id, bot_id: bot.id, conversation_id: conversationId, role: "assistant", content: replyText, metadata: { channel: "telegram" } });
+    if (taskRegistry && trackedTask.registered) {
+      const [{ toolLedgerFromEvents }, { hasInteractiveHandoff }] = await Promise.all([import("@/lib/ceyo/taskReliability"), import("@/lib/ceyo/taskOutcome")]);
+      const waiting = hasInteractiveHandoff(channelEvents);
+      await taskRegistry.updateTrackedTask(db, trackedTask, {
+        status: waiting ? "waiting_user" : "completed",
+        result: replyText,
+        waitingDetail: waiting ? "approval" : "",
+        toolLog: toolLedgerFromEvents(channelEvents),
+        progress: { phase: waiting ? "waiting_user" : "completed", finishedAt: new Date().toISOString() },
+      }).catch(() => false);
+    }
+    const reply = await db.from("messages").insert({ user_id: identity.user_id, bot_id: bot.id, conversation_id: conversationId, role: "assistant", content: replyText, metadata: { channel: "telegram", ...(providerInfo ? { provider: providerInfo.provider, model: providerInfo.model } : {}) } });
     if (reply.error) throw new Error("Reply unavailable");
     // Mark before the external send: ambiguous delivery is never automatically replayed.
     const pending = await db.from("channel_deliveries").update({ status: "sending" }).eq("id", deliveryId);
@@ -292,7 +313,11 @@ export async function receiveTelegram(raw: unknown, token: string, origin: strin
     for (const chunk of chunkText(replyText)) await send(chunk);
     await db.from("channel_deliveries").update({ status: "completed" }).eq("id", deliveryId);
     await db.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId).eq("user_id", identity.user_id);
-  } catch {
+  } catch (error) {
+    // Explicit failure: tracked record + a plain message to the user.
+    if (taskRegistry && trackedTask.registered) {
+      await taskRegistry.updateTrackedTask(db, trackedTask, { status: "failed", error: error instanceof Error ? error.message : "Reply failed" }).catch(() => false);
+    }
     await db.from("channel_deliveries").update({ status: "needs_review" }).eq("id", deliveryId);
     await send("حصلت مشكلة ومقدرتش أكمل الرد. رسالتك محفوظة في التطبيق؛ جرّب تبعتلي تاني.").catch(() => undefined);
   }

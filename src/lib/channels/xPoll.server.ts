@@ -46,7 +46,15 @@ export async function pollXMessages() {
       }
       await db.from("channel_deliveries").update({ identity_id: identity.id }).eq("id", deliveryId);
       const { agentReply } = await import("./agentReply.server");
-      const text = await agentReply(db, identity, e.text!, deliveryId, "xchat");
+      let text: string;
+      try {
+        text = await agentReply(db, identity, e.text!, deliveryId, "xchat");
+      } catch (error) {
+        // Explicit failure to the user (nothing was sent yet, so this
+        // cannot duplicate an ambiguous delivery).
+        await send("حصلت مشكلة ومقدرتش أكمل الرد. رسالتك محفوظة في التطبيق؛ جرّب تبعتلي تاني.").catch(() => undefined);
+        throw error;
+      }
       const pending = await db.from("channel_deliveries").update({ status: "sending" }).eq("id", deliveryId);
       if (pending.error) throw new Error("Receipt unavailable");
       await send(text);
