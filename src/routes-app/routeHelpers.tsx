@@ -2,7 +2,7 @@ import { isPlayApp } from "@/lib/native/playBilling";
 import { surfaceFor } from "@/config/domains";
 import { cachedOwner } from "@/lib/offlineCache";
 import { useEffect, useState, useTransition, useDeferredValue } from "react";
-import { Routes, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Routes, Navigate, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import PageTransition from "@/components/common/PageTransition";
 import { useTrackInAppNavigation } from "@/hooks/useSmartBack";
 import { pathForZone } from "@/lib/zoneRouting";
@@ -62,11 +62,24 @@ export const DeferredRoutes = ({ children }: { children: React.ReactNode }) => {
 
 // Next-hop prefetch is the single warm-up scheduler; no independent startup storm.
 
-// Scroll to top on every route change
+// New screens start at the top; going back (POP — in-app back button or
+// hardware back) restores where the user left that screen.
+const scrollByKey = new Map<string, number>();
 export const ScrollToTop = () => {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
+  const navType = useNavigationType();
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    let raf = 0;
+    const save = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => scrollByKey.set(key, window.scrollY));
+    };
+    window.addEventListener("scroll", save, { passive: true });
+    return () => { window.removeEventListener("scroll", save); cancelAnimationFrame(raf); };
+  }, [key]);
+  useEffect(() => {
+    const top = navType === "POP" ? scrollByKey.get(key) ?? 0 : 0;
+    window.scrollTo({ top, left: 0, behavior: "auto" });
     // Safety net: clear any stale scroll-locks left behind by dialogs/drawers
     // (Radix/vaul set these on <body>; if a modal was open during navigation
     // the page can arrive with scrolling frozen, especially on mobile).
@@ -84,7 +97,7 @@ export const ScrollToTop = () => {
     if (h.style.touchAction) h.style.touchAction = "";
     if (h.style.pointerEvents === "none") h.style.pointerEvents = "";
     h.classList.remove("lenis-stopped");
-  }, [pathname]);
+  }, [pathname, key, navType]);
   return null;
 };
 
