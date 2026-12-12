@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
 import type { Integration } from "@/lib/integrationsData";
 
@@ -21,7 +21,7 @@ const SIMPLE_ICON_ALIASES: Record<string, string> = {
   googlecalendar: "googlecalendar", googledrive: "googledrive", googlesheets: "googlesheets",
   googledocs: "googledocs", microsoft_teams: "microsoftteams", outlook: "microsoftoutlook",
   twitter: "x", monday: "mondaydotcom", google_analytics: "googleanalytics", google_ads: "googleads",
-  meta_ads: "meta", open_table: "opentable", aws: "amazonwebservices", google_cloud: "googlecloud",
+  meta_ads: "meta", azure: "microsoftazure", square: "square", open_table: "opentable", aws: "amazonwebservices", google_cloud: "googlecloud",
   postgres: "postgresql", perplexityai: "perplexity", make: "make", zoho: "zoho",
 };
 /** Real domains for favicon fallback when the catalogue has none. */
@@ -40,7 +40,14 @@ const DOMAIN_OVERRIDES: Record<string, string> = {
   zapier: "zapier.com", todoist: "todoist.com", zendesk: "zendesk.com", intercom: "intercom.com",
   twilio: "twilio.com", sendgrid: "sendgrid.com", firebase: "firebase.google.com", ebay: "ebay.com",
   productboard: "productboard.com", aha: "aha.io", tiingo: "tiingo.com", supermemory: "supermemory.ai",
-  humanitix: "humanitix.com", open_table: "opentable.com",
+  humanitix: "humanitix.com", open_table: "opentable.com", monday: "monday.com", freshdesk: "freshdesk.com",
+  pipedrive: "pipedrive.com", amazon: "amazon.com", azure: "azure.microsoft.com", aws: "aws.amazon.com",
+  postgres: "postgresql.org", fraudlabs_pro: "fraudlabspro.com", genderize: "genderize.io",
+  moonclerk: "moonclerk.com", recraft_mcp: "recraft.ai", spider: "spider.cloud", spider_mcp: "spider.cloud",
+  stripe_mcp: "stripe.com", productboard_mcp: "productboard.com", netlify: "netlify.com",
+  anthropic: "anthropic.com", evernote: "evernote.com", etsy: "etsy.com",
+  docker: "docker.com", kubernetes: "kubernetes.io", mysql: "mysql.com", redis: "redis.io",
+  google_cloud: "cloud.google.com", square: "squareup.com",
 };
 
 /** Brands whose app icon carries its own filled background (Facebook blue,
@@ -126,49 +133,6 @@ function rememberLogo(app: string, src: string) {
   persistLogoCaches();
 }
 
-/** Corner-sample a loaded logo (idle, one at a time) to learn whether it
- *  has its own filled background. Opaque, uniform, non-white corners =
- *  full-bleed. CORS-tainted images simply stay padded. */
-const probeQueue: { app: string; src: string; done: (bleed: boolean) => void }[] = [];
-let probing = false;
-function runProbeQueue() {
-  if (probing) return;
-  const job = probeQueue.shift();
-  if (!job) return;
-  probing = true;
-  const finish = (bleed: boolean | null) => {
-    probing = false;
-    if (bleed !== null) { bleedCache.set(job.app, bleed); persistLogoCaches(); job.done(bleed); }
-    const next = () => runProbeQueue();
-    if ("requestIdleCallback" in window) (window as any).requestIdleCallback(next, { timeout: 500 });
-    else setTimeout(next, 30);
-  };
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.onload = () => {
-    try {
-      const c = document.createElement("canvas");
-      c.width = c.height = 24;
-      const ctx = c.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return finish(null);
-      ctx.drawImage(img, 0, 0, 24, 24);
-      const pts = [[2, 2], [21, 2], [2, 21], [21, 21]].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data);
-      if (pts.some((d) => d[3] < 200)) return finish(false);
-      const avg = [0, 1, 2].map((i) => pts.reduce((a, d) => a + d[i], 0) / 4);
-      const uniform = pts.every((d) => Math.abs(d[0] - avg[0]) < 42 && Math.abs(d[1] - avg[1]) < 42 && Math.abs(d[2] - avg[2]) < 42);
-      const nearWhite = avg.every((v) => v > 238);
-      finish(uniform && !nearWhite);
-    } catch { finish(null); }
-  };
-  img.onerror = () => finish(null);
-  img.src = job.src;
-}
-function probeFullBleed(app: string, src: string, done: (bleed: boolean) => void) {
-  if (bleedCache.has(app) || probeQueue.some((j) => j.app === app)) return;
-  probeQueue.push({ app, src, done });
-  runProbeQueue();
-}
-
 export const IntegrationLogo = memo(function IntegrationLogo({ item, size = 40 }: { item: Integration; size?: number }) {
   const sources = useMemo(() => {
     const all = logoSources(item);
@@ -176,11 +140,14 @@ export const IntegrationLogo = memo(function IntegrationLogo({ item, size = 40 }
     return cached && all.includes(cached) ? [cached, ...all.filter((s) => s !== cached)] : all;
   }, [item]);
   const [idx, setIdx] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [probedBleed, setProbedBleed] = useState<boolean | undefined>(() => bleedCache.get(item.app));
+  // A previously-resolved source is in the browser cache: show it at once
+  // instead of opacity:0 until onLoad — icons vanished on back-navigation
+  // when remounted rows waited for a load event that lazy-loading deferred
+  // (owner Dec 12 02:53).
+  const [loaded, setLoaded] = useState(() => !!logoCache.get(item.app));
   const src = sources[idx];
-  const bleed = !!src && (isFullBleedBrand(item) || isFaviconSource(src) || probedBleed === true);
-  useEffect(() => { setIdx(0); setLoaded(false); }, [item.app]);
+  const showLetter = !src || !loaded;
+  const bleed = !!src && (isFullBleedBrand(item) || isFaviconSource(src) || bleedCache.get(item.app) === true);
 
   return (
     <span
@@ -188,17 +155,17 @@ export const IntegrationLogo = memo(function IntegrationLogo({ item, size = 40 }
       data-full-bleed={bleed || undefined}
       style={{
         width: size, height: size,
-        background: bleed ? "transparent" : "#fff",
+        background: bleed ? "transparent" : src ? "#fff" : `hsl(${[...item.app].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 45% 42%)`,
         borderRadius: Math.round(size * 0.28),
         boxShadow: bleed ? "none" : "inset 0 0 0 1px rgba(0,0,0,.06)",
       }}
     >
-      {!loaded && <span className="text-sm font-semibold" style={{ color: bleed ? "#a8a49c" : "#1c1c1e" }} aria-hidden="true">{item.name.slice(0, 1)}</span>}
+      {showLetter && <span className="text-sm font-semibold" style={{ color: bleed || !src ? "#fff" : "#1c1c1e" }} aria-hidden="true">{item.name.slice(0, 1)}</span>}
       {src && (
         <img
           src={src}
           alt={item.name}
-          loading="lazy"
+          loading="eager"
           decoding="async"
           fetchPriority="low"
           className="absolute"
@@ -211,7 +178,9 @@ export const IntegrationLogo = memo(function IntegrationLogo({ item, size = 40 }
             const img = e.currentTarget;
             if (img.naturalWidth > 0 && img.naturalWidth <= 16 && idx < sources.length - 1) { setIdx(idx + 1); return; }
             setLoaded(true); rememberLogo(item.app, src);
-            if (!bleed && probedBleed === undefined) probeFullBleed(item.app, src, setProbedBleed);
+            // No runtime corner-probe: it re-downloaded every unknown icon
+            // and ran canvas work during scroll (lag). Known full-bleed
+            // brands + favicon sources cover the filled-tile cases.
           }}
           onError={() => { setLoaded(false); setIdx((i) => i + 1); }}
         />
