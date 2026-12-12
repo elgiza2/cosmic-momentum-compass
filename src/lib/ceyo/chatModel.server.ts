@@ -40,9 +40,18 @@ export async function chatModelResponse(
   coarenaModels?: string[],
   fallbackOnly = false,
 ): Promise<Response> {
+  // Never let one odd stored message kill the whole reply: drop/coerce
+  // anything the strict schema rejects instead of throwing before any
+  // provider is tried.
+  const safeMessages = (Array.isArray(messages) ? messages : []).flatMap((m: any) => {
+    if (!m || typeof m !== "object") return [];
+    const role = ["system", "user", "assistant", "tool"].includes(m.role) ? m.role : "user";
+    const content = typeof m.content === "string" || Array.isArray(m.content) || m.content == null ? m.content : String(m.content);
+    return [{ ...m, role, content: role === "system" || role === "tool" ? (typeof content === "string" ? content : "") : content }];
+  });
   const parsedMessages = z
     .array(message)
-    .parse(messages)
+    .parse(safeMessages)
     .map((m) => {
       if (m.role === "tool")
         return {
@@ -67,7 +76,7 @@ export async function chatModelResponse(
     });
   const parsedTools = z
     .array(tool)
-    .parse(tools)
+    .parse((Array.isArray(tools) ? tools : []).filter((t: any) => t?.type === "function" && typeof t?.function?.name === "string"))
     .map((t) => ({
       type: "function" as const,
       function: {

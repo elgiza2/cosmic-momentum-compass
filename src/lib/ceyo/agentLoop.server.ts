@@ -879,6 +879,10 @@ async function runLoopCore(
   let streamRetries = 0;
   let providerRetries = 0;
   let freshContextTried = false;
+  // Provider rejects the request shape (400/422 — e.g. a tool schema a
+  // provider will not accept): degrade tools full -> core -> none so the
+  // chat still answers instead of dying on every message.
+  let toolsDegraded = 0;
   for (let step = 0; step < maxSteps; step++) {
     signal.throwIfAborted();
     // Slice boundary: pause with a checkpoint instead of forcing a final
@@ -909,7 +913,7 @@ async function runLoopCore(
     const budget = overTime ? `\n\nTIME LIMIT REACHED (${Math.round((Date.now() - startedAt) / 60000)} min): no more tools. Tell the user plainly the task timed out before finishing, give everything you have so far and what is left.` : left <= 1 ? (verifyFinal ? "\n\nThis is your LAST step: no more tools. Before answering, verify every factual claim, number, name, date and link against the tool results above: correct or drop anything the tools do not support. Then give the final verified answer, clearly marking estimates and anything unfinished." : "\n\nThis is your LAST step: no more tools. Give the final answer now with everything you found, clearly marking estimates and anything unfinished.") : left <= 4 ? `\n\nOnly ${left} steps left: stop researching, finish the deliverable with what you have now (estimates allowed, say so) and answer.` : "";
     // Only the variable suffix is rewritten each step; messages[0] stays pinned.
     messages[1] = { role: "system", content: `${PLANNING_RULES}${plan.length ? `\nCurrent plan:\n${plan.join("\n")}` : ""}${slice?.resumeNote ? `\n\n${slice.resumeNote}` : ""}${budget}\n\n${replyLanguageInstruction(messages)}` };
-    const stepTools = left <= 1 || forceFallback || verifyPending ? [] : [...allTools, ...activated];
+    const stepTools = left <= 1 || forceFallback || verifyPending || toolsDegraded >= 2 ? [] : toolsDegraded === 1 ? [...tools] : [...allTools, ...activated];
     const thisStepVerifies = verifyPending;
     verifyPending = false;
     const role = pickRole({ step, finalStep: left <= 1, bigTask, lastTools, hasImages: (step === 0 && userPhotos) || sawScreenshot });
@@ -951,6 +955,12 @@ async function runLoopCore(
         // A rejected request mid-task (context too large after browser DOM
         // dumps, transient 5xx/429) must not kill the reply: compact the
         // transcript hard, rotate the model, and redo this step.
+        if ((res.status === 400 || res.status === 422) && stepTools.length && toolsDegraded < 2 && !signal.aborted) {
+          toolsDegraded++;
+          console.warn("[agentLoop] provider rejected request shape; retrying with", toolsDegraded === 1 ? "core tools only" : "no tools", detail.slice(0, 160));
+          step--;
+          continue;
+        }
         const retryable = [400, 408, 409, 413, 422, 425, 429].includes(res.status) || res.status >= 500;
         if (retryable && providerRetries < 2 && !signal.aborted) {
           providerRetries++;

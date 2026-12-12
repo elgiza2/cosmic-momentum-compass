@@ -44,6 +44,22 @@ describe("steerable execution", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(JSON.parse(fetcher.mock.calls[1][1].body).tools).toBeUndefined();
   });
+  it("recovers when the provider rejects the tool schema (400) by degrading tools", async () => {
+    vi.stubEnv("CEREBRAS_API_KEY", "test-only");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "invalid tool schema" }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "invalid tool schema" }), { status: 400 }))
+      .mockResolvedValueOnce(reply({ content: "Still here." }));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(runAgentLoop("Partner", [{ role: "user", content: "hi" }], () => {}, new AbortController().signal, async () => [], {
+      extras: [{ name: "show_card", def: { type: "function", function: { name: "show_card", parameters: { type: "object", properties: {} } } }, run: async () => "ok" }],
+    })).resolves.toBe("Still here.");
+    const bodies = fetcher.mock.calls.map((c: any) => JSON.parse(c[1].body));
+    expect(bodies[0].tools.length).toBeGreaterThan(4);
+    expect(bodies[1].tools.length).toBe(4);
+    expect(bodies[2].tools).toBeUndefined();
+  });
   it("recovers when the retry of an empty final step answers", async () => {
     vi.stubEnv("CEREBRAS_API_KEY", "test-only");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
@@ -72,7 +88,10 @@ describe("steerable execution", () => {
     const poll = vi.fn().mockResolvedValueOnce(["كلمني بالمصري يا صاحبي"]).mockResolvedValue([]);
     await runAgentLoop("Reply in English", [{ role: "user", content: "Hello" }], () => {}, new AbortController().signal, poll);
     const request = JSON.parse(fetcher.mock.calls[1][1].body);
-    expect(request.messages[0].content).toContain("MUST be Arabic, not English");
-    expect(request.messages[0].content).toContain("كلمني بالمصري يا صاحبي");
+    // The fixed system prefix stays pinned in messages[0]; the per-step
+    // reply-language instruction lives in the variable suffix, messages[1].
+    expect(request.messages[0].content).toBe("Reply in English");
+    expect(request.messages[1].content).toContain("MUST be Arabic, not English");
+    expect(request.messages[1].content).toContain("كلمني بالمصري يا صاحبي");
   });
 });
