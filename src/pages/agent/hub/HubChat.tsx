@@ -960,7 +960,6 @@ function WorkingStatus({ steps, state, ar, groupName, others }: {
     <span dir="auto" className="cx-working-text">
       {groupName && <b>{groupName}{others > 0 && <span className="cx-working-others"> +{others} {ar ? "آخرون" : "others"}</span>} </b>}
       <span key={label} className="cx-shimmer cx-label-swap">{label}</span>
-      <span className="cx-typing-dots" aria-hidden><i /><i /><i /></span>
     </span>
   );
 }
