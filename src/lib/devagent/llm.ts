@@ -27,7 +27,7 @@ export async function askModel(
   messages: LlmMessage[],
   timeoutMs = 0,
 ): Promise<string> {
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.CEYO_SUPABASE_URL) || process.env.VITE_SUPABASE_URL;
   if (!supabaseUrl) {
     lastModelError = "SUPABASE_URL missing";
     return "";
