@@ -56,7 +56,13 @@ export async function receiveTelegram(raw: unknown, token: string, origin: strin
   const preCheckout = parsed.data.pre_checkout_query;
   if (preCheckout) {
     const payload = parseStarsPayload(preCheckout.invoice_payload);
-    const ok = Boolean(payload) && preCheckout.currency === "XTR"
+    // The payer must be the account the invoice was issued for: approving a
+    // forwarded invoice would take Stars that successful_payment then cannot
+    // activate (identity mismatch), with no refund path.
+    const payer = payload && !preCheckout.from.is_bot
+      ? await loadIdentity(db, String(preCheckout.from.id)).catch(() => null)
+      : null;
+    const ok = Boolean(payload) && payer?.user_id === payload!.userId && preCheckout.currency === "XTR"
       && preCheckout.total_amount === starsOf(payload!.tier, payload!.interval);
     await telegramRequest(token, "answerPreCheckoutQuery", ok
       ? { pre_checkout_query_id: preCheckout.id, ok: true }
@@ -120,22 +126,29 @@ export async function receiveTelegram(raw: unknown, token: string, origin: strin
       if (!prior) {
         const identity = await loadIdentity(db, externalId).catch(() => null);
         if (identity && identity.user_id === payload.userId) {
-          await db.from("channel_deliveries").insert({ platform: "telegram", event_id: eventId, identity_id: identity.id, status: "completed" });
           const orderId = `ceyo_stars_${payment.telegram_payment_charge_id}`.slice(0, 120);
-          await db.from("payment_orders").insert({
+          // Checked, idempotent writes, delivery marked completed LAST: marking
+          // it first meant a failed subscription write left the user paid with
+          // no plan and every webhook retry skipped as already-processed.
+          // On failure return 503 so Telegram redelivers and this re-runs.
+          const order = await db.from("payment_orders").upsert({
             id: orderId, user_id: payload.userId, tier: payload.tier, interval: payload.interval,
             amount: payment.total_amount, currency: "XTR", usd_amount: null, discount_percent: 0,
             provider: "telegram_stars", method: "telegram_stars", purpose: "subscription",
             status: "paid", provider_ref: payment.telegram_payment_charge_id,
-          });
+          }, { onConflict: "id", ignoreDuplicates: true });
+          if (order.error) return new Response("Payment activation unavailable", { status: 503 });
           const periodEnd = payment.subscription_expiration_date
             ? new Date(payment.subscription_expiration_date * 1000)
             : new Date(Date.now() + (payload.interval === "yearly" ? 365 : 30) * 86400_000);
-          await db.from("subscriptions").upsert({
+          const sub = await db.from("subscriptions").upsert({
             user_id: payload.userId, plan: payload.tier, interval: payload.interval,
             provider: "telegram_stars", current_period_end: periodEnd.toISOString(),
             last_order_id: orderId, updated_at: new Date().toISOString(),
           }, { onConflict: "user_id" });
+          if (sub.error) return new Response("Payment activation unavailable", { status: 503 });
+          const done = await db.from("channel_deliveries").insert({ platform: "telegram", event_id: eventId, identity_id: identity.id, status: "completed" });
+          if (done.error) return new Response("Payment activation unavailable", { status: 503 });
           await notify(`تم الاشتراك ✅ أهلًا بيك في Ceyo ${TIER_LABEL[payload.tier]} ⭐`, mainKeyboard(true));
         }
       }
