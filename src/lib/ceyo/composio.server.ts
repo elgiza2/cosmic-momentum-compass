@@ -88,7 +88,17 @@ export async function listToolkits(now = Date.now()): Promise<ToolkitInfo[]> {
 export type ConnectedAccount = { id: string; app: string; label: string; status: string };
 export async function accounts(userId: string): Promise<ConnectedAccount[]> {
   const result = await composio(`/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=100`);
-  return (result.items || []).filter((a: any) => (a.user_id || a.entity_id) === userId).map((a: any) => ({ id: String(a.id), app: String(a.toolkit?.slug || a.appName || ""), label: String(a.alias || a.name || a.id), status: String(a.status) }));
+  // Strict owner match: an account is only ever shown/used when Composio
+  // says it belongs to this exact user (no inferred/fake connections).
+  return (result.items || [])
+    .filter((a: any) => (a.user_id || a.userId || a.entity_id) === userId)
+    .map((a: any) => ({
+      id: String(a.id),
+      app: toolkitSlug(String(a.toolkit?.slug || a.toolkit_slug || a.appName || "")),
+      label: String(a.data?.email || a.data?.name || a.alias || a.name || a.id),
+      status: String(a.status || "").toUpperCase(),
+    }))
+    .filter((a: ConnectedAccount) => a.id && a.app);
 }
 export async function ownedAccount(userId: string, accountId: string) {
   const account = (await accounts(userId)).find((a) => a.id === accountId);

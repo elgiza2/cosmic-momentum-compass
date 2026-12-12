@@ -68,11 +68,17 @@ export const sectionBySlug = (slug: string) => CONNECTOR_SECTIONS.find((s) => s.
 
 /** Section for one app: Composio tags first (source of truth), then the
  *  static catalogue category, then Business so nothing is lost. */
+const sectionCache = new WeakMap<Integration, ConnectorSection>();
 export function sectionOf(item: Integration): ConnectorSection {
+  const cached = sectionCache.get(item);
+  if (cached) return cached;
   const tags = new Set((item.categories || []).map((t) => t.trim().toLowerCase()));
+  let found: ConnectorSection | undefined;
   for (const section of CONNECTOR_SECTIONS)
-    if (section.tags.some((tag) => tags.has(tag))) return section;
-  return TAG_TO_SECTION.get((item.category || "").trim().toLowerCase()) || CONNECTOR_SECTIONS[CONNECTOR_SECTIONS.length - 1];
+    if (section.tags.some((tag) => tags.has(tag))) { found = section; break; }
+  found = found || TAG_TO_SECTION.get((item.category || "").trim().toLowerCase()) || CONNECTOR_SECTIONS[CONNECTOR_SECTIONS.length - 1];
+  sectionCache.set(item, found);
+  return found;
 }
 
 /** Well-known apps first, in roughly the order people look for them. */

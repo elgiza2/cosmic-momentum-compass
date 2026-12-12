@@ -318,9 +318,10 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: me } = await supabaseAdmin.auth.admin.getUserById(userId);
     const { isReadOnlyAction } = await import("./integrationPolicy");
-    const { resolvePermissions, actionAllowed } = await import("./integrationPermissions");
+    const { resolvePermissions, actionAllowed, actionDenied } = await import("./integrationPermissions");
     const readOnly = isReadOnlyAction(input.tool_slug);
     const perms = resolvePermissions(me.user?.app_metadata?.integration_permissions, account.app, me.user?.app_metadata?.auto_approve_apps);
+    if (actionDenied(perms, readOnly)) return JSON.stringify({ executed: false, denied: true, note: `The user denied ${readOnly ? "read" : "write"} permission for ${account.app} in Connectors settings. Do not retry; tell the user they can change it in Settings > Connectors.` });
     const always = actionAllowed(perms, readOnly);
     if (always) {
       const { executeAction } = await import("./composio.server");

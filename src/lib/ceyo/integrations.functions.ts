@@ -151,7 +151,7 @@ export const integrationPermissionSet = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({
     app: z.string().min(1).max(100),
     kind: z.enum(["read", "write", "background"]),
-    mode: z.enum(["allow", "ask"]),
+    mode: z.enum(["allow", "ask", "deny"]),
   }).parse(input))
   .handler(async ({ data }) => {
     const { authenticate } = await import("./auth.server");
