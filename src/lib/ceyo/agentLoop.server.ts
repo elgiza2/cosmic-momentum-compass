@@ -303,10 +303,14 @@ function withoutProviderExtras(body: string, providerName?: string): string {
     const { model, messages, tools, stream, temperature, max_tokens, tool_choice, reasoning_effort } = JSON.parse(body);
     // reasoning_effort is not portable: Mistral's medium/small accept only
     // none/high and GitHub's gpt-4.1 rejects the field outright, so sending
-    // "medium" 400s every request to those providers. Gemini/Groq/OpenRouter
-    // accept it.
+    // "medium" 400s every request to those providers. Meta Model API routes to
+    // heterogeneous models (DeepSeek/Gemini/GPT/Kimi/Qwen) with differing
+    // support, so it is dropped there too. Gemini/Groq/OpenRouter accept it.
     const keepReasoning = reasoning_effort && providerName !== "mistral" && providerName !== "github";
-    const sentTools = Array.isArray(tools) && tools.length ? (providerName === "gemini" ? geminiTools(tools) : tools) : undefined;
+    // Meta Model API gets the same sanitized tool schemas as Gemini: routed models
+    // reject the same JSON-schema keywords, and the placeholder property
+    // keeps no-argument tools valid everywhere. Tools + tool_choice pass.
+    const sentTools = Array.isArray(tools) && tools.length ? (providerName === "gemini" || providerName === "meta" ? geminiTools(tools) : tools) : undefined;
     return JSON.stringify({ model, messages, tools: sentTools, stream, temperature, max_tokens, tool_choice, ...(keepReasoning ? { reasoning_effort } : {}) });
   } catch { return body; }
 }
@@ -1022,7 +1026,7 @@ async function runLoopCore(
     try {
       res = opts.chatModel
         ? await (await import("./chatModel.server")).chatModelResponse(messages, stepTools, signal, chain, forceFallback, cardToolChoice)
-        : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || k.provider !== "coarena").length ? keys.filter((k) => typeof k === "string" || k.provider !== "coarena") : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), ...(cardToolChoice ? { tool_choice: cardToolChoice } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain);
+        : await cerebrasRequest(forceFallback ? (keys.filter((k) => typeof k === "string" || (k.provider !== "coarena" && k.name !== "meta")).length ? keys.filter((k) => typeof k === "string" || (k.provider !== "coarena" && k.name !== "meta")) : keys) : keys, JSON.stringify({ model: MODEL, messages: messages.map((m) => { const { metadata, ...rest } = m; return rest; }), ...(stepTools.length ? { tools: stepTools } : {}), ...(cardToolChoice ? { tool_choice: cardToolChoice } : {}), stream: true, reasoning_effort: "medium" }), signal, undefined, undefined, chain);
       if (!res.ok || !res.body) {
         const detail = (await res.text().catch(() => "")).slice(0, 300);
         console.error(`[agentLoop] provider ${res.status} step ${step} toolsUsed ${toolsUsed}: ${detail}`);

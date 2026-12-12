@@ -2,12 +2,31 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cerebrasRequest } from "./agentLoop.server";
 import type { CerebrasKey } from "@/lib/keys/cerebrasKey";
 
+const meta: CerebrasKey = { id: "env-meta", table: "env", api_key: "mr", failure_count: 0, provider: "compat", name: "meta", url: "https://api.meta.ai/v1/chat/completions", models: ["muse-spark-1.3-contributor"] };
 const gemini: CerebrasKey = { id: "env-gemini", table: "env", api_key: "g", failure_count: 0, provider: "compat", name: "gemini", url: "https://gemini.test/chat", models: ["g-1", "g-2"] };
 const groq: CerebrasKey = { id: "env-groq", table: "env", api_key: "q", failure_count: 0, provider: "compat", name: "groq", url: "https://groq.test/chat", models: ["q-1"] };
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("free provider failover", () => {
+  it("Meta Model API leads: tools + tool_choice sent sanitized, reasoning_effort kept, 429 falls through to next provider", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response("busy", { status: 429 }))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    const tools = [{ type: "function", function: { name: "show_card", strict: true, parameters: { type: "object", additionalProperties: false, properties: { kind: { type: "string", default: "hotel" } }, required: ["kind"] } } }];
+    const res = await cerebrasRequest([meta, gemini], JSON.stringify({ model: "x", messages: [], tools, tool_choice: { type: "function", function: { name: "show_card" } }, stream: true, reasoning_effort: "medium" }), new AbortController().signal);
+    expect(res.status).toBe(200);
+    expect(fetcher.mock.calls.map((c) => c[0])).toEqual(["https://api.meta.ai/v1/chat/completions", "https://gemini.test/chat"]);
+    const sent = fetcher.mock.calls.map((c) => JSON.parse(c[1].body));
+    expect(sent.map((b) => b.model)).toEqual(["muse-spark-1.3-contributor", "g-1"]);
+    expect(sent[0].reasoning_effort).toBe("medium");
+    expect(sent[0].tool_choice).toEqual({ type: "function", function: { name: "show_card" } });
+    expect(sent[0].tools[0].function.strict).toBeUndefined();
+    expect(sent[0].tools[0].function.parameters.additionalProperties).toBeUndefined();
+    expect(sent[0].tools[0].function.parameters.properties.kind).toEqual({ type: "string" });
+    expect(fetcher.mock.calls[0][1].headers.Authorization).toBe("Bearer mr");
+  });
   it("tries each model of a busy provider, then moves to the next provider at once", async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response("busy", { status: 429 }))
