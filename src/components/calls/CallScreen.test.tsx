@@ -120,19 +120,15 @@ describe("voice call mute", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
   });
 
-  it("toasts when the voice catalogue fails to load", async () => {
-    voice.choice = { voiceId: "", language: "en", loaded: false, error: "Voice selection timed out. Please retry.", reload: vi.fn() };
-    const screen = startVoice();
-    await waitFor(() => expect(toasts.error).toHaveBeenCalled());
-    expect(screen.getByRole("alert")).toBeTruthy();
-    expect(voice.start).not.toHaveBeenCalled();
-  });
-
-  it("toasts when the catalogue loads empty instead of waiting forever", async () => {
-    voice.choice = { voiceId: "", language: "en", loaded: true, reload: vi.fn() };
-    const screen = startVoice();
-    await waitFor(() => expect(toasts.error).toHaveBeenCalled());
-    expect(screen.getByRole("alert").textContent).toContain("No voice is available");
-    expect(voice.start).not.toHaveBeenCalled();
+  it("starts immediately with identity only — no voice-catalogue wait (Phase 4)", async () => {
+    voice.choice = { voiceId: "", language: "en", loaded: false, error: "catalogue down", reload: vi.fn() };
+    voice.start.mockResolvedValue(fakeCall());
+    startVoice();
+    await waitFor(() => expect(voice.start).toHaveBeenCalled());
+    const opts = voice.start.mock.calls[0][0];
+    expect(opts.botId).toBe("bot");
+    expect(opts).not.toHaveProperty("voiceId");
+    expect(opts).not.toHaveProperty("agentPrompt");
+    expect(toasts.error).not.toHaveBeenCalled();
   });
 });

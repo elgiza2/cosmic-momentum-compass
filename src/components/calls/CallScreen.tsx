@@ -1,9 +1,8 @@
 import { userErrorText } from "@/lib/errors";
-/** Instagram-style voice and video call screens with a draggable minimized bubble. Calls never write to the chat. */
+/** Instagram-style voice and video call screens with a draggable minimized bubble. Voice turns save live in the same chat (Phase 4). */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, PhoneOff, ChevronDown, Hand, Video, VideoOff, Volume2, SwitchCamera, ScreenShare, ScreenShareOff } from "lucide-react";
 import { BotAvatar } from "@/pages/agent/hub/HubParts";
-import { useVoiceChoice } from "@/pages/agent/hub/VoiceControls";
 import { type CallPhase, type RealtimeCall, type CallTurn } from "@/lib/livekit/livekitCall";
 import { sendCallFollowup } from "@/lib/calls/callFollowup";
 import { toast } from "sonner";
@@ -29,8 +28,8 @@ function useTimer(running: boolean) {
 
 function statusLabel(s: string, ar: boolean) {
   const map: Record<string, [string, string]> = {
-    connecting: ["جاري الاتصال…", "Calling…"], listening: ["بيسمعك", "Listening"], thinking: ["بيفكر…", "Thinking…"],
-    speaking: ["بيتكلم", "Speaking"], muted: ["الميكروفون مقفول", "Muted"], live: ["", ""], ended: ["انتهت المكالمة", "Call ended"],
+    connecting: ["جاري الاتصال", "Calling"], listening: ["بيسمعك", "Listening"], thinking: ["بيفكر", "Thinking"],
+    speaking: ["بيتكلم", "Speaking"], reconnecting: ["بيعيد الاتصال", "Reconnecting"], muted: ["الميكروفون مقفول", "Muted"], live: ["", ""], ended: ["انتهت المكالمة", "Call ended"],
   };
   return (map[s] || ["", ""])[ar ? 0 : 1];
 }
@@ -131,7 +130,8 @@ function Shell({ call, status, connected, minimized, children, controls, video, 
 // ---------- voice ----------
 function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }) {
   const ar = isAr();
-  const choice = useVoiceChoice(ar ? "ar" : "en", call.agent.id, call.agentIds, call.agent.voiceSettings || { voice: "Not set", language: "Auto", speed: 1 });
+  // Phase 4: the call starts immediately — voice/persona are resolved
+  // server-side from the bot row, so nothing waits on the voice catalogue.
   const [phase, setPhase] = useState<CallPhase | "ready">("connecting");
   const [error, setError] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
@@ -145,7 +145,12 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
   const followUp = () => {
     if (followedUp.current) return;
     followedUp.current = true;
-    void sendCallFollowup(call, turns.current, choice.language).catch(() => toast.error(ar ? "تعذّر إرسال رسالة بعد المكالمة" : "Could not send the call follow-up", { id: "call-followup-error" }));
+    const handle = live.current;
+    void sendCallFollowup(call, turns.current, handle?.language || (ar ? "ar" : "en"), {
+      callId: handle?.callId,
+      conversationId: handle?.conversationId,
+      durationSeconds: handle ? Math.round((Date.now() - handle.startedAt) / 1000) : undefined,
+    }).catch(() => toast.error(ar ? "تعذّر إرسال رسالة بعد المكالمة" : "Could not send the call follow-up", { id: "call-followup-error" }));
   };
 
   // A call tap must never be a silent no-op: every failure also toasts,
@@ -153,19 +158,13 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
   // minimized, or unstyled if a stylesheet chunk has not loaded yet.
   const toasted = useRef("");
   useEffect(() => {
-    const message = error || choice.error;
-    if (!message || toasted.current === message) return;
-    toasted.current = message;
-    toast.error(userErrorText(message), { id: "voice-call-error" });
-  }, [error, choice.error]);
+    if (!error || toasted.current === error) return;
+    toasted.current = error;
+    toast.error(userErrorText(error), { id: "voice-call-error" });
+  }, [error]);
 
   useEffect(() => {
     setLoadFailed(false);
-    if (!choice.voiceId) {
-      if (choice.error) setError(choice.error);
-      else if (choice.loaded) setError(ar ? "لا يوجد صوت متاح للمكالمة" : "No voice is available for calls right now");
-      return;
-    }
     let cancelled = false; let handle: RealtimeCall | null = null;
     const controller = new AbortController();
     connecting.current = controller;
@@ -173,12 +172,19 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
     // livekit-client is a separate chunk on purpose: it must not ride along
     // with the tap-critical CallHost chunk, and a failure to load it is
     // handled in-screen (with a real Retry) instead of failing the mount.
+    // preloadCall() warms it when the chat opens, so this is usually instant.
     import("@/lib/livekit/livekitCall")
       .then(({ startLivekitCall: start }) => {
         if (cancelled) return null;
+        let languageHint = "";
+        try { languageHint = localStorage.getItem("ceyo_language")?.replace(/^system$/, "") || navigator.language || ""; } catch { /* server decides */ }
         return start({
           signal: controller.signal,
-          voiceId: choice.voiceId, language: choice.language, agentName: call.agent.name, agentPrompt: call.agent.prompt || call.agent.description || "", reason: call.reason,
+          botId: call.agent.id,
+          conversationId: call.conversationId,
+          groupId: call.groupId,
+          reason: call.reason,
+          languageHint,
           onPhase: (p) => { if (!cancelled) { setPhase(p); if (p === "speaking") setError(""); } },
           onError: (m) => { if (!cancelled) { setError(userErrorText(m)); setPhase("ready"); live.current = null; } },
           onTurn: turn => { if (!cancelled) turns.current.push(turn); },
@@ -209,9 +215,9 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
         setPhase("ready");
       });
     return () => { cancelled = true; controller.abort(); handle?.end(); if (connecting.current === controller) connecting.current = null; if (live.current === handle) live.current = null; };
-  }, [choice.voiceId, choice.language, choice.loaded, choice.error, call.key, attempt]);
+  }, [call.key, attempt]);
 
-  const end = () => { connecting.current?.abort(); live.current?.end(); live.current = null; calls.end(); followUp(); };
+  const end = () => { connecting.current?.abort(); followUp(); live.current?.end(); live.current = null; calls.end(); };
   const endRef = useRef(end); endRef.current = end;
   useEffect(() => { const h = () => endRef.current(); window.addEventListener(NATIVE_HANGUP_EVENT, h); return () => window.removeEventListener(NATIVE_HANGUP_EVENT, h); }, []);
   // The mute toggle lives on the live call: tapping mute before the call
@@ -226,7 +232,7 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
   void minimized;
   return <FloatingVoice call={call} phase={phase} level={() => live.current?.level() ?? 0} muted={muted} onToggleMute={toggleMute} onEnd={end}>
     {needsTap && <button type="button" className="ig-float-note" onClick={async () => { if (await live.current?.resumeAudio()) setNeedsTap(false); }}><Volume2 size={14} />{ar ? "اضغط لتشغيل الصوت" : "Tap for sound"}</button>}
-    {(error || choice.error) && <button type="button" className="ig-float-note" data-error role="alert" onClick={() => { if (loadFailed) { window.location.reload(); return; } setError(""); choice.reload(); setAttempt((n) => n + 1); }}>{userErrorText(error || choice.error)} · {loadFailed ? (ar ? "إعادة تحميل" : "Reload") : (ar ? "حاول تاني" : "Retry")}</button>}
+    {error && <button type="button" className="ig-float-note" data-error role="alert" onClick={() => { if (loadFailed) { window.location.reload(); return; } setError(""); setAttempt((n) => n + 1); }}>{userErrorText(error)} · {loadFailed ? (ar ? "إعادة تحميل" : "Reload") : (ar ? "حاول تاني" : "Retry")}</button>}
   </FloatingVoice>;
 }
 
@@ -248,6 +254,7 @@ function FloatingVoice({ call, phase, level, muted, onToggleMute, onEnd, childre
     onPointerMove={(e) => { const d = drag.current; if (d) setPos(clamp(e.clientX - d.dx, e.clientY - d.dy)); }}
     onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
     <span className="ig-float-avatar"><span ref={ring} className="ig-float-ring" aria-hidden /><BotAvatar agent={call.agent} size={44} state={orbState(phase)} /></span>
+    <span className="ig-float-status" role="status">{muted ? statusLabel("muted", ar) : statusLabel(phase, ar) || (ar ? "مكالمة" : "Call")}</span>
     <button type="button" className="ig-float-end" style={{ background: "rgba(128,128,128,.4)" }} aria-label={muted ? (ar ? "فتح الميكروفون" : "Unmute") : (ar ? "كتم" : "Mute")} aria-pressed={muted} onClick={onToggleMute}>{muted ? <MicOff size={20} /> : <Mic size={20} />}</button>
     <button type="button" className="ig-float-end" aria-label={ar ? "إنهاء" : "End call"} onClick={onEnd}><PhoneOff size={20} /></button>
     {children && <div className="ig-float-notes">{children}</div>}
