@@ -271,6 +271,31 @@ const PARALLEL_SAFE = new Set(["find_person", "read_vault", "web_search", "news_
 /** Discovery tools whose identical calls are answered from this task's cache. */
 const CACHEABLE = new Set(["find_integration_tools", "list_connected_accounts", "code_outline"]);
 
+/** JSON-schema keywords Gemini's OpenAI-compatible layer rejects in tool parameters. */
+const GEMINI_SCHEMA_DROP = new Set(["$schema", "$id", "additionalProperties", "strict", "default", "examples", "deprecated", "readOnly", "writeOnly"]);
+function geminiToolSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(geminiToolSchema);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (!GEMINI_SCHEMA_DROP.has(k)) out[k] = geminiToolSchema(v);
+  }
+  return out;
+}
+/** Best-effort tool definitions for Gemini: sanitized schemas, and a placeholder
+ *  property for no-argument tools (empty `properties` 400s on some Gemini models). */
+function geminiTools(tools: unknown[]): unknown[] {
+  return tools.map((tool) => {
+    const t = geminiToolSchema(tool) as { function?: { parameters?: { type?: string; properties?: Record<string, unknown> } } };
+    const params = t?.function?.parameters;
+    if (params && (!params.properties || !Object.keys(params.properties).length)) {
+      params.type = "object";
+      params.properties = { _unused: { type: "string", description: "No arguments; leave empty." } };
+    }
+    return t;
+  });
+}
+
 /** Free providers reject unknown fields (Gemini 400s on some), so only keep the portable OpenAI ones. */
 function withoutProviderExtras(body: string, providerName?: string): string {
   try {
@@ -280,7 +305,8 @@ function withoutProviderExtras(body: string, providerName?: string): string {
     // "medium" 400s every request to those providers. Gemini/Groq/OpenRouter
     // accept it.
     const keepReasoning = reasoning_effort && providerName !== "mistral" && providerName !== "github";
-    return JSON.stringify({ model, messages, tools: Array.isArray(tools) && tools.length ? tools : undefined, stream, temperature, max_tokens, tool_choice, ...(keepReasoning ? { reasoning_effort } : {}) });
+    const sentTools = Array.isArray(tools) && tools.length ? (providerName === "gemini" ? geminiTools(tools) : tools) : undefined;
+    return JSON.stringify({ model, messages, tools: sentTools, stream, temperature, max_tokens, tool_choice, ...(keepReasoning ? { reasoning_effort } : {}) });
   } catch { return body; }
 }
 
@@ -443,6 +469,20 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
         : `Provider rejected all ${keys.length} available key(s). [provider ${res.status}: ${detail.slice(0, 160)}]`);
     }
     if (failure !== "rate_limit" && failure !== "temporary") return res;
+    // Rate-limited or down (429/5xx): jump to the next *different* provider
+    // (e.g. Cerebras → Gemini) instead of waiting out Retry-After while a
+    // healthy fallback sits later in the pool. Same-provider keys are never
+    // substituted to bypass that provider's limit — with no different
+    // provider left, the wait below still applies.
+    const groupOf = (k: string | CerebrasKey) => typeof k === "string" ? "cerebras" : k.provider === "compat" ? `compat:${k.name}` : k.provider ?? "cerebras";
+    const nextProvider = keys.findIndex((k, i) => i > keyCursor && groupOf(k) !== groupOf(key));
+    if (nextProvider > keyCursor) {
+      await res.body?.cancel().catch(() => {});
+      keyCursor = nextProvider;
+      modelCursor = 0;
+      cerebrasModelCursor = 0;
+      continue;
+    }
     await res.body?.cancel().catch(() => {});
     const wait = Math.min(after ? after * 1000 + 250 : 2000 * (attempt + 1), 30_000);
     if (waited + wait > maxWaitMs) throw new Error("I'm a bit overloaded right now, give me a minute and send it again.");

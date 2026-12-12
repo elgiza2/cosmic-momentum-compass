@@ -24,6 +24,51 @@ describe("free provider failover", () => {
     expect(sent[0].tools).toBeUndefined();
     expect(fetcher.mock.calls[2][1].headers.Authorization).toBe("Bearer q");
   });
+  it("Cerebras 429/402 rotate to Gemini instead of waiting or dying", async () => {
+    // 429: jump straight to the different provider, no Retry-After wait.
+    const limited = vi.fn()
+      .mockResolvedValueOnce(new Response("limit", { status: 429, headers: { "retry-after": "30" } }))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", limited);
+    const res = await cerebrasRequest(["cb1", "cb2", gemini], JSON.stringify({ model: "qwen-3.8-27b", messages: [] }), new AbortController().signal);
+    expect(res.status).toBe(200);
+    expect(limited.mock.calls.map((c) => c[0])).toEqual(["https://api.cerebras.ai/v1/chat/completions", "https://gemini.test/chat"]);
+    expect(JSON.parse(limited.mock.calls[1][1].body).model).toBe("g-1");
+    // 402 on every Cerebras key/model still lands on Gemini.
+    const dead = vi.fn()
+      .mockResolvedValueOnce(new Response("insufficient_quota", { status: 402 }))
+      .mockResolvedValueOnce(new Response("insufficient_quota", { status: 402 }))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", dead);
+    const res2 = await cerebrasRequest(["cb1", gemini], JSON.stringify({ model: "qwen-3.8-27b", messages: [] }), new AbortController().signal);
+    expect(res2.status).toBe(200);
+    expect(dead.mock.calls.at(-1)![0]).toBe("https://gemini.test/chat");
+  });
+  it("Gemini 429 tries its next model, then the next provider", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response("quota", { status: 429 }))
+      .mockResolvedValueOnce(new Response("quota", { status: 429 }))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    const res = await cerebrasRequest([gemini, groq], JSON.stringify({ model: "x", messages: [] }), new AbortController().signal);
+    expect(res.status).toBe(200);
+    expect(fetcher.mock.calls.map((c) => JSON.parse(c[1].body).model)).toEqual(["g-1", "g-2", "q-1"]);
+  });
+  it("sends tools to Gemini with sanitized schemas", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    const tools = [
+      { type: "function", function: { name: "web_search", strict: true, parameters: { type: "object", additionalProperties: false, properties: { query: { type: "string", default: "x" } }, required: ["query"] } } },
+      { type: "function", function: { name: "ping", parameters: { type: "object", properties: {} } } },
+    ];
+    await cerebrasRequest([gemini], JSON.stringify({ model: "x", messages: [], tools, stream: true }), new AbortController().signal);
+    const sent = JSON.parse(fetcher.mock.calls[0][1].body);
+    expect(sent.tools[0].function.strict).toBeUndefined();
+    expect(sent.tools[0].function.parameters.additionalProperties).toBeUndefined();
+    expect(sent.tools[0].function.parameters.properties.query).toEqual({ type: "string" });
+    expect(sent.tools[0].function.parameters.required).toEqual(["query"]);
+    expect(Object.keys(sent.tools[1].function.parameters.properties)).toEqual(["_unused"]);
+  });
   it("skips a provider whose key is rejected", async () => {
     // A rejected key fails every model on that provider, so it moves straight
     // to the next provider instead of retrying the same key per model.
