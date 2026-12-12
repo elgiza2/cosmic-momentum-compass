@@ -22,6 +22,8 @@ import { AttachMenu } from "../AttachMenu";
 import { HoldToRecord } from "../HoldToRecord";
 import { transcribeRecording } from "@/lib/audio/voiceClient";
 import "@/styles/ceyo.css";
+import "@/styles/chat-comfort.css";
+import { hasFinePointer, isMultiline, shouldSendOnEnter } from "../chatComfort";
 import "@/styles/people.css";
 
 function PersonAvatar({ person, size = 36 }: { person?: PersonInfo | null; size?: number }) {
@@ -229,6 +231,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
   const [uploading, setUploading] = useState(false);
   const [addingAll, setAddingAll] = useState(false);
   const [listening, setListening] = useState(false);
+  const [multiline, setMultiline] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
 
   const markVisibleRead = () => {
@@ -298,6 +301,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    setMultiline(isMultiline(el.scrollHeight));
   }, [text]);
 
   const isGroup = thread?.kind === "group";
@@ -526,7 +530,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
       {mentionMatches.length > 0 && <div className="cx-mentions" role="listbox">{mentionMatches.map((b) => <button type="button" role="option" key={b.id} onPointerDown={(e) => { e.preventDefault(); pickMention(b.name); }}><BotAvatar agent={bots.get(b.id)?.agent || botAgent(b)} size={26} /><span>{b.name}</span></button>)}</div>}
       {pending.length > 0 && <div className="cx-files">{pending.map((f, i) => <span key={`${f.name}-${i}`} className="cx-file-chip"><Paperclip size={13} /><span>{f.name}</span><button type="button" aria-label="Remove file" onClick={() => setPending((c) => c.filter((_, j) => j !== i))}><X size={13} /></button></span>)}</div>}
       <AIContentNotice />
-      <div className="cx-composer" data-listening={listening}>
+      <div className="cx-composer" data-listening={listening} data-multiline={multiline || undefined}>
         <AttachMenu ar={ar} disabled={blocked || uploading} label={ar ? "إرسال صورة أو ملف" : "Send photo or file"} accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" onFiles={(list) => setPending((c) => [...c, ...list].slice(0, 10))} />
         <textarea
           ref={textarea}
@@ -538,7 +542,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (mentionMatches.length && (e.key === "Enter" || e.key === "Tab")) { e.preventDefault(); pickMention(mentionMatches[0].name); return; }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && shouldSendOnEnter(hasFinePointer())) { e.preventDefault(); void send(); }
           }}
         />
         <HoldToRecord ar={ar} disabled={uploading || blocked || transcribing} onRecording={setListening} onRecorded={sendRecording} />
