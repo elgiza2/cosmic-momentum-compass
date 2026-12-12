@@ -331,6 +331,16 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     const request = checked(await supabaseAdmin.from("agent_action_requests").insert({ user_id: userId, conversation_id: ctx.conversationId, account_id: account.id, tool_slug: input.tool_slug, arguments: input.arguments as never }).select("id").single());
     return JSON.stringify({ type: "ceyo.widget", widget: "integration_approval", data: { id: request.id, app: account.app, account: account.label, action: input.tool_slug, arguments: input.arguments } });
   });
+  add("desktop_command", "Control the user's own computer via Ceyo Desktop (must be connected in Settings > Agent Computer). Commands: ping, system_info, screenshot, files_list run directly; open_app, mouse_click, keyboard_type, keyboard_key, shell, files_read need the user's approval card first (and approval on the computer). args examples: open_app {app}, mouse_click {x,y}, keyboard_type {text}, shell {command}, files_list {path}.", { command: str, args: { type: "object" } }, ["command"], async (args) => {
+    const input = z.object({ command: z.enum(["ping","system_info","screenshot","open_app","mouse_move","mouse_click","keyboard_type","keyboard_key","shell","files_list","files_read"]), args: z.record(z.unknown()).default({}) }).parse(args);
+    const { isDangerousDesktopCommand, runDesktopCommand } = await import("./desktop.server");
+    if (isDangerousDesktopCommand(input.command)) {
+      const { gateSiteAction } = await import("./actionApproval.server");
+      const gated = await gateSiteAction({ userId, conversationId: ctx.conversationId, botId: ctx.botId, kind: "desktop", host: "ceyo-desktop", summary: `Computer: ${input.command}`, payload: { command: input.command, args: input.args } });
+      if (gated) return gated;
+    }
+    return JSON.stringify(await runDesktopCommand(userId, input.command, input.args)).slice(0, 12000);
+  });
   add("wallet_overview", "Read the user's own crypto wallet: receive addresses per network and current balances. Never reveals keys.", {}, [], async () => {
     const { getOrCreateWallet, walletBalances } = await import("@/lib/wallet/wallet.server");
     const addresses = await getOrCreateWallet(userId);
