@@ -30,15 +30,22 @@ export interface CerebrasKey {
 }
 
 /**
- * Free OpenAI-compatible providers tried after CoArena and Cerebras, so one provider being
- * down, rate limited or out of quota moves the reply to the next one at once.
+ * OpenAI-compatible providers. Meta Model API is the PRIMARY provider (owner order
+ * 2026-12-12): its keys are tried before CoArena, Cerebras and the free
+ * providers, and every failure falls through to them. The rest are free
+ * fallbacks, so one provider being down, rate limited or out of quota moves
+ * the reply to the next one at once.
  * Keys come from `provider_api_keys` rows with this provider name, or from the env var.
  * Models can be overridden per provider with <NAME>_MODELS (comma separated).
- * Gemini leads with the flash-lite models: on the free tier they carry far
- * higher daily quotas than flash (500 vs 20 requests/day), so a quota-dead
- * Cerebras pool still gets answered instead of dying on the second model.
+ * Gemini leads the free ones with the flash-lite models: on the free tier they
+ * carry far higher daily quotas than flash (500 vs 20 requests/day), so a
+ * quota-dead pool still gets answered instead of dying on the second model.
  */
+export const PRIMARY_PROVIDER_NAME = "meta";
+export const META_URL = "https://api.meta.ai/v1/chat/completions";
+export const META_MODELS = ["muse-spark-1.3-contributor"] as const;
 export const FREE_PROVIDERS = [
+  { name: "meta", url: META_URL, env: "META_API_KEY", models: [...META_MODELS] },
   { name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", env: "GEMINI_API_KEY", models: ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] },
   { name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", env: "GROQ_API_KEY", models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] },
   { name: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", env: "OPENROUTER_API_KEY", models: ["openrouter/free"] },
@@ -85,7 +92,7 @@ export async function getFreeProviderKeys(supabase: SupabaseClient | null = admi
     // Env keys are the last fallback for this provider: they are reached when
     // every pool key failed (or is cooling down), instead of never being
     // tried because a pool row exists.
-    envKeys(p.env).forEach((api_key, i) => {
+    [...new Set([...envKeys(p.env), ...(p.name === "meta" ? envKeys("MODEL_API_KEY") : [])])].forEach((api_key, i) => {
       if (!seen.has(api_key)) out.push({ id: i ? `env-${p.name}-${i + 1}` : `env-${p.name}`, table: "env", api_key, failure_count: 0, ...base });
     });
   }
@@ -148,27 +155,29 @@ async function getCoarenaKeys(supabase: SupabaseClient | null): Promise<Cerebras
   return out;
 }
 
-/** Every usable key: CoArena first, then Cerebras least-recently-used first, then the free providers (Gemini first). */
+/** Every usable key: Meta Model API (primary) first, then CoArena, then Cerebras least-recently-used first, then the free providers (Gemini first). */
 export async function getCerebrasKeys(): Promise<CerebrasKey[]> {
   const supabase = adminClient();
   // Independent pool queries: run them together instead of serially delaying
   // every reply's first token by three round trips.
-  const [coarena, free, cerebras] = await Promise.all([
+  const [coarena, compat, cerebras] = await Promise.all([
     getCoarenaKeys(supabase).catch(() => [] as CerebrasKey[]),
     getFreeProviderKeys(supabase).catch(() => [] as CerebrasKey[]),
     getCerebrasOnlyKeys(supabase).catch(() => [] as CerebrasKey[]),
   ]);
-  return [...coarena, ...cerebras, ...free];
+  const primary = compat.filter((k) => k.name === PRIMARY_PROVIDER_NAME);
+  const free = compat.filter((k) => k.name !== PRIMARY_PROVIDER_NAME);
+  return [...primary, ...coarena, ...cerebras, ...free];
 }
 
-/** Fallback keys (no CoArena): Cerebras first, then the free providers — the independent backup used when the primary model returns nothing. */
+/** Fallback keys (no Meta Model API, no CoArena): Cerebras first, then the free providers — the independent backup used when the primary model returns nothing. */
 export async function getCerebrasFallbackKeys(): Promise<CerebrasKey[]> {
   const supabase = adminClient();
-  const [free, cerebras] = await Promise.all([
+  const [compat, cerebras] = await Promise.all([
     getFreeProviderKeys(supabase).catch(() => [] as CerebrasKey[]),
     getCerebrasOnlyKeys(supabase).catch(() => [] as CerebrasKey[]),
   ]);
-  return [...cerebras, ...free];
+  return [...cerebras, ...compat.filter((k) => k.name !== PRIMARY_PROVIDER_NAME)];
 }
 
 async function getCerebrasOnlyKeys(supabase: SupabaseClient | null): Promise<CerebrasKey[]> {

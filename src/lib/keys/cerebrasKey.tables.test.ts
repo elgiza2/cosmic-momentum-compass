@@ -62,9 +62,9 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_URL", "");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
   for (const name of [
-    "CEREBRAS_API_KEY", "COARENA_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY",
+    "CEREBRAS_API_KEY", "COARENA_API_KEY", "META_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY",
     "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "GITHUB_MODELS_TOKEN",
-    "GEMINI_MODELS", "GROQ_MODELS", "OPENROUTER_MODELS", "MISTRAL_MODELS", "GITHUB_MODELS",
+    "META_MODELS", "GEMINI_MODELS", "GROQ_MODELS", "OPENROUTER_MODELS", "MISTRAL_MODELS", "GITHUB_MODELS",
   ]) vi.stubEnv(name, "");
 });
 afterEach(() => {
@@ -81,8 +81,9 @@ describe("constants", () => {
     expect(CEREBRAS_BASE).toBe("https://api.cerebras.ai/v1");
     expect(CEREBRAS_MODELS).toEqual({ text: "qwen-3.8-27b", vision: "qwen-3.8-27b" });
   });
-  it("FREE_PROVIDERS lists five compat providers in order", () => {
+  it("FREE_PROVIDERS lists Meta Model API first, then the free compat providers", () => {
     expect(FREE_PROVIDERS.map((p) => p.name)).toEqual([
+      "meta",
       "gemini",
       "groq",
       "openrouter",
@@ -91,6 +92,7 @@ describe("constants", () => {
     ]);
   });
   it.each([
+    ["meta", "META_API_KEY", ["muse-spark-1.3-contributor"]],
     ["gemini", "GEMINI_API_KEY", ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]],
     ["groq", "GROQ_API_KEY", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]],
     ["openrouter", "OPENROUTER_API_KEY", ["openrouter/free"]],
@@ -185,21 +187,36 @@ describe("getCerebrasKeys / getCerebrasFallbackKeys / hasCerebrasKey — env onl
     ]);
     await expect(hasCerebrasKey()).resolves.toBe(true);
   });
-  it("puts CoArena first, then Cerebras, then Gemini/free providers", async () => {
+  it("puts Meta Model API first, then CoArena, Cerebras, then Gemini/free providers", async () => {
+    vi.stubEnv("META_API_KEY", "mr-key");
     vi.stubEnv("COARENA_API_KEY", "co-key");
     vi.stubEnv("GEMINI_API_KEY", "gemini-key");
     vi.stubEnv("CEREBRAS_API_KEY", "cb-key");
     const keys = await getCerebrasKeys();
-    expect(keys.map((k) => k.provider ?? "cerebras")).toEqual(["coarena", "cerebras", "compat"]);
-    expect(keys[0]).toMatchObject({ id: "env-coarena", provider: "coarena" });
-    expect(keys[1]).toMatchObject({ id: "env", table: "env" });
-    expect(keys[2]).toMatchObject({ id: "env-gemini", provider: "compat", name: "gemini", models: ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] });
+    expect(keys.map((k) => k.name ?? k.provider ?? "cerebras")).toEqual(["meta", "coarena", "cerebras", "gemini"]);
+    expect(keys[0]).toMatchObject({ id: "env-meta", provider: "compat", name: "meta", url: "https://api.meta.ai/v1/chat/completions", models: ["muse-spark-1.3-contributor"] });
+    expect(keys[1]).toMatchObject({ id: "env-coarena", provider: "coarena" });
+    expect(keys[2]).toMatchObject({ id: "env", table: "env" });
+    expect(keys[3]).toMatchObject({ id: "env-gemini", provider: "compat", name: "gemini", models: ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"] });
   });
-  it("the fallback chain skips CoArena", async () => {
+  it("a Meta Model API pool row leads the rotation", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://db.example");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    fixture.rows = [
+      { id: "mr1", api_key: "db-meta", provider: "meta", status: "active", cooldown_until: null, failure_count: 0 },
+      { id: "co1", api_key: "db-coarena", provider: "coarena", status: "active", cooldown_until: null, failure_count: 0 },
+    ];
+    const keys = await getCerebrasKeys();
+    expect(keys.map((k) => k.id)).toEqual(["mr1", "co1"]);
+    expect(keys[0]).toMatchObject({ table: "provider_api_keys", name: "meta" });
+  });
+  it("the fallback chain skips Meta Model API and CoArena", async () => {
+    vi.stubEnv("META_API_KEY", "mr-key");
     vi.stubEnv("COARENA_API_KEY", "co-key");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
     vi.stubEnv("CEREBRAS_API_KEY", "cb-key");
     const keys = await getCerebrasFallbackKeys();
-    expect(keys.map((k) => k.provider ?? "cerebras")).toEqual(["cerebras"]);
+    expect(keys.map((k) => k.name ?? k.provider ?? "cerebras")).toEqual(["cerebras", "gemini"]);
   });
   it("a CoArena env key comes after pool keys, not instead of them", async () => {
     vi.stubEnv("SUPABASE_URL", "https://db.example");
