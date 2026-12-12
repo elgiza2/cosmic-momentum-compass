@@ -100,7 +100,10 @@ export async function signInWithTelegram(): Promise<{ ok: boolean; error?: strin
       openBotForLogin();
       return { ok: false, error: isInsideTelegram() ? "no_init_data" : "not_in_telegram" };
     }
-    const resp = await fetch(ENDPOINT, {
+    // Telegram version only: on telegram.ceyo.si use our own initData auth
+    // (auto-registration); other hosts keep the legacy endpoint untouched.
+    const onTelegramHost = typeof window !== "undefined" && window.location.hostname === "telegram.ceyo.si";
+    const resp = await fetch(onTelegramHost ? "/api/public/channels/telegram-auth" : ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
