@@ -3,14 +3,17 @@ import type { AgentColor } from "@/lib/agentsky/client";
 
 export type BotShape = { id: string; clip?: string; radius?: string; character?: boolean; defaultHex: string };
 
-/** Owner order 2026-12-12: keep only the round bot, delete the other old
- *  shapes, and add three new full animated characters (owl, panda, astronaut) — v2, cat/robot/sprite rejected. */
+/** Owner order 2026-12-12: keep only the round bot plus three premium
+ *  plush mascots (Nova, Boba, Sprout) — v3; owl/panda/astro rejected. */
 export const BOT_SHAPES: BotShape[] = [
   { id: "cloud", radius: "58% 52% 46% 54% / 60% 58% 44% 46%", defaultHex: "#ffffff" },
-  { id: "owl", character: true, defaultHex: "#14b8a6" },
-  { id: "panda", character: true, defaultHex: "#3a3f4d" },
-  { id: "astro", character: true, defaultHex: "#1484ff" },
+  { id: "nova", character: true, defaultHex: "#8a55ff" },
+  { id: "boba", character: true, defaultHex: "#d99a55" },
+  { id: "sprout", character: true, defaultHex: "#3ecf9b" },
 ];
+
+/** Rejected v2 characters map to their closest v3 mascot. */
+const LEGACY_CHARACTER: Record<string, string> = { owl: "sprout", panda: "boba", astro: "nova" };
 
 export function isCharacterShape(id: string): boolean {
   return BOT_SHAPES.some((shape) => shape.id === id && shape.character);
@@ -19,7 +22,8 @@ export function isCharacterShape(id: string): boolean {
 /** Every removed/legacy shape (heart, ghost, bolt, ba-* experiment, …)
  *  falls back to the round bot, so existing saved bots never break. */
 export function normalizeBotShape(id: string): string {
-  return BOT_SHAPES.some((shape) => shape.id === id) ? id : "cloud";
+  if (BOT_SHAPES.some((shape) => shape.id === id)) return id;
+  return LEGACY_CHARACTER[id] || "cloud";
 }
 
 export const BOT_COLORS: { hex: string; agent: AgentColor }[] = [
