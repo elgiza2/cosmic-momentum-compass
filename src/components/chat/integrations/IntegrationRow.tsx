@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
 import type { Integration } from "@/lib/integrationsData";
 
@@ -43,38 +43,133 @@ const DOMAIN_OVERRIDES: Record<string, string> = {
   humanitix: "humanitix.com", open_table: "opentable.com",
 };
 
+/** Brands whose app icon carries its own filled background (Facebook blue,
+ *  Instagram gradient, Spotify black…). These must fill the whole tile
+ *  edge-to-edge — no white tile, no frame, no padding (owner Dec 12 02:29).
+ *  Unknown apps are detected at runtime by corner-sampling the loaded logo
+ *  (see probeFullBleed) and cached. */
+const FULL_BLEED_SLUGS = new Set([
+  "facebook", "instagram", "spotify", "whatsapp", "telegram", "discord", "youtube", "tiktok",
+  "snapchat", "pinterest", "twitter", "reddit", "twitch", "threads", "messenger", "linkedin",
+  "google_maps", "google_photos", "google_play", "chrome", "firefox", "opera", "brave", "edge",
+  "netflix", "hulu", "disney_plus", "apple_music", "soundcloud", "vimeo", "dailymotion",
+  "microsoft_teams", "skype", "viber", "signal", "line", "wechat", "kakao", "vk",
+  "eight_sleep", "withings", "fitbit", "strava", "myfitnesspal", "headspace", "calm",
+  "uber", "lyft", "airbnb", "booking_com", "expedia", "doordash", "ubereats", "deliveroo",
+  "amazon", "ebay", "etsy", "walmart", "target", "best_buy", "ikea", "nike", "adidas",
+  "paypal", "venmo", "cash_app", "coinbase", "binance", "robinhood", "revolut", "wise",
+  "dropbox", "box", "evernote", "todoist", "trello", "asana", "monday", "clickup", "miro",
+  "figma", "canva", "adobe", "photoshop", "illustrator", "premiere_pro", "after_effects",
+  "github", "gitlab", "docker", "kubernetes", "aws", "azure", "google_cloud", "firebase",
+  "openai", "anthropic", "perplexityai", "hugging_face", "replicate", "elevenlabs",
+  "salesforce", "hubspot", "zendesk", "intercom", "freshdesk", "pipedrive", "zoho",
+  "shopify", "wordpress", "webflow", "wix", "squarespace", "mailchimp", "sendgrid", "twilio",
+  "zoom", "calendly", "typeform", "zapier", "make", "airtable", "linear", "jira", "confluence",
+  "notion", "slack", "outlook", "microsoft_outlook", "onedrive", "sharepoint",
+  "open_table", "opentable", "yelp", "tripadvisor", "duolingo", "quizlet", "coursera", "udemy",
+  "steam", "epic_games", "playstation", "xbox", "nintendo", "roblox", "minecraft",
+  "meta_ads", "google_ads", "google_analytics", "tiktok_ads", "snapchat_ads",
+]);
+const appSlugOf = (item: Integration) => (item.app || item.id || "").toLowerCase();
+export const isFullBleedBrand = (item: Integration) => FULL_BLEED_SLUGS.has(appSlugOf(item));
+/** Favicon services return the square app icon itself — always full-bleed. */
+const isFaviconSource = (src: string) => /google\.com\/s2\/favicons|duckduckgo\.com\/ip3|unavatar\.io/.test(src);
+
 function logoSources(item: Integration): string[] {
-  const out: string[] = [];
-  const appSlug = (item.app || item.id || "").toLowerCase();
-  if (item.logoUrl && !PLACEHOLDER_LOGO_SLUGS.has(appSlug)) out.push(item.logoUrl);
+  const appSlug = appSlugOf(item);
+  const composio = item.logoUrl && !PLACEHOLDER_LOGO_SLUGS.has(appSlug) ? item.logoUrl : "";
   const slug = SIMPLE_ICON_ALIASES[appSlug] || (item.pipedreamSlug || item.app || item.id)
     .toLowerCase()
     .replace(/[_\s]+/g, "")
     .replace(/[^a-z0-9-]/g, "");
-  if (slug) out.push(`https://cdn.simpleicons.org/${slug}`);
+  const simple = slug ? `https://cdn.simpleicons.org/${slug}` : "";
   const domain = item.domain || DOMAIN_OVERRIDES[appSlug];
-  if (domain) {
-    out.push(`https://www.google.com/s2/favicons?domain=${domain}&sz=128`);
-    out.push(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
-    out.push(`https://unavatar.io/${domain}?fallback=false`);
-  }
-  return [...new Set(out)];
+  const favicons = domain ? [
+    `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
+    `https://icons.duckduckgo.com/ip3/${domain}.ico`,
+    `https://unavatar.io/${domain}?fallback=false`,
+  ] : [];
+  // One preferred source first; fallbacks fire only on error (no parallel
+  // probes). Full-bleed brands prefer the square app icon (favicon) so the
+  // tile is covered edge-to-edge; glyph brands prefer the catalogue logo.
+  const ordered = isFullBleedBrand(item)
+    ? [...favicons, composio, simple]
+    : [composio, simple, ...favicons];
+  return [...new Set(ordered.filter(Boolean))];
 }
 
 /** Remember which source worked per app so rows don't flicker through
- *  404s on every visit (module cache + localStorage). */
+ *  404s on every visit (module cache + localStorage). Writes are batched:
+ *  one localStorage write per burst, not one per icon (scroll lag). */
 const logoCache = new Map<string, string>();
+const bleedCache = new Map<string, boolean>();
 try {
   const saved = JSON.parse(localStorage.getItem("ceyo-logo-cache") || "{}") as Record<string, string>;
   for (const [k, v] of Object.entries(saved)) logoCache.set(k, v);
+  const bleed = JSON.parse(localStorage.getItem("ceyo-logo-bleed") || "{}") as Record<string, boolean>;
+  for (const [k, v] of Object.entries(bleed)) bleedCache.set(k, v);
 } catch { /* private mode */ }
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+function persistLogoCaches() {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try {
+      localStorage.setItem("ceyo-logo-cache", JSON.stringify(Object.fromEntries([...logoCache].slice(-400))));
+      localStorage.setItem("ceyo-logo-bleed", JSON.stringify(Object.fromEntries([...bleedCache].slice(-400))));
+    } catch { /* full */ }
+  }, 800);
+}
 function rememberLogo(app: string, src: string) {
   if (logoCache.get(app) === src) return;
   logoCache.set(app, src);
-  try { localStorage.setItem("ceyo-logo-cache", JSON.stringify(Object.fromEntries([...logoCache].slice(-400)))); } catch { /* full */ }
+  persistLogoCaches();
 }
 
-export function IntegrationLogo({ item, size = 40 }: { item: Integration; size?: number }) {
+/** Corner-sample a loaded logo (idle, one at a time) to learn whether it
+ *  has its own filled background. Opaque, uniform, non-white corners =
+ *  full-bleed. CORS-tainted images simply stay padded. */
+const probeQueue: { app: string; src: string; done: (bleed: boolean) => void }[] = [];
+let probing = false;
+function runProbeQueue() {
+  if (probing) return;
+  const job = probeQueue.shift();
+  if (!job) return;
+  probing = true;
+  const finish = (bleed: boolean | null) => {
+    probing = false;
+    if (bleed !== null) { bleedCache.set(job.app, bleed); persistLogoCaches(); job.done(bleed); }
+    const next = () => runProbeQueue();
+    if ("requestIdleCallback" in window) (window as any).requestIdleCallback(next, { timeout: 500 });
+    else setTimeout(next, 30);
+  };
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 24;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return finish(null);
+      ctx.drawImage(img, 0, 0, 24, 24);
+      const pts = [[2, 2], [21, 2], [2, 21], [21, 21]].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data);
+      if (pts.some((d) => d[3] < 200)) return finish(false);
+      const avg = [0, 1, 2].map((i) => pts.reduce((a, d) => a + d[i], 0) / 4);
+      const uniform = pts.every((d) => Math.abs(d[0] - avg[0]) < 42 && Math.abs(d[1] - avg[1]) < 42 && Math.abs(d[2] - avg[2]) < 42);
+      const nearWhite = avg.every((v) => v > 238);
+      finish(uniform && !nearWhite);
+    } catch { finish(null); }
+  };
+  img.onerror = () => finish(null);
+  img.src = job.src;
+}
+function probeFullBleed(app: string, src: string, done: (bleed: boolean) => void) {
+  if (bleedCache.has(app) || probeQueue.some((j) => j.app === app)) return;
+  probeQueue.push({ app, src, done });
+  runProbeQueue();
+}
+
+export const IntegrationLogo = memo(function IntegrationLogo({ item, size = 40 }: { item: Integration; size?: number }) {
   const sources = useMemo(() => {
     const all = logoSources(item);
     const cached = logoCache.get(item.app);
@@ -82,35 +177,48 @@ export function IntegrationLogo({ item, size = 40 }: { item: Integration; size?:
   }, [item]);
   const [idx, setIdx] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [probedBleed, setProbedBleed] = useState<boolean | undefined>(() => bleedCache.get(item.app));
   const src = sources[idx];
+  const bleed = !!src && (isFullBleedBrand(item) || isFaviconSource(src) || probedBleed === true);
+  useEffect(() => { setIdx(0); setLoaded(false); }, [item.app]);
 
   return (
     <span
       className="relative inline-flex shrink-0 items-center justify-center overflow-hidden"
-      style={{ width: size, height: size, background: "#fff", borderRadius: Math.round(size * 0.28), boxShadow: "inset 0 0 0 1px rgba(0,0,0,.06)" }}
+      data-full-bleed={bleed || undefined}
+      style={{
+        width: size, height: size,
+        background: bleed ? "transparent" : "#fff",
+        borderRadius: Math.round(size * 0.28),
+        boxShadow: bleed ? "none" : "inset 0 0 0 1px rgba(0,0,0,.06)",
+      }}
     >
-      {!loaded && <span className="text-sm font-semibold" style={{ color: "#1c1c1e" }} aria-hidden="true">{item.name.slice(0, 1)}</span>}
+      {!loaded && <span className="text-sm font-semibold" style={{ color: bleed ? "#a8a49c" : "#1c1c1e" }} aria-hidden="true">{item.name.slice(0, 1)}</span>}
       {src && (
         <img
           src={src}
           alt={item.name}
           loading="lazy"
           decoding="async"
-          className="absolute object-contain"
-          style={{ width: size * 0.78, height: size * 0.78, background: "transparent", opacity: loaded ? 1 : 0 }}
+          fetchPriority="low"
+          className="absolute"
+          style={bleed
+            ? { inset: 0, width: "100%", height: "100%", objectFit: "cover", background: "transparent", opacity: loaded ? 1 : 0 }
+            : { width: size * 0.78, height: size * 0.78, objectFit: "contain", background: "transparent", opacity: loaded ? 1 : 0 }}
           onLoad={(e) => {
             // Tiny placeholder images "load" fine; reject them so the
             // next fallback (real brand mark) gets its chance.
             const img = e.currentTarget;
             if (img.naturalWidth > 0 && img.naturalWidth <= 16 && idx < sources.length - 1) { setIdx(idx + 1); return; }
             setLoaded(true); rememberLogo(item.app, src);
+            if (!bleed && probedBleed === undefined) probeFullBleed(item.app, src, setProbedBleed);
           }}
           onError={() => { setLoaded(false); setIdx((i) => i + 1); }}
         />
       )}
     </span>
   );
-}
+});
 
 interface RowProps {
   item: Integration;
