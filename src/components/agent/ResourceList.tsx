@@ -8,6 +8,7 @@ import { loadArtifact } from "@/lib/computer/artifactClient";
 import { routineState, routineRecurrenceText } from "@/lib/ceyo/routineStatus";
 import { isMediaFile } from "@/lib/previewKind";
 import { loadPreviewFile, textToObjectUrl } from "@/lib/previewFile";
+import { debounced } from "@/lib/realtimeGuard";
 import { MediaLightbox } from "@/components/agent/MediaLightbox";
 
 export function ResourceList({ kind, query = "", botId, primary = false }: { kind: "files" | "routines"; query?: string; botId?: string; primary?: boolean }) {
@@ -32,7 +33,7 @@ export function ResourceList({ kind, query = "", botId, primary = false }: { kin
     const ownFiles = (q: any) => !botId ? q : primary ? q.or(`bot_id.eq.${botId},bot_id.is.null`) : q.eq("bot_id", botId);
     if (kind === "files") request = ownFiles(request);
     if (kind === "routines" && botId) {
-      const { data, error: convError } = await db.from("conversations").select("id").eq("bot_id", botId);
+      const { data, error: convError } = await db.from("conversations").select("id").eq("bot_id", botId).order("updated_at", { ascending: false }).limit(500);
       if (convError) { setError(convError.message); setLoading(false); return; }
       request = request.in("conversation_id", (data || []).map((c: any) => c.id));
     }
@@ -47,9 +48,19 @@ export function ResourceList({ kind, query = "", botId, primary = false }: { kin
   useEffect(() => { void refresh(); }, [kind, botId, primary]);
   useEffect(() => {
     if (kind !== "routines") return;
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    const channel = supabase.channel(`routine-list:${botId || "all"}`).on("postgres_changes", { event: "*", schema: "public", table: "agent_routines" }, () => void refresh()).subscribe();
-    return () => { clearInterval(timer); void supabase.removeChannel(channel); };
+    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 30_000);
+    // Owner-filtered subscription (was: every routine change RLS let through)
+    // with burst-coalesced refetch.
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let alive = true;
+    const refreshSoon = debounced(() => void refresh(), 400, 2_000);
+    void import("@/lib/cachedUser").then(({ getCachedUser }) => getCachedUser()).then((user) => {
+      if (!alive || !user) return;
+      channel = supabase.channel(`routine-list:${user.id}:${botId || "all"}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "agent_routines", filter: `user_id=eq.${user.id}` }, refreshSoon)
+        .subscribe();
+    }).catch(() => {});
+    return () => { alive = false; refreshSoon.cancel(); clearInterval(timer); if (channel) void supabase.removeChannel(channel); };
   }, [kind, botId, primary]);
   const toggleRoutine = async (row: any) => {
     if (pendingRef.current) return;
