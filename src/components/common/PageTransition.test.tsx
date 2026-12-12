@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { Location } from "react-router-dom";
-import PageTransition from "./PageTransition";
+import PageTransition, { navSlideOffset } from "./PageTransition";
 import { readPageState, writePageState } from "@/lib/pageStateCache";
 
 const auth = vi.hoisted(() => ({ userId: "owner-a" as string | null }));
@@ -39,5 +39,25 @@ describe("page scroll retention", () => {
     auth.userId = null;
     view.unmount();
     expect(readPageState("owner-a", "/settings")).toBeNull();
+  });
+});
+describe("clean navigation direction", () => {
+  it("forward slides from the end side, back from the start side, RTL flips", () => {
+    expect(navSlideOffset("PUSH")).toBe(14);
+    expect(navSlideOffset("REPLACE")).toBe(14);
+    expect(navSlideOffset("POP")).toBe(-14);
+    expect(navSlideOffset("PUSH", true)).toBe(-14);
+    expect(navSlideOffset("POP", true)).toBe(14);
+  });
+  it("animates the wrapper on page change, not on first paint", () => {
+    const animate = vi.fn();
+    // jsdom has no WAAPI; stub it on the prototype for this test.
+    (HTMLElement.prototype as any).animate = animate;
+    const view = render(<PageTransition location={location} navType="PUSH"><div /></PageTransition>);
+    expect(animate).not.toHaveBeenCalled();
+    view.rerender(<PageTransition location={{ ...location, pathname: "/settings/apps" }} navType="PUSH"><div /></PageTransition>);
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.calls[0][0][0].transform).toContain("14px");
+    delete (HTMLElement.prototype as any).animate;
   });
 });
