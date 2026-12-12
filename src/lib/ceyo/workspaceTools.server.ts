@@ -12,7 +12,7 @@ import { extraTools } from "./extraTools.server";
 import { apifyTools } from "./apifyTools.server";
 import { redactSecrets } from "@/lib/secrets";
 
-export type Context = { db: SupabaseClient; userId: string; botId: string | null; conversationId: string; primary: boolean; emit: (e: LoopEvent) => void; signal: AbortSignal; poll: () => Promise<string[]>; delegation?: boolean; origin?: string; timeZone?: string };
+export type Context = { db: SupabaseClient; userId: string; botId: string | null; conversationId: string; primary: boolean; emit: (e: LoopEvent) => void; signal: AbortSignal; poll: () => Promise<string[]>; delegation?: boolean; origin?: string; timeZone?: string; /** Unattended run (routine/background job): per-app background permission applies. */ background?: boolean };
 const str = { type: "string" };
 const checked = (r: any) => { if (r.error) throw new Error(r.error.message); return r.data; };
 // Memory kinds, same vocabulary as the BotBrain memory bank (BotBrain.tsx):
@@ -318,11 +318,13 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: me } = await supabaseAdmin.auth.admin.getUserById(userId);
     const { isReadOnlyAction } = await import("./integrationPolicy");
-    const { resolvePermissions, actionAllowed, actionDenied } = await import("./integrationPermissions");
+    const { resolvePermissions, actionAllowed, actionDenied, backgroundGate } = await import("./integrationPermissions");
     const readOnly = isReadOnlyAction(input.tool_slug);
     const perms = resolvePermissions(me.user?.app_metadata?.integration_permissions, account.app, me.user?.app_metadata?.auto_approve_apps);
     if (actionDenied(perms, readOnly)) return JSON.stringify({ executed: false, denied: true, note: `The user denied ${readOnly ? "read" : "write"} permission for ${account.app} in Connectors settings. Do not retry; tell the user they can change it in Settings > Connectors.` });
-    const always = actionAllowed(perms, readOnly);
+    const bgGate = backgroundGate(perms, Boolean(ctx.background));
+    if (bgGate === "deny") return JSON.stringify({ executed: false, denied: true, note: `The user denied background permission for ${account.app} in Connectors settings, so unattended runs cannot use it. Do not retry.` });
+    const always = bgGate === "run" && actionAllowed(perms, readOnly);
     if (always) {
       const { executeAction } = await import("./composio.server");
       const result = await executeAction(userId, { account_id: account.id, tool_slug: input.tool_slug, arguments: input.arguments });

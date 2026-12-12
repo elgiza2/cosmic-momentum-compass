@@ -408,6 +408,7 @@ export async function cerebrasRequest(keys: (string | CerebrasKey)[], rawBody: s
       continue;
     }
     fetchCtl.done();
+    if (!res) throw new Error("fetch failed: empty provider response");
     if (res.ok) {
       // Key bookkeeping must never stall a reply: a slow pool write is fire-and-forget.
       if (typeof key !== "string") void markCerebrasUse(key).catch(() => {});
@@ -995,6 +996,15 @@ async function runLoopCore(
         else console.warn("chargeUsage failed; continuing the reply", (error as Error)?.message);
       }
     }
+    // Verification is a quality pass, never a new way for a finished reply
+    // to die: any provider failure on that step returns the intercepted
+    // draft. Checked before degrade/retry below — a step-- retry would lose
+    // thisStepVerifies and could kill (or duplicate) the completed answer.
+    const verifyDraftFallback = (): LoopSliceOutcome => {
+      if (!verifyDraftSliced) return doneOutcome(answer);
+      emit({ id: `${turn}-${step}-verify-draft`, type: "agent.message", parts: [{ type: "text", text: verifyDraft, stream_id: `${turn}-${step}-verify-draft` }] });
+      return doneOutcome((answer ? `${answer}\n\n` : "") + verifyDraft);
+    };
     let res: Response;
     try {
       res = opts.chatModel
@@ -1003,6 +1013,7 @@ async function runLoopCore(
       if (!res.ok || !res.body) {
         const detail = (await res.text().catch(() => "")).slice(0, 300);
         console.error(`[agentLoop] provider ${res.status} step ${step} toolsUsed ${toolsUsed}: ${detail}`);
+        if (thisStepVerifies && verifyDraft && !signal.aborted) return verifyDraftFallback();
         // A rejected request mid-task (context too large after browser DOM
         // dumps, transient 5xx/429) must not kill the reply: compact the
         // transcript hard, rotate the model, and redo this step.
@@ -1059,9 +1070,7 @@ async function runLoopCore(
       // the intercepted draft is already a complete answer.
       if (thisStepVerifies && verifyDraft && !signal.aborted) {
         console.warn("Verification step failed; returning the unverified draft", error);
-        if (!verifyDraftSliced) return doneOutcome(answer);
-        emit({ id: `${turn}-${step}-verify-draft`, type: "agent.message", parts: [{ type: "text", text: verifyDraft, stream_id: `${turn}-${step}-verify-draft` }] });
-        return doneOutcome((answer ? `${answer}\n\n` : "") + verifyDraft);
+        return verifyDraftFallback();
       }
       throw error;
     }

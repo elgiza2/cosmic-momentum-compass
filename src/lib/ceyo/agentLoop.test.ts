@@ -88,10 +88,13 @@ describe("steerable execution", () => {
     const poll = vi.fn().mockResolvedValueOnce(["كلمني بالمصري يا صاحبي"]).mockResolvedValue([]);
     await runAgentLoop("Reply in English", [{ role: "user", content: "Hello" }], () => {}, new AbortController().signal, poll);
     const request = JSON.parse(fetcher.mock.calls[1][1].body);
-    // The fixed system prefix stays pinned in messages[0]; the per-step
-    // reply-language instruction lives in the variable suffix, messages[1].
-    expect(request.messages[0].content).toBe("Reply in English");
-    expect(request.messages[1].content).toContain("MUST be Arabic, not English");
-    expect(request.messages[1].content).toContain("كلمني بالمصري يا صاحبي");
+    // Internally the fixed prefix is pinned and the reply-language suffix is
+    // rewritten per step; on the wire normalizeProviderBody merges all
+    // system messages into ONE leading system message (providers 400 on a
+    // system message anywhere else), fixed prefix first.
+    expect(request.messages.filter((m: any) => m.role === "system")).toHaveLength(1);
+    expect(request.messages[0].content.startsWith("Reply in English")).toBe(true);
+    expect(request.messages[0].content).toContain("MUST be Arabic, not English");
+    expect(request.messages[0].content).toContain("كلمني بالمصري يا صاحبي");
   });
 });

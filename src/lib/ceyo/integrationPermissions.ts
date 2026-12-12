@@ -33,3 +33,13 @@ export function actionDenied(perms: AppPermissions, readOnly: boolean): boolean 
 export function actionAllowed(perms: AppPermissions, readOnly: boolean): boolean {
   return (readOnly ? perms.read : perms.write) === "allow";
 }
+
+/** Background gate (routines / background jobs, user not present): the
+ *  per-app background permission was stored and shown in Connectors settings
+ *  but never enforced, so "deny" still let unattended runs use the app.
+ *  deny = block outright; ask = never run unattended, approval card first;
+ *  allow (or interactive chat) = no extra gate beyond read/write. */
+export function backgroundGate(perms: AppPermissions, isBackground: boolean): "run" | "ask" | "deny" {
+  if (!isBackground || perms.background === "allow") return "run";
+  return perms.background;
+}

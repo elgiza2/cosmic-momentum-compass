@@ -221,7 +221,7 @@ async function runJobSlice(db: Db, job: JobRow, origin?: string): Promise<string
     const tools = workspaceTools({
       db, userId: job.user_id, botId: job.bot_id, conversationId: job.conversation_id,
       primary: Boolean(job.bot_id) && profile?.primary_bot_id === job.bot_id,
-      emit, signal, poll, origin,
+      emit, signal, poll, origin, background: true,
     });
     // Nested loops break slice accounting; auth.uid() RPCs cannot run under
     // the service-role client. Everything else matches interactive chat.

@@ -50,6 +50,7 @@ export async function executeRoutine(db: SupabaseClient, routine: DueRoutine, ru
     signal,
     poll,
     origin: process.env.APP_URL || process.env.PUBLIC_APP_URL,
+    background: true,
   });
   const text = await runAgentLoop(
     scheduledRoutinePrompt({ botName: bot?.name || "Ceyo", instructions: bot?.instructions || "", title: routine.title, scheduledAt: routine.next_run_at, memory, timeZone: routineTz }),

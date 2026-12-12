@@ -51,7 +51,13 @@ export const stripDataBlobs = (text: string) => text.replace(DATA_URL, "[embedde
  *  message longer than the budget, which is truncated too). */
 export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5): Msg[] {
   if (messages.some((m) => m.tool_calls?.length)) dropOrphanTools(messages);
-  const size = () => messagesSize(messages);
+  // Cached per-message sizes: re-stringifying the whole transcript on every
+  // shorten/drop iteration made compaction quadratic — a ~120-turn history
+  // with browser DOM dumps took >8s of blocked event loop per agent step.
+  let sizes = messages.map(messageSize);
+  let total = sizes.reduce((n, x) => n + x, 0);
+  const size = () => total;
+  const resync = () => { sizes = messages.map(messageSize); total = sizes.reduce((n, x) => n + x, 0); };
   if (size() <= budget) return messages;
   const shortenText = (c: string, head: number, tail: number) =>
     c.length > head + tail + 60 ? `${c.slice(0, head)}\n…[output shortened to fit context; rerun if needed]…\n${c.slice(-tail)}` : c;
@@ -70,6 +76,9 @@ export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5
     }
     const cur = messages[i];
     if (cur.tool_calls?.length) messages[i] = { ...cur, tool_calls: cur.tool_calls.map((c: any) => c?.function?.arguments?.length > head + tail + 60 ? { ...c, function: { ...c.function, arguments: shortenText(c.function.arguments, head, tail) } } : c) };
+    const next = messageSize(messages[i]);
+    total += next - (sizes[i] ?? 0);
+    sizes[i] = next;
   };
   const toolIdx = () => messages.map((m, i) => (m.role === "tool" ? i : -1)).filter((i) => i >= 0);
   for (const i of toolIdx().slice(0, Math.max(0, toolIdx().length - keepRecent))) {
@@ -89,11 +98,21 @@ export function compactMessages(messages: Msg[], budget = 40_000, keepRecent = 5
   for (let i = 0; i < messages.length && size() > budget; i++)
     if (messages[i].role === "system") shorten(i, Math.max(2000, Math.floor(budget / 2)), 500);
   // Still over: drop oldest history (pair-safe), keep system + last user.
+  // Batch the drop (enough oldest messages to cover the excess, then one
+  // orphan cleanup) instead of splice+rescan per message.
   while (size() > budget) {
-    const dropAt = messages.findIndex((m, i) => m.role !== "system" && i !== lastUserIdx());
-    if (dropAt < 0) break;
-    messages.splice(dropAt, 1);
+    const keepUser = lastUserIdx();
+    let excess = size() - budget;
+    const dropIdx = new Set<number>();
+    for (let i = 0; i < messages.length && excess > 0; i++) {
+      if (messages[i].role === "system" || i === keepUser) continue;
+      dropIdx.add(i);
+      excess -= sizes[i] ?? 0;
+    }
+    if (!dropIdx.size) break;
+    for (let i = messages.length - 1; i >= 0; i--) if (dropIdx.has(i)) messages.splice(i, 1);
     dropOrphanTools(messages);
+    resync();
   }
   // Last resort: truncate even the last user message / system to fit.
   for (let i = 0; i < messages.length && size() > budget; i++) shorten(i, 1000, 200);

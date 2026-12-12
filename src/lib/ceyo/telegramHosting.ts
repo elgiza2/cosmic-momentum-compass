@@ -99,7 +99,7 @@ export const HOSTED_BOT_DISABLED_TOOLS: Set<string> = new Set([
   "make_promo_video", "create_video_montage", "create_voiceover", "create_full_video", "create_motion_video",
   "generate_pdf", "render_html_video", "export_file", "export_project_zip",
   "find_tools", "find_skills", "load_skill",
-  "remember", "forget", "save_file", "read_file", "request_integration_action", "connect_app",
+  "remember", "forget", "save_file", "read_file", "search_documents", "desktop_command", "request_integration_action", "connect_app",
   "find_integration_tools", "list_connected_accounts", "call_user", "phone_call",
   "delegate_to_bot", "create_routine", "update_routine", "delete_routine", "set_routine_active", "list_routines",
   "message_person", "find_person", "wallet_overview", "wallet_propose_send", "wallet_propose_trade",

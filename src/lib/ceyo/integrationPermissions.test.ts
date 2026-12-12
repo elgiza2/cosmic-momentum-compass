@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionAllowed, actionDenied, resolvePermissions } from "./integrationPermissions";
+import { actionAllowed, actionDenied, backgroundGate, resolvePermissions } from "./integrationPermissions";
 
 describe("integrationPermissions", () => {
   it("defaults: read allow, write ask, background allow", () => {
@@ -21,6 +21,13 @@ describe("integrationPermissions", () => {
     expect(actionDenied(perms, true)).toBe(true);
     expect(actionDenied(perms, false)).toBe(true);
     expect(actionAllowed(perms, true)).toBe(false);
+  });
+  it("background permission gates unattended runs only", () => {
+    const base = { read: "allow" as const, write: "allow" as const };
+    expect(backgroundGate({ ...base, background: "deny" }, true)).toBe("deny");
+    expect(backgroundGate({ ...base, background: "ask" }, true)).toBe("ask");
+    expect(backgroundGate({ ...base, background: "allow" }, true)).toBe("run");
+    expect(backgroundGate({ ...base, background: "deny" }, false)).toBe("run");
   });
   it("actionAllowed maps read/write classes", () => {
     const perms = { read: "allow" as const, write: "ask" as const, background: "allow" as const };
