@@ -1,0 +1,26 @@
+name: Publish guard
+
+# Guards the invariants that silently broke production (missing routes,
+# duplicate routes, dead links, stale prices, leaked drafts, empty pages).
+# Intentionally independent of the Vercel deploy workflow, which only
+# deploys bot-authored commits: this must run on every push and PR.
+
+on:
+  push: {}
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions: { contents: read }
+
+jobs:
+  publish-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Guard tests
+        run: node --test scripts/publish-guard.test.mjs
+      - name: Publish guard
+        run: node scripts/publish-guard.mjs
