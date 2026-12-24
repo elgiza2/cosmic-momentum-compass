@@ -24,70 +24,6 @@ export function egyptPriceOf(tier: string, interval: string): number | null {
   return typeof value === "number" ? value : null;
 }
 
-/** Single server source of truth for a quoted/charged price.
- *
- * `country` MUST be the IP country resolved by the server from a trusted
- * edge header — never browser timezone, language, Accept-Language, or any
- * client-sent country/amount/currency. Unknown country returns null so
- * callers fail with an error state instead of inventing a price (the old
- * US fallback converted $20/$60/$120 to EGP 1,078/3,234/6,468 for an
- * Egyptian buyer whose IP country header was missing).
- *
- * Egypt regular prices are the fixed EGP table above, never FX. The intro
- * ladder is approved in USD ($1/$2/$6, see below); code/docs define the
- * Egyptian charge as the EGP equivalent of the current step, so a Kashier
- * intro step (and a non-Egypt Kashier charge while Dodo is paused) needs
- * the server EGP/USD rate. There is NO approved fixed-EGP intro table in
- * code/docs — do not invent one; if the owner wants zero FX even for intro
- * steps he must approve the three fixed EGP step amounts first. */
-export type ServerPrice = {
-  country: string; amount: number; currency: "EGP" | "USD";
-  fullAmount: number; usd: number; fullUsd: number;
-  introStep: IntroStep | null; introUsd: number | null; discountPercent: number;
-};
-export function resolveServerPrice(input: {
-  country: string | null | undefined; tier: string; interval: string;
-  introStep?: number | null; provider: "kashier" | "dodo"; egpPerUsd?: number | null;
-}): ServerPrice | null {
-  const country = String(input.country ?? "").trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(country) || country === "XX") return null;
-  const fullUsd = priceOf(input.tier, input.interval);
-  if (fullUsd === null) return null;
-  const step = input.interval === "monthly" && (input.introStep === 1 || input.introStep === 2 || input.introStep === 3)
-    ? input.introStep : null;
-  const introUsd = introStepUsd(step);
-  const usd = introLadderPriceUsd(fullUsd, step);
-  const discountPercent = introStepDiscountPercent(fullUsd, step);
-  if (input.provider === "dodo") {
-    return { country, amount: usd, currency: "USD", fullAmount: fullUsd, usd, fullUsd, introStep: step, introUsd, discountPercent };
-  }
-  const egypt = country === "EG" ? egyptPriceOf(input.tier, input.interval) : null;
-  const needsRate = introUsd !== null || egypt === null;
-  const rate = input.egpPerUsd;
-  if (needsRate && !(typeof rate === "number" && Number.isFinite(rate) && rate > 10 && rate < 10_000)) return null;
-  const fullAmount = egypt ?? Math.ceil(fullUsd * (rate as number));
-  const amount = introUsd !== null ? Math.ceil(introUsd * (rate as number)) : fullAmount;
-  return { country, amount, currency: "EGP", fullAmount, usd, fullUsd, introStep: step, introUsd, discountPercent };
-}
-
-/** Kashier order amounts from the same resolver inputs: the full amount
- * plus the three ladder-step amounts the atomic RPC chooses between.
- * Yearly/gift pass the full amount for every step (no discount). */
-export function kashierOrderAmounts(input: {
-  country: string | null | undefined; tier: string; interval: string;
-  gift?: boolean; egpPerUsd?: number | null;
-}): { country: string; fullUsd: number; fullAmount: number; stepEgp: [number, number, number] } | null {
-  const base = resolveServerPrice({ ...input, introStep: null, provider: "kashier" });
-  if (!base) return null;
-  if (input.interval !== "monthly" || input.gift) {
-    return { country: base.country, fullUsd: base.fullUsd, fullAmount: base.fullAmount, stepEgp: [base.fullAmount, base.fullAmount, base.fullAmount] };
-  }
-  const steps = ([1, 2, 3] as const).map((step) =>
-    resolveServerPrice({ ...input, introStep: step, provider: "kashier" })?.amount);
-  if (steps.some((v) => typeof v !== "number")) return null;
-  return { country: base.country, fullUsd: base.fullUsd, fullAmount: base.fullAmount, stepEgp: steps as [number, number, number] };
-}
-
 /** Intro ladder (owner, Dec 23, 2026 — replaces both the 7-day trial and
  * the $1-first-month-only offer): a monthly subscription's first three
  * paid months cost $1, then $2, then $6 on every tier; the regular
@@ -118,6 +54,16 @@ export function introLadderPriceUsd(fullUsd: number, step: number | null | undef
 /** Approximate percent saved at a ladder step, for the discount_percent
  * column and display only — the charged amount is always the fixed step
  * equivalent, never derived from this percent. Clamped to 0..99. */
+/** Percent saved between two amounts IN THE SAME CURRENCY — the only
+ * percent a badge may show next to that pair. The USD ladder percent
+ * (-95% for $1 vs $20) is wrong next to Egypt's fixed EGP 350 headline
+ * when the charged step equivalent is ~EGP 54 (that pair is -85%).
+ * Returns 0 (no badge) for invalid amounts or no real saving. */
+export function discountPercentForPrices(fullAmount: number | null | undefined, amount: number | null | undefined): number {
+  if (typeof fullAmount !== "number" || typeof amount !== "number" || !Number.isFinite(fullAmount) || !Number.isFinite(amount) || fullAmount <= 0 || amount < 0 || amount >= fullAmount) return 0;
+  return Math.min(99, Math.max(0, Math.round((1 - amount / fullAmount) * 100)));
+}
+
 export function introStepDiscountPercent(fullUsd: number, step: number | null | undefined): number {
   const stepUsd = introStepUsd(step);
   if (stepUsd === null || !Number.isFinite(fullUsd) || fullUsd <= stepUsd) return 0;

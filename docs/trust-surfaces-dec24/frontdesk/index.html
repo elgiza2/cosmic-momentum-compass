@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ceyo Front Desk — Never miss another reservation call</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/favicon.png">
+<link rel="canonical" href="https://frontdesk.ceyo.si/">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ceyo Front Desk">
+<meta property="og:title" content="Ceyo Front Desk — Never miss another reservation call">
+<meta property="og:description" content="An AI front desk that answers reservation calls and captures bookings for hotels, restaurants and cafes, day and night.">
+<meta property="og:url" content="https://frontdesk.ceyo.si/">
+<meta property="og:image" content="https://ceyo.si/og-image.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ceyo Front Desk — Never miss another reservation call">
+<meta name="twitter:description" content="An AI front desk that answers reservation calls and captures bookings for hotels, restaurants and cafes, day and night.">
+<meta name="twitter:image" content="https://ceyo.si/og-image.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ceyo Front Desk","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://frontdesk.ceyo.si/","offers":{"@type":"Offer","price":249,"priceCurrency":"USD","description":"Pilot $499 setup + $249/month"}}</script>
+<meta name="description" content="An AI receptionist for hotels, restaurants and cafés. Answers calls 24/7, takes bookings, and sends you every detail.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..900&display=block" rel="stylesheet">
+<style>
+:root{
+  --font-sans:'Figtree',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+  --u:548px; --dp:calc(var(--u)/548);
+  --fs-display:55.7px; --fs-title:calc(var(--dp)*20); --fs-heading:calc(var(--dp)*17);
+  --fs-body:16.1px; --fs-eyebrow:calc(var(--dp)*15.8); --fs-ui:15px;
+  --fs-meta:calc(var(--dp)*14.3); --fs-item:calc(var(--dp)*12.9);
+  --fs-caption:calc(var(--dp)*12.2); --fs-tab:calc(var(--dp)*12.1);
+  --fs-sup:11.4px; --fs-wordmark:17.1px;
+  --fw-light:388; --fw-regular:470; --fw-medium:500; --fw-semibold:511; --fw-bold:577; --fw-black:783;
+  --tr-display:-0.0572em; --tr-title:-0.057em; --tr-heading:-0.02em; --tr-body:-0.0475em;
+  --tr-eyebrow:-0.0293em; --tr-ui:-0.008em; --tr-cta:-0.02em; --tr-meta:-0.0447em;
+  --tr-item:-0.0287em; --tr-caption:-0.0295em; --tr-tab:-0.0398em; --tr-wordmark:-0.0075em;
+  --lh-display:61px; --lh-body:20px; --lh-flat:1;
+  --c-ink:#000; --c-ink-soft:#2e2e2e; --c-muted:#b8b8b8; --c-on-dark:#fff; --c-on-light:#000;
+  --c-surface-nav:#000; --c-surface-card:#f2f2f2; --c-surface-panel:#fff;
+  --c-border-row:#ededed; --c-accent:#38c6ec;
+  --ease-reveal:cubic-bezier(.22,1,.36,1); --ease-settle:cubic-bezier(.16,1,.3,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;overflow-x:hidden}html{scroll-behavior:smooth}
+body{font-family:var(--font-sans);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:geometricPrecision}
+#viewport{position:relative;background:#fff}
+#hero-wrap{position:relative;height:100dvh;overflow:hidden;background:#fff}
+#stage{position:absolute;top:0;left:0;width:1290px;height:860px;transform-origin:0 0;background:#fff}
+.t-display{font-size:var(--fs-display);font-weight:var(--fw-regular);letter-spacing:var(--tr-display);line-height:var(--lh-display);color:var(--c-ink)}
+.t-body{font-size:var(--fs-body);font-weight:var(--fw-regular);letter-spacing:var(--tr-body);line-height:var(--lh-body);color:var(--c-ink)}
+.t-title{font-size:var(--fs-title);font-weight:var(--fw-light);letter-spacing:var(--tr-title);line-height:var(--lh-flat);color:var(--c-ink)}
+.t-heading{font-size:var(--fs-heading);font-weight:var(--fw-semibold);letter-spacing:var(--tr-heading);line-height:var(--lh-flat);color:var(--c-ink)}
+.t-eyebrow{font-size:var(--fs-eyebrow);font-weight:var(--fw-light);letter-spacing:var(--tr-eyebrow);line-height:var(--lh-flat);color:var(--c-ink)}
+.t-meta{font-size:var(--fs-meta);font-weight:var(--fw-light);letter-spacing:var(--tr-meta);line-height:var(--lh-flat);color:var(--c-muted)}
+.t-item{font-size:var(--fs-item);font-weight:var(--fw-medium);letter-spacing:var(--tr-item);line-height:var(--lh-flat);color:var(--c-ink)}
+.t-caption{font-size:var(--fs-caption);font-weight:var(--fw-light);letter-spacing:var(--tr-caption);line-height:var(--lh-flat);color:var(--c-muted)}
+.nav{position:absolute;left:calc(50% - 439px);top:43px;width:880px;height:52px;background:var(--c-surface-nav);border-radius:26px;z-index:20}
+.logo{position:absolute;left:9px;top:13px;width:26px;height:25px}
+.wordmark{position:absolute;left:40px;top:2px;height:52px;display:flex;align-items:center;font-size:var(--fs-wordmark);font-weight:var(--fw-black);letter-spacing:var(--tr-wordmark);color:#fff;white-space:nowrap}
+.wordmark sup{font-size:var(--fs-sup);font-weight:var(--fw-black);position:relative;top:-5px;left:1px}
+.nav a.link{position:absolute;top:0;height:52px;display:flex;align-items:center;transform:translateX(-50%);font-size:var(--fs-ui);font-weight:var(--fw-medium);letter-spacing:var(--tr-ui);line-height:1;color:#fff;text-decoration:none;white-space:nowrap}
+.link.l1{left:279px}.link.l2{left:386.5px}.link.l3{left:483px}.link.l4{left:571px}
+.btn{position:absolute;border:0;border-radius:17px;height:34px;display:flex;align-items:center;justify-content:center;font:inherit;font-size:var(--fs-ui);letter-spacing:var(--tr-cta);line-height:1;white-space:nowrap;cursor:pointer;text-decoration:none}
+.btn--nav{left:718px;top:9px;width:153px;background:#fff;color:#000;font-weight:var(--fw-bold)}
+.btn--hero{left:calc(50% - 64px);top:calc(388px + var(--dsk-hero-dy,0px));width:129px;background:#000;color:#fff;font-weight:var(--fw-medium)}
+.burger{display:none}
+.navmenu{display:none}
+.hero-h1{position:absolute;left:0;right:0;top:calc(203px + var(--dsk-hero-dy,0px));margin:0;text-align:center;white-space:pre-line}
+.hero-sub{position:absolute;left:0;right:0;top:calc(333px + var(--dsk-hero-dy,0px));margin:0;text-align:center;white-space:pre-line}
+.band{position:absolute;left:0;right:0;top:calc(473px + var(--dsk-band-dy,0px));bottom:0;border-radius:0;overflow:hidden;background-color:#0db5ed}
+.band__video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;z-index:0}
+.card{position:absolute;left:calc(50% - 273px);top:calc(549px + var(--dsk-band-dy,0px));width:var(--u);height:calc(var(--dp)*340);transform:scale(var(--dsk-card-s,1));transform-origin:top center;background:var(--c-surface-card);border-radius:calc(var(--dp)*16);overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.6),0 0 calc(var(--dp)*9) calc(var(--dp)*3) rgba(255,255,255,.5),0 calc(var(--dp)*22) calc(var(--dp)*64) rgba(2,72,105,.16)}
+.eyebrow{position:absolute;left:calc(var(--dp)*19);top:calc(var(--dp)*21);white-space:nowrap}
+.cardtitle{position:absolute;left:calc(var(--dp)*18);top:calc(var(--dp)*47);white-space:nowrap}
+.play{position:absolute;right:calc(var(--dp)*18);top:calc(var(--dp)*40);height:calc(var(--dp)*32);padding:0 calc(var(--dp)*14);border:0;border-radius:calc(var(--dp)*16);background:#000;color:#fff;font:inherit;font-size:calc(var(--dp)*12.5);font-weight:var(--fw-semibold);letter-spacing:var(--tr-cta);cursor:pointer;display:flex;align-items:center;gap:calc(var(--dp)*6)}
+.play:focus-visible,.btn:focus-visible,.tab:focus-visible,.burger:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}
+.meta{position:absolute;left:calc(var(--dp)*15);top:calc(var(--dp)*81);height:calc(var(--dp)*28)}
+.avatars{position:absolute;left:0;top:0;height:calc(var(--dp)*28)}
+.av{position:absolute;width:calc(var(--dp)*28);height:calc(var(--dp)*28);border-radius:50%;border:max(1px,calc(var(--dp)*2)) solid #fff;background-size:cover}
+.av1{left:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%238d6a52'/%3E%3Ccircle cx='20' cy='16' r='9' fill='%23d9a882'/%3E%3Cellipse cx='20' cy='38' rx='14' ry='13' fill='%233c3a44'/%3E%3C/svg%3E")}
+.av2{left:calc(var(--dp)*11);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23b9b3ad'/%3E%3Ccircle cx='20' cy='15' r='9' fill='%23e8c4a0'/%3E%3Cellipse cx='20' cy='38' rx='14' ry='13' fill='%23786f66'/%3E%3C/svg%3E")}
+.av3{left:calc(var(--dp)*22);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23a08b7a'/%3E%3Ccircle cx='20' cy='16' r='9' fill='%23dda882'/%3E%3Cellipse cx='20' cy='38' rx='14' ry='13' fill='%236b4f3f'/%3E%3C/svg%3E")}
+.clockicon{position:absolute;left:calc(var(--dp)*66);top:calc(var(--dp)*5);width:calc(var(--dp)*14);height:calc(var(--dp)*14)}
+.metatext{position:absolute;left:calc(var(--dp)*89);top:calc(var(--dp)*-2);height:calc(var(--dp)*28);display:flex;align-items:center;white-space:nowrap}
+.sep{padding:0 calc(var(--dp)*10)}
+.tabs{position:absolute;left:0;right:0;top:calc(var(--dp)*129);height:calc(var(--dp)*30)}
+.tab{position:absolute;top:0;height:calc(var(--dp)*30);display:flex;align-items:center;font:inherit;font-size:var(--fs-tab);font-weight:var(--fw-light);letter-spacing:var(--tr-tab);color:var(--c-muted);border:0;background:none;padding:0;white-space:nowrap;cursor:pointer}
+.tab.t1{left:calc(var(--dp)*19)}.tab.t2{left:calc(var(--dp)*110)}.tab.t3{left:calc(var(--dp)*205)}.tab.t4{left:calc(var(--dp)*290)}
+.tab.is-active{padding:0 calc(var(--dp)*18);margin-left:calc(var(--dp)*-18);font-weight:var(--fw-medium);color:var(--c-ink-soft);background:#fff;border-radius:calc(var(--dp)*8) calc(var(--dp)*8) 0 0}
+.tab.is-active::after{content:"";position:absolute;bottom:0;left:calc(var(--dp)*12);right:calc(var(--dp)*13);height:max(1px,calc(var(--dp)*2));background:var(--c-accent)}
+.panel{position:absolute;left:calc(var(--dp)*19);top:calc(var(--dp)*160);width:calc(var(--dp)*511);height:calc(var(--dp)*169);background:var(--c-surface-panel);border-radius:0 calc(var(--dp)*8) calc(var(--dp)*8) calc(var(--dp)*8)}
+.panel__heading{position:absolute;left:calc(var(--dp)*12);top:calc(var(--dp)*10);white-space:nowrap}
+.row{position:absolute;left:calc(var(--dp)*13);width:calc(var(--dp)*485);height:calc(var(--dp)*46);background:#fff;border:1px solid var(--c-border-row);border-radius:calc(var(--dp)*8);box-shadow:0 1px calc(var(--dp)*2) rgba(0,0,0,.03);transition:opacity .35s ease,translate .35s var(--ease-settle)}
+.row1{top:calc(var(--dp)*36)}.row2{top:calc(var(--dp)*87)}
+.row.is-dim{opacity:.35}
+.dot{position:absolute;left:calc(var(--dp)*7);top:calc(var(--dp)*7);width:calc(var(--dp)*15);height:calc(var(--dp)*15)}
+.rowtitle{position:absolute;left:calc(var(--dp)*33);top:calc(var(--dp)*10);white-space:nowrap;max-width:calc(var(--dp)*440);overflow:hidden;text-overflow:ellipsis}
+.rowowner{position:absolute;left:calc(var(--dp)*33);top:calc(var(--dp)*27);white-space:nowrap}
+[data-enter="pending"] .hero-h1{clip-path:inset(0 0 100% 0)}
+[data-enter="pending"] .nav{opacity:0;translate:0 -10px}
+[data-enter="pending"] .hero-sub,[data-enter="pending"] .btn--hero{opacity:0;translate:0 14px}
+[data-enter="pending"] .card{opacity:0;translate:0 22px}
+[data-enter="pending"] .logo,[data-enter="pending"] .wordmark,[data-enter="pending"] .nav a.link,[data-enter="pending"] .btn--nav{opacity:0}
+@keyframes enter-wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0% 0)}}
+@keyframes enter-drop{from{opacity:0;translate:0 -10px}to{opacity:1;translate:0 0}}
+@keyframes enter-rise14{from{opacity:0;translate:0 14px}to{opacity:1;translate:0 0}}
+@keyframes enter-rise22{from{opacity:0;translate:0 22px}to{opacity:1;translate:0 0}}
+@keyframes enter-fade{from{opacity:0}to{opacity:1}}
+[data-enter="run"] .nav{animation:enter-drop .62s var(--ease-settle) .05s both}
+[data-enter="run"] .logo{animation:enter-fade .5s var(--ease-settle) .18s both}
+[data-enter="run"] .wordmark{animation:enter-fade .5s var(--ease-settle) .22s both}
+[data-enter="run"] .link.l1{animation:enter-fade .5s var(--ease-settle) .26s both}
+[data-enter="run"] .link.l2{animation:enter-fade .5s var(--ease-settle) .30s both}
+[data-enter="run"] .link.l3{animation:enter-fade .5s var(--ease-settle) .34s both}
+[data-enter="run"] .link.l4{animation:enter-fade .5s var(--ease-settle) .38s both}
+[data-enter="run"] .btn--nav{animation:enter-fade .5s var(--ease-settle) .42s both}
+[data-enter="run"] .hero-h1{animation:enter-wipe .92s var(--ease-reveal) .30s both}
+[data-enter="run"] .hero-sub{animation:enter-rise14 .62s var(--ease-settle) .62s both}
+[data-enter="run"] .btn--hero{animation:enter-rise14 .58s var(--ease-settle) .78s both}
+[data-enter="run"] .card{animation:enter-rise22 .94s var(--ease-settle) .88s both}
+@media (max-width:939.98px),(scripting:none){
+  :root{--page-margin:clamp(16px,3.4vw,34px);--fs-display-t:clamp(31px,3.2vw + 1.6vh,54px);--fs-body-t:clamp(14px,.9vw + .5vh,16.1px);--gap-stack:clamp(14px,2.4vh,26px);--card-inset:clamp(24px,5.5vh,76px);--u:max(min(280px,90vw),min(80vw,max(calc(1039px - 50.3vw),60vh)));--card-h:calc(var(--dp)*340);--band-h:min(calc(var(--card-inset) + var(--card-h)*.9),52vh)}
+  #stage{position:static;width:100%;height:100dvh;transform:none!important;display:grid;grid-template-columns:100%;grid-template-rows:auto minmax(clamp(20px,3.5vh,44px),1fr) auto auto auto minmax(clamp(16px,2.4vh,30px),.85fr) minmax(0,var(--band-h));grid-template-areas:"nav" "." "head" "sub" "cta" "." "art";padding-top:clamp(20px,3.4vw,43px)}
+  .nav{position:relative;grid-area:nav;left:auto;top:auto;height:52px;width:min(calc(100% - 2*var(--page-margin)),820px);margin:0 auto;display:flex;align-items:center}
+  .nav a.link,.btn--nav{display:none}
+  .logo{position:static;margin-left:9px;flex:none}
+  .wordmark{position:static;height:auto;margin-left:6px}
+  .burger{display:flex;flex-direction:column;justify-content:center;gap:5px;margin-left:auto;margin-right:9px;width:34px;height:34px;padding:0 7px;background:none;border:0;border-radius:17px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .burger__bar{display:block;height:2px;width:100%;background:#fff;border-radius:1px;transition:transform .22s ease,opacity .22s ease}
+  .nav.is-open .burger__bar:first-child{transform:translateY(3.5px) rotate(45deg)}
+  .nav.is-open .burger__bar:last-child{transform:translateY(-3.5px) rotate(-45deg)}
+  .navmenu{display:flex;flex-direction:column;position:absolute;top:calc(100% + 8px);right:0;min-width:216px;padding:10px;background:#000;border-radius:20px;opacity:0;transform:translateY(-6px);transition:opacity .2s ease,transform .2s ease;pointer-events:none}
+  .nav.is-open .navmenu{opacity:1;transform:none;pointer-events:auto}
+  .navmenu__link{font-size:var(--fs-ui);font-weight:var(--fw-medium);letter-spacing:var(--tr-ui);line-height:1;color:#fff;text-decoration:none;padding:11px 14px;border-radius:12px}
+  .navmenu__cta{font-size:var(--fs-ui);font-weight:var(--fw-bold);letter-spacing:var(--tr-cta);line-height:1;color:#000;background:#fff;text-decoration:none;margin-top:6px;padding:11px 14px;border-radius:17px;text-align:center}
+  .hero-h1{grid-area:head;position:static;margin:0 auto;max-width:calc(100% - 2*var(--page-margin));font-size:var(--fs-display-t);line-height:1.1;text-wrap:balance}
+  .hero-sub{grid-area:sub;position:static;margin:var(--gap-stack) auto 0;max-width:min(52ch,calc(100% - 2*var(--page-margin)));font-size:var(--fs-body-t);line-height:1.45;white-space:normal;text-wrap:balance}
+  .btn--hero{grid-area:cta;position:static;justify-self:center;margin-top:calc(var(--gap-stack)*1.4)}
+  .band{grid-area:art;position:relative;left:auto;right:auto;top:auto;bottom:auto;margin:0;min-height:0}
+  .card{grid-area:art;position:relative;left:auto;top:auto;justify-self:center;align-self:start;margin-top:var(--card-inset);transform:none;z-index:2}
+}
+@media (max-width:479.98px){.hero-h1{white-space:normal;text-wrap:balance}}
+@media (max-height:520px){:root{--band-h:calc(var(--card-h) + 2*var(--card-inset))}html,body{height:auto;min-height:100%;overflow:visible}#viewport{position:static;overflow:visible}#stage{height:auto;min-height:100dvh}}
+@media (scripting:none){.nav:hover .navmenu,.nav:focus-within .navmenu{opacity:1;transform:none;pointer-events:auto}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.section{max-width:880px;margin:0 auto;padding:96px 24px 8px}
+.section h2{font-size:40px;font-weight:470;letter-spacing:-0.05em;line-height:1.08;margin:0 0 14px}
+.section .lead{font-size:16.1px;font-weight:470;letter-spacing:-0.04em;line-height:1.5;color:#444;max-width:56ch;margin:0 0 36px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.step{background:#f2f2f2;border-radius:16px;padding:22px}
+.step b{display:block;font-size:15px;font-weight:577;letter-spacing:-0.02em;margin-bottom:8px}
+.step p{margin:0;font-size:14.5px;line-height:1.55;color:#444;letter-spacing:-0.03em}
+.step .num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#000;color:#fff;font-size:13px;font-weight:577;margin-bottom:14px}
+.price-card{background:#000;color:#fff;border-radius:20px;padding:36px;display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between}
+.price-card .amount{font-size:44px;font-weight:470;letter-spacing:-0.05em;line-height:1}
+.price-card .amount small{font-size:16px;color:#b8b8b8;letter-spacing:-0.03em}
+.price-card p{margin:10px 0 0;color:#d8d8d8;font-size:15px;line-height:1.55;letter-spacing:-0.03em;max-width:44ch}
+.price-cta{background:#fff;color:#000;border-radius:17px;height:40px;padding:0 22px;display:inline-flex;align-items:center;font-size:15px;font-weight:577;letter-spacing:-0.02em;text-decoration:none}
+details{border-top:1px solid #ededed;padding:18px 2px}
+details:last-of-type{border-bottom:1px solid #ededed}
+summary{font-size:16px;font-weight:511;letter-spacing:-0.03em;cursor:pointer}
+details p{margin:10px 0 0;color:#444;font-size:15px;line-height:1.6;letter-spacing:-0.03em;max-width:62ch}
+.footer{max-width:880px;margin:0 auto;padding:72px 24px 56px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;color:#888;font-size:14px;letter-spacing:-0.03em}
+.footer a{color:#000;text-decoration:none;font-weight:511}
+@media (max-width:939.98px){.steps{grid-template-columns:1fr}.section{padding-top:64px}.section h2{font-size:32px}}
+
+.stats{max-width:880px;margin:0 auto;padding:56px 24px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stat{text-align:center;padding:22px 8px;border-top:1px solid #ededed}
+.stat .big{font-size:34px;font-weight:470;letter-spacing:-0.05em;line-height:1}
+.stat .small{margin-top:8px;font-size:13.5px;color:#888;letter-spacing:-0.03em;line-height:1.45}
+.reveal{opacity:0;translate:0 22px;transition:opacity .7s var(--ease-settle),translate .7s var(--ease-settle)}
+.reveal.in{opacity:1;translate:0 0}
+.calc{background:#f2f2f2;border-radius:20px;padding:32px}
+.calc-row{margin-bottom:24px}
+.calc-row label{display:flex;justify-content:space-between;font-size:15px;font-weight:511;letter-spacing:-0.03em;margin-bottom:10px}
+.calc-row label output{font-weight:577}
+input[type=range]{width:100%;accent-color:#000;height:28px;cursor:pointer}
+.calc-result{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;background:#000;color:#fff;border-radius:16px;padding:24px;margin-top:8px}
+.calc-result .amt{font-size:40px;font-weight:470;letter-spacing:-0.05em;line-height:1}
+.calc-result p{margin:8px 0 0;color:#d8d8d8;font-size:14px;line-height:1.55;letter-spacing:-0.03em;max-width:40ch}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.feature{border:1px solid #ededed;border-radius:16px;padding:22px}
+.feature svg{width:26px;height:26px;margin-bottom:14px}
+.feature b{display:block;font-size:15px;font-weight:577;letter-spacing:-0.02em;margin-bottom:8px}
+.feature p{margin:0;font-size:14.5px;line-height:1.55;color:#444;letter-spacing:-0.03em}
+.compare{width:100%;border-collapse:collapse;font-size:15px;letter-spacing:-0.03em}
+.compare th,.compare td{padding:16px 12px;border-bottom:1px solid #ededed;text-align:left;vertical-align:top}
+.compare th{font-weight:577}
+.compare td{color:#444}
+.compare .yes{color:#2a9a30;font-weight:577}
+.compare .no{color:#c0392b}
+.compare tr.hl td{background:#f2f2f2;color:#000;font-weight:511}
+.report{background:#f2f2f2;border-radius:20px;padding:32px}
+.report-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.report-head b{font-size:17px;font-weight:577;letter-spacing:-0.03em}
+.sample-tag{font-size:11px;font-weight:577;letter-spacing:.08em;background:#000;color:#fff;border-radius:8px;padding:4px 8px}
+.bars{display:flex;align-items:flex-end;gap:10px;height:120px;margin-bottom:10px}
+.bar{flex:1;background:linear-gradient(180deg,#38c6ec,#0db5ed);border-radius:8px 8px 0 0;min-height:8px;transition:height 1s var(--ease-settle)}
+.bar-labels{display:flex;gap:10px}
+.bar-labels span{flex:1;text-align:center;font-size:12px;color:#888;letter-spacing:-0.02em}
+.report-rows{margin-top:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.report-rows .r{background:#fff;border-radius:12px;padding:16px}
+.report-rows .r .n{font-size:24px;font-weight:470;letter-spacing:-0.04em}
+.report-rows .r .t{font-size:13px;color:#888;margin-top:4px;letter-spacing:-0.02em;line-height:1.45}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tier{border:1px solid #ededed;border-radius:20px;padding:28px}
+.tier.hot{background:#000;color:#fff;border-color:#000}
+.tier .name{font-size:14px;font-weight:577;letter-spacing:-0.02em;margin-bottom:14px}
+.tier .amt{font-size:38px;font-weight:470;letter-spacing:-0.05em;line-height:1}
+.tier .amt small{font-size:15px;color:#888}
+.tier ul{list-style:none;margin:20px 0 0;padding:0}
+.tier li{font-size:14.5px;line-height:1.5;color:#444;letter-spacing:-0.03em;padding:7px 0;border-top:1px solid #ededed}
+.tier.hot li{color:#d8d8d8;border-top-color:#2e2e2e}
+.sticky-cta{position:fixed;left:50%;transform:translateX(-50%) translateY(90px);bottom:calc(16px + env(safe-area-inset-bottom));z-index:50;background:#000;color:#fff;border-radius:26px;padding:8px 8px 8px 20px;display:flex;align-items:center;gap:16px;font-size:14.5px;font-weight:511;letter-spacing:-0.03em;box-shadow:0 18px 44px rgba(0,0,0,.22);transition:transform .45s var(--ease-settle);white-space:nowrap}
+.sticky-cta.show{transform:translateX(-50%) translateY(0)}
+.sticky-cta a{background:#fff;color:#000;border-radius:17px;height:34px;padding:0 16px;display:inline-flex;align-items:center;font-weight:577;text-decoration:none}
+@media (max-width:939.98px){.stats{grid-template-columns:repeat(2,1fr)}.features,.tiers{grid-template-columns:1fr}.report-rows{grid-template-columns:1fr}.compare{font-size:13.5px}.compare th,.compare td{padding:12px 8px}}
+</style>
+<div class="sticky-cta" id="sticky"><span>Never miss another booking</span><a href="mailto:hello@ceyo.si?subject=Ceyo%20Front%20Desk%20pilot">Claim pilot</a></div>
+<script>if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.setAttribute('data-enter','pending');</script>
+</head>
+<body>
+<div id="viewport"><div id="hero-wrap"><div id="stage">
+  <nav class="nav" aria-label="Main">
+    <svg class="logo" viewBox="0 0 26 25" fill="none" aria-label="Ceyo"><circle cx="13" cy="12.5" r="11.5" fill="#000"/><path d="M6.5 10.2a4.4 4.4 0 0 0 8.8 0 4.4 4.4 0 0 0-8.8 0Z" fill="#fff"/><path d="M12.2 16.6a4.4 4.4 0 0 0 8.8 0 4.4 4.4 0 0 0-8.8 0Z" fill="#38c6ec" opacity=".9"/></svg>
+    <div class="wordmark"><span class="wordmark__lockup">Ceyo<sup>front desk</sup></span></div>
+    <a class="link l1" href="#how">Product</a>
+    <a class="link l2" href="#pricing">Pricing</a>
+    <a class="link l3" href="#demo">Demo</a>
+    <a class="link l4" href="#faq">FAQ</a>
+    <a class="btn btn--nav" href="mailto:hello@ceyo.si?subject=Ceyo%20Front%20Desk%20demo">Book a demo</a>
+    <button class="burger" aria-label="Open menu" aria-expanded="false" aria-controls="nav-menu"><span class="burger__bar"></span><span class="burger__bar"></span></button>
+    <div id="nav-menu" class="navmenu" hidden>
+      <a class="navmenu__link" href="#how">Product</a>
+      <a class="navmenu__link" href="#pricing">Pricing</a>
+      <a class="navmenu__link" href="#demo">Demo</a>
+      <a class="navmenu__link" href="#faq">FAQ</a>
+      <a class="navmenu__cta" href="mailto:hello@ceyo.si?subject=Ceyo%20Front%20Desk%20demo">Book a demo</a>
+    </div>
+  </nav>
+
+  <h1 class="hero-h1 t-display">Never miss another
+reservation call</h1>
+  <p class="hero-sub t-body">An AI receptionist for hotels, restaurants and cafés that answers 24/7,
+takes bookings, and sends you every detail.</p>
+  <a class="btn btn--hero" href="#demo" id="cta-demo">Try the demo</a>
+
+  <div class="band" role="presentation">
+    <video class="band__video" autoplay muted loop playsinline
+      src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_125119_4963ddd4-c287-4044-b014-b68943cdd8bd.mp4"
+      poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260826_125039_45a71f04-36dd-4620-99d8-7526316d439e.png"></video>
+  </div>
+
+  <section class="card" id="demo" aria-label="Interactive demo">
+    <div class="eyebrow t-eyebrow" id="eyebrow"># Live demo — after-hours call, 9:47 p.m.</div>
+    <div class="cardtitle t-title" id="cardtitle">Front desk, answered</div>
+    <button class="play" id="play" type="button">▶ Play call</button>
+    <div class="meta">
+      <div class="avatars"><span class="av av1"></span><span class="av av2"></span><span class="av av3"></span></div>
+      <svg class="clockicon" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="#d9d9d9"/><path d="M7 3.6V7.2l2.3 1.4" stroke="#f2f2f2" stroke-width="1.3" stroke-linecap="round" fill="none"/></svg>
+      <div class="metatext t-meta" id="metatext">Today at 9:47 p.m.<span class="sep">&bull;</span>1 min 12s<span class="sep">&bull;</span>Booking captured</div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Demo scenarios">
+      <button class="tab t1 is-active" role="tab" aria-selected="true" data-scenario="hotel">Hotel</button>
+      <button class="tab t2" role="tab" aria-selected="false" data-scenario="restaurant">Restaurant</button>
+      <button class="tab t3" role="tab" aria-selected="false" data-scenario="cafe">Café</button>
+      <button class="tab t4" role="tab" aria-selected="false" data-scenario="pricing">Pricing</button>
+    </div>
+    <div class="panel">
+      <div class="panel__heading t-heading" id="panel-heading">What just happened</div>
+      <div class="row row1" id="row1">
+        <svg class="dot" viewBox="0 0 15 15" aria-hidden="true"><circle cx="7.5" cy="7.5" r="7.5" fill="#2a9a30"/><path d="M4.1 7.15 6.05 9.05 9.9 5.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        <div class="rowtitle t-item" id="row1-title">Guest booked a king room for Friday night</div>
+        <div class="rowowner t-caption" id="row1-owner">Captured after reception closed · summary sent to you</div>
+      </div>
+      <div class="row row2" id="row2">
+        <svg class="dot" viewBox="0 0 15 15" aria-hidden="true"><circle cx="7.5" cy="7.5" r="7.5" fill="#f6a825"/><path d="M5.6 5.4a1.5 1.5 0 1 1 2.1 1.4c-.5.25-.7.55-.7 1.1" stroke="#fff" stroke-width="1.25" stroke-linecap="round" fill="none"/><circle cx="6.97" cy="10.05" r="0.78" fill="#fff"/></svg>
+        <div class="rowtitle t-item" id="row2-title">Late check-in at 11 p.m. — flagged for your team</div>
+        <div class="rowowner t-caption" id="row2-owner">Urgent requests are passed straight to a human</div>
+      </div>
+    </div>
+  </section>
+</div></div>
+
+  <div class="stats reveal" aria-label="At a glance">
+    <div class="stat"><div class="big">24/7</div><div class="small">Answers nights, weekends and closed days</div></div>
+    <div class="stat"><div class="big">Seconds</div><div class="small">To pick up — no hold music, no voicemail</div></div>
+    <div class="stat"><div class="big">3</div><div class="small">Live scenarios above: hotel, restaurant, café</div></div>
+    <div class="stat"><div class="big">11 p.m.</div><div class="small">Booking captured after closing, flagged for your team</div></div>
+  </div>
+
+  <section class="section reveal" id="calculator">
+    <h2>What are missed calls costing you?</h2>
+    <p class="lead">Drag the sliders to your real numbers. This is an estimate, not a promise — it shows why one recovered booking a week already pays for the service.</p>
+    <div class="calc">
+      <div class="calc-row"><label>Calls you miss each week <output id="o-calls">10</output></label><input type="range" id="r-calls" min="1" max="60" value="10"></div>
+      <div class="calc-row"><label>Average booking value <output id="o-value">$120</output></label><input type="range" id="r-value" min="20" max="600" step="10" value="120"></div>
+      <div class="calc-row"><label>Share that would have booked <output id="o-rate">30%</output></label><input type="range" id="r-rate" min="5" max="80" step="5" value="30"></div>
+      <div class="calc-result"><div><div class="amt" id="calc-amt">$1,559</div><p>Estimated bookings walking away every month. Ceyo Front Desk pilot is $249/month flat.</p></div><a class="price-cta" href="mailto:hello@ceyo.si?subject=Ceyo%20Front%20Desk%20pilot">Stop losing them</a></div>
+    </div>
+  </section>
+
+  <section class="section reveal" id="features">
+    <h2>Everything the front desk does, minus the gaps</h2>
+    <p class="lead">Trained on your rooms, menu, hours and policies — and it knows when to hand over to a human.</p>
+    <div class="features">
+      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg><b>Answers every call</b><p>Nights, weekends, dinner rush, closed days. Your existing number, answered in seconds.</p></div>
+      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><b>Takes real bookings</b><p>Rooms, tables, catering and events — with names, times, party size and special requests.</p></div>
+      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>Knows your place</b><p>Menu, prices, check-in times, parking, allergies, vegan options — answered from your own info.</p></div>
+      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><b>Flags the urgent</b><p>Late arrivals, complaints and anything unusual go straight to you with a full summary.</p></div>
+      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5"/></svg><b>Follows up</b><p>Confirmations and reminders that cut no-shows, without your team lifting a finger.</p></div>
+      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><b>Reports every week</b><p>Calls answered, bookings captured, peak hours — so you see exactly what it earns you.</p></div>
+    </div>
+  </section>
+
+  <section class="section reveal" id="compare">
+    <h2>Voicemail vs. hiring vs. Ceyo</h2>
+    <p class="lead">Comparable AI receptionists for restaurants publish $349–$399/month. Our pilot is $249, flat, with setup done for you.</p>
+    <table class="compare">
+      <tr><th></th><th>Voicemail</th><th>Extra staff</th><th>Ceyo Front Desk</th></tr>
+      <tr><td>Answers at 10 p.m.</td><td class="no">No</td><td class="no">Rarely</td><td class="yes">Always</td></tr>
+      <tr><td>Books the guest on the call</td><td class="no">No</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+      <tr><td>Never sick, never on break</td><td class="yes">Yes</td><td class="no">No</td><td class="yes">Yes</td></tr>
+      <tr><td>Summary of every call</td><td class="no">No</td><td class="no">Sometimes</td><td class="yes">Every time</td></tr>
+      <tr class="hl"><td>Monthly cost</td><td>Free — and it costs you bookings</td><td>Salary + scheduling</td><td>$249 pilot, flat</td></tr>
+    </table>
+  </section>
+
+  <section class="section reveal" id="report">
+    <h2>Your Monday report</h2>
+    <p class="lead">One clean summary each week: what came in, what got booked, and what needs a human.</p>
+    <div class="report">
+      <div class="report-head"><b>Calls answered this week</b><span class="sample-tag">SAMPLE</span></div>
+      <div class="bars"><div class="bar" style="height:38%"></div><div class="bar" style="height:52%"></div><div class="bar" style="height:47%"></div><div class="bar" style="height:66%"></div><div class="bar" style="height:92%"></div><div class="bar" style="height:100%"></div><div class="bar" style="height:74%"></div></div>
+      <div class="bar-labels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div class="report-rows">
+        <div class="r"><div class="n">63</div><div class="t">Calls answered, 41 of them after hours</div></div>
+        <div class="r"><div class="n">28</div><div class="t">Bookings captured with full details</div></div>
+        <div class="r"><div class="n">3</div><div class="t">Urgent requests flagged to your team</div></div>
+      </div>
+    </div>
+  </section>
+  <section class="section reveal" id="how">
+    <h2>How it works</h2>
+    <p class="lead">Your guests keep calling the number they already know. Ceyo Front Desk picks up when your team can't — after hours, during the rush, on closed days — and every booking lands with you.</p>
+    <div class="steps">
+      <div class="step"><span class="num">1</span><b>We train it on your place</b><p>Your rooms, menu, hours, prices and policies. Setup is handled for you, on your existing number.</p></div>
+      <div class="step"><span class="num">2</span><b>It answers, 24/7</b><p>Reservations, orders, catering and guest questions — answered in seconds, never sent to voicemail.</p></div>
+      <div class="step"><span class="num">3</span><b>You get every detail</b><p>A summary of every call, with bookings, allergies, occasions and anything urgent flagged for a human.</p></div>
+    </div>
+  </section>
+  <section class="section reveal" id="pricing">
+    <h2>Pilot pricing</h2>
+    <p class="lead">Flat pricing for the first five locations. No per-minute surprises.</p>
+    <div class="price-card">
+      <div><div class="amount">$249<small>/month</small></div><p>$499 one-time setup, done for you. Then $349/month after the pilot. Cancel anytime.</p></div>
+      <a class="price-cta" href="mailto:hello@ceyo.si?subject=Ceyo%20Front%20Desk%20pilot">Claim a pilot spot</a>
+    </div>
+
+    <div class="tiers" style="margin-top:36px">
+      <div class="tier hot"><div class="name">PILOT — FIRST 5</div><div class="amt">$249<small>/month</small></div><ul><li>$499 one-time setup, done for you</li><li>24/7 answering on your number</li><li>Bookings + call summaries</li><li>Weekly report</li><li>Cancel anytime</li></ul></div>
+      <div class="tier"><div class="name">STANDARD</div><div class="amt">$349<small>/month</small></div><ul><li>Everything in Pilot</li><li>Confirmations &amp; reminders</li><li>Menu / rooms kept up to date</li><li>Priority support</li></ul></div>
+      <div class="tier"><div class="name">MULTI-LOCATION</div><div class="amt">Custom</div><ul><li>Several hotels, restaurants or cafés</li><li>One report across locations</li><li>Per-location training</li><li>Dedicated setup</li></ul></div>
+    </div>
+  </section>
+  <section class="section reveal" id="faq">
+    <h2>Questions</h2>
+    <p class="lead">Straight answers, no fine print.</p>
+    <details><summary>Does it work on our existing number?</summary><p>Yes. Calls forward to Ceyo Front Desk when your team can't pick up, so guests never learn a new number.</p></details>
+    <details><summary>What happens with urgent or unusual requests?</summary><p>They are flagged and passed straight to you with a full summary of the call, so a human takes over fast.</p></details>
+    <details><summary>How long does setup take?</summary><p>We handle it for you: your rooms or menu, hours and policies go in, we test real call scenarios with you, then it goes live.</p></details>
+    <details><summary>Can we cancel?</summary><p>Anytime. The pilot is month to month, with no long contract.</p></details>
+  </section>
+  <footer class="footer"><span>Ceyo Front Desk — for hotels, restaurants and cafés.</span><a href="mailto:hello@ceyo.si?subject=Ceyo%20Front%20Desk%20demo">hello@ceyo.si</a></footer>
+</div>
+<script>
+(function(){
+  var stage=document.getElementById('stage');
+  function fit(){
+    if(innerWidth<940){stage.style.transform='';stage.style.width='';stage.style.height='';closeMenu();return;}
+    var DW=1290,DH=860,CARD_TOP=549,CARD_H=340,NAV_W=880,MINW=960,HERO_SHARE=0.55;
+    var vw=innerWidth,vh=innerHeight,s=Math.min(vh/DH,vw/MINW),W=vw/s,H=vh/s;
+    var csMax=Math.min(NAV_W,0.80*W)/548,cs=Math.max(1,Math.min((H-CARD_TOP)/CARD_H,csMax));
+    var dy=Math.max(0,H-CARD_TOP-CARD_H*cs);
+    stage.style.width=W+'px';stage.style.height=H+'px';stage.style.transform='scale('+s+')';
+    document.documentElement.style.setProperty('--dsk-card-s',cs);
+    document.documentElement.style.setProperty('--dsk-band-dy',dy+'px');
+    document.documentElement.style.setProperty('--dsk-hero-dy',(HERO_SHARE*dy)+'px');
+    closeMenu();
+  }
+  var nav=document.querySelector('.nav'),burger=document.querySelector('.burger'),menu=document.getElementById('nav-menu');
+  function closeMenu(){nav.classList.remove('is-open');burger.setAttribute('aria-expanded','false');burger.setAttribute('aria-label','Open menu');menu.hidden=true;}
+  burger.addEventListener('click',function(e){e.stopPropagation();var open=nav.classList.toggle('is-open');burger.setAttribute('aria-expanded',String(open));burger.setAttribute('aria-label',open?'Close menu':'Open menu');menu.hidden=!open;});
+  document.addEventListener('click',function(e){if(!nav.contains(e.target))closeMenu();});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&nav.classList.contains('is-open')){closeMenu();burger.focus();}});
+  menu.addEventListener('click',closeMenu);
+  addEventListener('resize',fit);addEventListener('orientationchange',fit);addEventListener('pageshow',fit);
+  if(window.visualViewport)visualViewport.addEventListener('resize',fit);
+  fit();
+
+  var started=false;
+  function start(){if(started)return;started=true;var r=document.documentElement;if(r.getAttribute('data-enter')!=='pending')return;r.setAttribute('data-enter','run');
+    var done=function(){r.setAttribute('data-enter','done');};
+    document.querySelector('.card').addEventListener('animationend',done,{once:true});setTimeout(done,3000);}
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){requestAnimationFrame(function(){requestAnimationFrame(start);});fit();});
+  setTimeout(start,1200);
+
+  var S={
+    hotel:{eyebrow:'# Live demo — after-hours call, 9:47 p.m.',title:'Front desk, answered',meta:'Today at 9:47 p.m.<span class="sep">&bull;</span>1 min 12s<span class="sep">&bull;</span>Booking captured',heading:'What just happened',
+      r1:['Guest booked a king room for Friday night','Captured after reception closed · summary sent to you'],
+      r2:['Late check-in at 11 p.m. — flagged for your team','Urgent requests are passed straight to a human'],
+      lines:[['caller','Hi, do you have a king room free this Friday night?'],['ai','We do. I can hold it for you right now. What name shall I put on the booking?'],['caller','Sarah Miller. We will arrive around eleven at night.'],['ai','Done, Sarah. Your king room is booked for Friday, and I have noted the late check-in for the team.']]},
+    restaurant:{eyebrow:'# Live demo — dinner rush, phone ringing',title:'Reservations, handled',meta:'Today at 7:15 p.m.<span class="sep">&bull;</span>58s<span class="sep">&bull;</span>Table booked',heading:'What just happened',
+      r1:['Table for 4 booked for Saturday at 8 p.m.','Answered while your team was serving · no hold music'],
+      r2:['One guest is gluten-free — noted on the booking','Allergies and occasions captured, every time'],
+      lines:[['caller','Hello, can I book a table for four this Saturday at eight?'],['ai','Of course. Saturday at eight, table for four. Any allergies I should note?'],['caller','One of us is gluten-free.'],['ai','Noted. Your table is booked, and the kitchen will see the gluten-free note.']]},
+    cafe:{eyebrow:'# Live demo — call after closing time',title:'Orders, never missed',meta:'Today at 4:32 p.m.<span class="sep">&bull;</span>47s<span class="sep">&bull;</span>Catering inquiry',heading:'What just happened',
+      r1:['Catering order for 20 people captured for Monday','Call came in after close · details sent to you'],
+      r2:['Customer asked about vegan options — answered','Menu, hours and prices answered from your own info'],
+      lines:[['caller','Hi, I need catering for twenty people on Monday. Do you do that?'],['ai','We do. I will take the details now and the team will confirm first thing in the morning.'],['caller','Great. Sandwiches and coffee, and two vegan portions.'],['ai','Perfect, that is all noted. You will get a confirmation call tomorrow.']]},
+    pricing:{eyebrow:'# Pilot pricing — first 5 locations',title:'Simple, flat pricing',meta:'Setup handled for you<span class="sep">&bull;</span>Your existing number<span class="sep">&bull;</span>Cancel anytime',heading:'What it costs',
+      r1:['$499 one-time setup, done for you','We train it on your menu, rooms and policies'],
+      r2:['$249/month flat for the first 5 locations','Then $349/month · no per-minute surprises'],
+      lines:[['ai','Pilot pricing is simple. Four hundred ninety-nine dollars one-time setup, then two hundred forty-nine a month, flat, for the first five locations.']]}
+  };
+  var current='hotel',playing=false,timers=[];
+  var $=function(id){return document.getElementById(id);};
+  function render(key){
+    current=key;var d=S[key];
+    $('eyebrow').textContent=d.eyebrow;$('cardtitle').textContent=d.title;
+    $('metatext').innerHTML=d.meta;$('panel-heading').textContent=d.heading;
+    $('row1-title').textContent=d.r1[0];$('row1-owner').textContent=d.r1[1];
+    $('row2-title').textContent=d.r2[0];$('row2-owner').textContent=d.r2[1];
+    document.querySelectorAll('.tab').forEach(function(t){var on=t.dataset.scenario===key;t.classList.toggle('is-active',on);t.setAttribute('aria-selected',String(on));});
+  }
+  function stop(){timers.forEach(clearTimeout);timers=[];if(window.speechSynthesis)speechSynthesis.cancel();playing=false;$('play').textContent='▶ Play call';$('row1').classList.remove('is-dim');$('row2').classList.remove('is-dim');}
+  document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){stop();render(t.dataset.scenario);});});
+  document.querySelectorAll('[data-tab-link]').forEach(function(a){a.addEventListener('click',function(){stop();render(a.dataset.tabLink);});});
+  $('cta-demo').addEventListener('click',function(e){e.preventDefault();play();});
+  function speak(text,who,done){
+    if(!window.speechSynthesis){timers.push(setTimeout(done,2200));return;}
+    var u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=1.02;u.pitch=who==='ai'?1.05:0.85;
+    var voices=speechSynthesis.getVoices().filter(function(v){return v.lang&&v.lang.indexOf('en')===0;});
+    if(voices.length)u.voice=voices[who==='ai'?0:Math.min(1,voices.length-1)];
+    var finished=false;u.onend=u.onerror=function(){if(!finished){finished=true;done();}};
+    speechSynthesis.speak(u);timers.push(setTimeout(function(){if(!finished){finished=true;done();}},9000));
+  }
+  function play(){
+    if(playing){stop();return;}
+    playing=true;$('play').textContent='■ Stop';
+    var lines=S[current].lines,i=0;
+    $('row2').classList.add('is-dim');
+    (function next(){
+      if(!playing)return;
+      if(i>=lines.length){$('row2').classList.remove('is-dim');playing=false;$('play').textContent='▶ Play again';return;}
+      var who=lines[i][0],text=lines[i][1];i++;
+      $('row1-title').textContent=(who==='ai'?'AI receptionist: ':'Caller: ')+text;
+      $('row1-owner').textContent=who==='ai'?'Answering on your existing number, 24/7':'A real call your team would have missed';
+      speak(text,who,next);
+    })();
+  }
+  $('play').addEventListener('click',play);
+  // calculator
+  var fmt=function(n){return '$'+Math.round(n).toLocaleString('en-US');};
+  function calc(){
+    var c=+document.getElementById('r-calls').value,v=+document.getElementById('r-value').value,r=+document.getElementById('r-rate').value;
+    document.getElementById('o-calls').textContent=c;
+    document.getElementById('o-value').textContent=fmt(v);
+    document.getElementById('o-rate').textContent=r+'%';
+    document.getElementById('calc-amt').textContent=fmt(c*4.33*v*r/100);
+  }
+  ['r-calls','r-value','r-rate'].forEach(function(id){document.getElementById(id).addEventListener('input',calc);});
+  calc();
+  // scroll reveal + sticky cta
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});},{threshold:.12});
+  document.querySelectorAll('.reveal').forEach(function(el){io.observe(el);});
+  var sticky=document.getElementById('sticky');
+  addEventListener('scroll',function(){sticky.classList.toggle('show',scrollY>innerHeight*.85);},{passive:true});
+
+})();
+</script>
+<footer style="padding:32px 24px;text-align:center;font-family:system-ui,sans-serif;font-size:14px"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="mailto:hello@ceyo.si">hello@ceyo.si</a><p style="opacity:.6">Ceyo Front Desk is a demo/pilot offer by Ceyo. Pilot: $499 one-time setup + $249/month.</p></footer>
+</body>
+</html>

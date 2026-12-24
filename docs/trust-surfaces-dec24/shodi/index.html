@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shodi — Your personal AI assistant that remembers your day</title>
+<meta name="description" content="Shodi remembers your day, turns email into what needs you, keeps live panels ready, and helps finish real tasks with your approval. Free to start, in English and Arabic.">
+<link rel="canonical" href="https://shodi.ceyo.si/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Shodi by Ceyo">
+<meta property="og:title" content="Shodi remembers your day — and helps you finish it">
+<meta property="og:description" content="A personal AI assistant with memory, live daily panels, and approval-first task help. Free to start.">
+<meta property="og:url" content="https://shodi.ceyo.si/"><meta property="og:image" content="https://shodi.ceyo.si/assets/bot_shodi.webp">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Shodi remembers your day — and helps you finish it">
+<meta name="twitter:description" content="Memory, live panels, and real task help with your approval.">
+<meta name="twitter:image" content="https://shodi.ceyo.si/assets/bot_shodi.webp">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Shodi","applicationCategory":"ProductivityApplication","operatingSystem":"Android, Web","url":"https://shodi.ceyo.si/","description":"Personal AI assistant with memory, live daily panels, and approval-first task help in English and Arabic.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free to start"},"publisher":{"@type":"Organization","name":"Ceyo","url":"https://ceyo.si/"}}</script>
+<link rel="icon" href="assets/bot_shodi.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--ink:#111418;--ink2:#1B2A38;--ink3:#16283A;--mute:#7C8B99;--mute2:#5B7690;--black:#0E1114;--ind:#141414;--glass:rgba(255,255,255,.85);--stroke:rgba(17,20,24,.08);--red:#E5484D;--coral:#E2724A;--amber:#D48A3A;--ease:cubic-bezier(.22,1,.36,1)}
+html,body{height:100%}
+body{font-family:Inter,"IBM Plex Sans Arabic",system-ui,sans-serif;color:var(--ink);overflow:hidden;background:#B9D2E6}
+button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+input,textarea{font:inherit;border:0;outline:0;background:none;color:inherit}
+::-webkit-scrollbar{width:0;height:0}
+#sky{position:fixed;inset:0;background:linear-gradient(180deg,#45719F 0%,#6E9CC4 30%,#A9C8E0 58%,#CFE0EE 82%,#E9F1F6 100%);overflow:hidden}
+#sky.deep{background:linear-gradient(180deg,#2E5C8F 0%,#4A7FB2 30%,#7FABD2 58%,#B9D2E8 82%,#DFE9EF 100%)}
+.cloud{position:absolute;border-radius:50%;filter:blur(50px);opacity:.5;animation:drift 58s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
+#glow{position:absolute;left:50%;top:60%;width:120vmax;height:120vmax;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(255,255,255,.55),transparent 55%);animation:breathe 11s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.55}50%{opacity:.9}}
+#grain{position:fixed;inset:0;pointer-events:none;opacity:.5;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E")}
+#dots{position:fixed;inset:0;pointer-events:none}
+#dots i{position:absolute;width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.5);animation:tw 4s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:.15}50%{opacity:.7}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#app{position:relative;height:100dvh;max-width:640px;margin:0 auto;display:flex;flex-direction:column}
+.screen{flex:1;overflow-y:auto;overscroll-behavior:contain;animation:screenIn .3s var(--ease)}
+@keyframes screenIn{from{opacity:0;transform:translateX(4%)}to{opacity:1;transform:none}}
+.rise{animation:rise .8s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+#topnav{display:flex;align-items:center;gap:10px;padding:10px 17px;height:60px;flex:none;position:relative;z-index:30}
+.circlebtn{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center;box-shadow:0 4px 14px rgba(22,40,58,.14);color:var(--ink3);flex:none;transition:transform .14s var(--ease)}
+.circlebtn:active{transform:scale(.9)}
+.circlebtn svg{width:17px;height:17px}
+#avatar{width:38px;height:38px;border-radius:50%;background:#5B21B6;color:#fff;font-size:17px;font-weight:600;display:grid;place-items:center;flex:none;box-shadow:0 4px 14px rgba(22,40,58,.18);transition:transform .14s var(--ease)}
+#avatar:active{transform:scale(.9)}
+#tabs{flex:1;max-width:56%;margin:0 auto;height:40px;background:rgba(255,255,255,.95);border-radius:999px;box-shadow:0 5px 18px rgba(22,40,58,.15);padding:3px;display:flex;position:relative}
+#tabInd{position:absolute;top:3px;height:34px;background:var(--ind);border-radius:999px;transition:left .32s var(--ease),width .32s var(--ease)}
+#tabs button{flex:1;position:relative;z-index:1;font-size:13.5px;color:var(--mute);border-radius:999px;transition:color .25s}
+#tabs button.on{color:#fff;font-weight:600}
+#backBtn{width:44px;height:44px;border-radius:50%;background:var(--black);color:#fff;display:none;place-items:center;box-shadow:0 6px 18px rgba(14,17,20,.3);flex:none}
+#backBtn svg{width:19px;height:19px}
+[dir=rtl] .flip{transform:scaleX(-1)}
+#signin{flex:1;display:flex;flex-direction:column;align-items:center;padding:8vh 28px 34px;text-align:center;overflow-y:auto}
+#signin .bot{width:164px;height:164px;object-fit:contain;filter:drop-shadow(0 18px 30px rgba(91,33,182,.35));animation:bob 3.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.wordmark{font-family:Fraunces,serif;font-size:46px;font-weight:500;color:#14100D;margin-top:6px}
+.tagline{font-size:15px;color:var(--ink2);margin-top:4px}
+#signin .sp{flex:1;min-height:40px}
+#gbtn{width:100%;max-width:420px;height:56px;border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 14px 34px rgba(22,40,58,.22);display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:600;color:var(--ink);transition:transform .14s var(--ease)}
+#gbtn:active{transform:scale(.97)}
+#gbtn img{width:20px;height:20px}
+.legal{margin-top:16px;font-size:11.5px;color:var(--ink2);max-width:420px}
+.legal a{color:var(--ink2);font-weight:600;text-decoration:none}
+#guestBtn{margin-top:14px;font-size:13px;font-weight:600;color:var(--ink3);text-decoration:underline;text-underline-offset:3px}
+.err{color:#8C1D18;font-size:13.5px;margin-top:14px;display:none}
+#names{flex:1;overflow-y:auto;padding:6vh 28px 40px}
+#names h1{font-size:34px;line-height:1.25;font-weight:500}
+#names p{font-size:16.5px;line-height:1.55;color:var(--ink2);margin-top:14px}
+.namefield{margin-top:22px;background:var(--glass);border:1px solid var(--stroke);border-radius:20px;padding:16px 18px;backdrop-filter:blur(14px)}
+.namefield label{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute2)}
+.namefield input{width:100%;font-size:19px;margin-top:4px;color:var(--ink)}
+.bigbtn{width:100%;min-height:56px;border-radius:16px;background:var(--black);color:#fff;font-size:16px;font-weight:600;margin-top:26px;transition:transform .14s var(--ease)}
+.bigbtn:active{transform:scale(.97)}
+.pad{padding:6px 17px 192px}
+.glass{background:var(--glass);border:1px solid var(--stroke);border-radius:24px;backdrop-filter:blur(16px);box-shadow:0 10px 28px rgba(22,40,58,.10)}
+.gcard{padding:16px 17px;margin-bottom:12px}
+.gcard h3{font-size:17px;font-weight:600;color:var(--ink2)}
+.gcard p{font-size:14.5px;line-height:1.5;color:#33506F;margin-top:5px}
+.pillbtn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:999px;background:#fff;font-size:14.5px;font-weight:600;color:var(--ink);box-shadow:0 6px 16px rgba(22,40,58,.14);margin-top:13px;transition:transform .14s var(--ease)}
+.pillbtn:active{transform:scale(.97)}
+.pillbtn img{width:18px;height:18px}
+.panel{padding:14px 15px;margin-bottom:12px;font-size:16px;line-height:24px;color:var(--ink2);cursor:pointer;transition:transform .14s var(--ease)}
+.panel:active{transform:scale(.985)}
+.verb{display:inline-block;background:#fff;border-radius:8px;padding:1px 9px;font-weight:600;font-size:14.5px;margin-inline-end:6px;box-shadow:0 2px 8px rgba(22,40,58,.10)}
+.panel .plogo{width:22px;height:22px;border-radius:50%;vertical-align:-5px;margin-inline-end:6px;background:#fff;object-fit:contain}
+.panel .sub{display:block;font-size:13.5px;color:var(--mute2);margin-top:5px;line-height:1.45}
+.weather{display:flex;gap:10px;margin-top:12px}
+.weather .cell{flex:1;background:rgba(255,255,255,.55);border-radius:14px;padding:12px 14px}
+.weather .v{font-size:23px;font-weight:600;color:var(--ink2)}
+.weather .k{font-size:12px;color:var(--mute2);margin-top:2px}
+.createpanel{width:100%;height:44px;border-radius:999px;background:rgba(240,247,253,.82);color:var(--ink2);font-size:14.5px;font-weight:500;box-shadow:0 6px 16px rgba(22,40,58,.10);transition:transform .14s var(--ease)}
+.createpanel:active{transform:scale(.97)}
+.secTitle{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mute2);margin:20px 4px 9px}
+#chatScroll{flex:1;overflow-y:auto;padding:8px 17px 18px;display:flex;flex-direction:column}
+#chatInner{margin-top:auto;display:flex;flex-direction:column}
+.msg{max-width:82%;padding:13px 17px;border-radius:23px;font-size:16.5px;line-height:26px;margin-top:9px;white-space:pre-wrap;word-break:break-word;animation:rise .35s var(--ease) both}
+.msg.me{align-self:flex-end;max-width:272px;background:#7D9BB5;color:#fff;font-size:15.5px;line-height:25px;border-end-end-radius:7px}
+.msg.her{align-self:flex-start;background:rgba(255,255,255,.96);color:#26384A;border-end-start-radius:7px;box-shadow:0 8px 22px rgba(22,40,58,.10)}
+.msg.her b{font-weight:700}.msg.her code{background:#E8F1FC;border-radius:6px;padding:1px 6px;font-size:14px}
+.same{margin-top:6px!important}
+#emptyChat{text-align:center;padding:4vh 10px 2vh}
+#emptyChat .main{width:148px;height:148px;object-fit:contain;filter:drop-shadow(0 16px 28px rgba(91,33,182,.32));animation:bob 3.6s ease-in-out infinite;cursor:pointer}
+#emptyChat .cname{font-size:15px;font-weight:600;color:var(--ink2);margin-top:2px}
+#charRow{display:flex;justify-content:center;gap:6px;margin-top:18px;flex-wrap:wrap}
+#charRow button{display:flex;flex-direction:column;align-items:center;gap:4px}
+#charRow img{width:44px;height:44px;object-fit:contain;transition:all .2s var(--ease)}
+#charRow button.on img{width:52px;height:52px}
+#charRow i{width:6px;height:6px;border-radius:50%}
+#thinking{display:none;align-items:center;gap:9px;margin-top:12px;color:var(--ink2);font-size:14.5px;font-weight:500}
+#thinking img{width:44px;height:44px;object-fit:contain;animation:bob 1.6s ease-in-out infinite}
+#sitBot{width:52px;height:52px;object-fit:contain;margin-top:10px;display:none}
+#toBottom{position:absolute;bottom:104px;inset-inline-end:20px;width:42px;height:42px;border-radius:50%;background:var(--black);color:#fff;display:none;place-items:center;box-shadow:0 8px 20px rgba(14,17,20,.3);z-index:20}
+#toBottom svg{width:18px;height:18px}
+#composerWrap{flex:none;padding:8px 16px calc(14px + env(safe-area-inset-bottom));position:relative;z-index:25}
+#composer{background:var(--black);border-radius:999px;min-height:56px;display:flex;align-items:flex-end;padding:8px;gap:2px;box-shadow:0 16px 38px rgba(14,17,20,.35);transition:border-radius .25s var(--ease)}
+#composer.tall{border-radius:28px}
+#composer:focus-within{box-shadow:0 16px 38px rgba(14,17,20,.35),0 0 0 2px var(--coral),0 0 24px rgba(226,114,74,.45)}
+.cbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none;transition:transform .14s var(--ease)}
+.cbtn:active{transform:scale(.9)}
+.cbtn svg{width:21px;height:21px}
+#composer textarea{flex:1;color:#fff;font-size:17px;line-height:1.35;resize:none;max-height:132px;padding:9px 6px}
+#composer textarea::placeholder{color:rgba(255,255,255,.82)}
+#sendBtn{height:40px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;flex:none;transform:scale(0);width:0;opacity:0;transition:all .18s var(--ease);overflow:hidden}
+#sendBtn.show{transform:scale(1);width:40px;opacity:1}
+#sendBtn svg{width:19px;height:19px}
+#plusMenu{position:absolute;bottom:86px;inset-inline-start:20px;width:232px;background:rgba(28,28,34,.88);backdrop-filter:blur(20px);border-radius:28px;padding:8px;display:none;z-index:40;box-shadow:0 20px 44px rgba(0,0,0,.35)}
+#plusMenu button{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;color:#fff;font-size:15.5px;border-radius:20px;text-align:start}
+#plusMenu button:hover{background:rgba(255,255,255,.09)}
+#plusMenu svg{width:20px;height:20px}
+#projEmpty{padding:16vh 34px;text-align:center;font-size:28px;line-height:40px;font-weight:500;color:var(--ink2)}
+#projEmpty .plus{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--glass);vertical-align:-8px;font-size:20px;box-shadow:0 6px 16px rgba(22,40,58,.14);cursor:pointer}
+.projrow{display:flex;align-items:center;gap:10px;padding:17px 22px;font-size:20px;font-weight:500;color:var(--ink2);cursor:pointer;width:100%;text-align:start}
+.working{background:var(--black);color:#fff;font-size:11px;font-weight:600;border-radius:999px;padding:3px 9px;display:inline-flex;gap:5px;align-items:center}
+.spin{width:10px;height:10px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.newproj{display:flex;align-items:center;gap:12px;padding:17px 22px;font-size:19px;color:var(--ink2);width:100%;text-align:start}
+.newproj .plus{width:34px;height:34px;border-radius:50%;background:var(--glass);display:grid;place-items:center;box-shadow:0 6px 16px rgba(22,40,58,.14);font-size:18px}
+#setHead{padding:10px 22px 4px}
+#setHead h2{font-size:23px;font-weight:600;color:var(--ink2)}
+#setHead p{font-size:12.5px;color:var(--mute2);margin-top:2px}
+.group{margin:14px 17px 0;padding:6px 0}
+.srow{display:flex;align-items:center;gap:13px;min-height:52px;padding:6px 17px;width:100%;text-align:start;font-size:14px;color:var(--ink2)}
+.srow svg{width:17px;height:17px;color:#33506F;flex:none}
+.srow .chev{margin-inline-start:auto;color:var(--mute);width:15px;height:15px}
+.srow.red{color:var(--red)}.srow.red svg{color:var(--red)}
+.plancard{margin:14px 17px 0;padding:17px}
+.plancard .pn{font-size:19px;font-weight:600;color:var(--ink2)}
+.upchip{float:inline-end;background:var(--black);color:#fff;font-size:12.5px;font-weight:600;border-radius:999px;padding:7px 13px}
+.divider{height:1px;background:var(--stroke);margin:13px 0 4px}
+.subpage{padding:6px 17px 60px}
+.subpage h2{font-size:26px;font-weight:600;color:var(--ink2);padding:8px 5px 12px}
+.field{margin-bottom:11px;padding:14px 16px}
+.field label{font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mute2)}
+.field input{width:100%;font-size:16px;margin-top:3px;color:var(--ink)}
+.sw{width:46px;height:28px;border-radius:999px;background:rgba(22,40,58,.18);position:relative;flex:none;transition:background .25s;margin-inline-start:auto;cursor:pointer}
+.sw i{position:absolute;top:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 7px rgba(0,0,0,.22);transition:all .3s var(--ease)}
+.sw.on{background:linear-gradient(90deg,var(--coral),var(--amber))}
+.sw.on i{inset-inline-start:21px}
+.appr{display:flex;gap:12px;padding:15px 17px;align-items:flex-start}
+.appr h4{font-size:15px;font-weight:600;color:var(--ink2)}
+.appr p{font-size:13px;color:var(--mute2);line-height:1.45;margin-top:2px}
+.seg{display:flex;background:rgba(255,255,255,.95);border-radius:999px;padding:3px;margin:6px 17px 12px;box-shadow:0 5px 18px rgba(22,40,58,.13)}
+.seg button{flex:1;height:34px;border-radius:999px;font-size:13px;color:var(--mute2)}
+.seg button.on{background:var(--ind);color:#fff;font-weight:600}
+.svc{display:flex;align-items:center;gap:13px;padding:13px 16px;margin:0 17px 10px;cursor:pointer}
+.svc img{width:40px;height:40px;border-radius:12px;background:#fff;object-fit:contain;padding:4px}
+.svc h4{font-size:14px;font-weight:600;color:var(--ink2)}
+.svc p{font-size:13px;color:var(--mute2);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.addchip{margin-inline-start:auto;background:#fff;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;box-shadow:0 4px 12px rgba(22,40,58,.12);flex:none}
+#connSearch{margin:0 17px 12px;background:rgba(255,255,255,.95);border-radius:999px;height:48px;display:flex;align-items:center;gap:9px;padding:0 17px;box-shadow:0 8px 22px rgba(22,40,58,.14)}
+#connSearch svg{width:17px;height:17px;color:var(--mute)}
+#connSearch input{flex:1;font-size:15.5px}
+#plans{padding:4vh 22px 50px;text-align:center}
+#plans .wm{font-weight:900;font-size:38px;letter-spacing:.14em;color:#12263C}
+#plans .wm span{display:inline-block;animation:rise .42s var(--ease) both}
+#planName{font-size:19px;font-weight:900;letter-spacing:.3em;text-transform:uppercase;text-shadow:0 2px 12px rgba(255,255,255,.6);margin-top:2px;transition:color .35s}
+#planTag{font-size:18px;line-height:1.45;color:#12263C;margin:20px 6px 22px;min-height:52px}
+#planCard{border-radius:30px;padding:26px 24px;text-align:start;transition:background .35s;box-shadow:0 24px 50px rgba(22,40,58,.22)}
+#planCard .price{font-size:26px;font-weight:700;color:#12263C}
+#planCard .price small{font-size:15px;font-weight:500}
+.usagechip{display:inline-flex;align-items:center;gap:7px;background:#0A0A0A;border-radius:999px;padding:7px 15px;margin-top:12px;font-weight:900;font-size:20px}
+.usagechip small{font-size:13px;font-weight:600;color:#fff}
+.feat{display:flex;align-items:center;gap:13px;font-size:16px;color:#12263C;padding:9px 0}
+.feat svg{width:24px;height:24px;flex:none}
+.feat img{width:24px;height:24px;border-radius:7px}
+#planBtn{width:100%;height:54px;border-radius:999px;background:#0A0A0A;font-size:16.5px;font-weight:700;margin-top:20px;transition:transform .14s var(--ease)}
+#planBtn:active{transform:scale(.97)}
+.planfoot{font-size:13px;color:var(--ink2);margin-top:16px;line-height:1.9}
+.planfoot a{color:var(--ink2);font-weight:600;text-decoration:none}
+.memBig{font-size:36px;line-height:44px;font-weight:600;color:var(--ink2)}
+.statgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:16px}
+.statgrid .st{background:var(--glass);border-radius:16px;padding:12px 4px;text-align:center;backdrop-filter:blur(12px)}
+.statgrid b{font-size:19px;color:var(--ink2);display:block}
+.statgrid span{font-size:10.5px;color:var(--mute2)}
+.chip{display:inline-block;background:var(--glass);border-radius:999px;padding:7px 14px;font-size:13.5px;margin:0 6px 8px 0;color:var(--ink2);backdrop-filter:blur(10px)}
+.listrow{display:flex;align-items:center;gap:12px;padding:15px 17px;margin-bottom:10px;font-size:15.5px;color:var(--ink2)}
+.check{width:24px;height:24px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;flex:none;color:#fff;cursor:pointer}
+.check.done{background:var(--black);border-color:var(--black)}
+.check svg{width:13px;height:13px}
+.doneText{text-decoration:line-through;opacity:.55}
+#overlay{position:fixed;inset:0;background:rgba(10,20,32,.45);backdrop-filter:blur(14px);display:none;place-items:center;z-index:80;padding:24px}
+#sheet{background:#fff;border-radius:22px;padding:24px;width:100%;max-width:400px;animation:rise .35s var(--ease) both;max-height:84dvh;overflow-y:auto}
+#sheet h3{font-size:19px;font-weight:600;color:var(--ink)}
+#sheet p{font-size:14.5px;line-height:1.55;color:#33506F;margin-top:8px}
+#sheet .acts{display:flex;gap:10px;margin-top:22px}
+#sheet .acts button{flex:1;height:50px;border-radius:14px;font-weight:600;font-size:15px;background:#E8F1FC;color:var(--ink2)}
+#sheet .acts button.primary{background:var(--black);color:#fff}
+#sheet .acts button.danger{background:var(--red);color:#fff}
+#toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--black);color:#fff;font-size:14px;font-weight:500;border-radius:999px;padding:12px 20px;opacity:0;pointer-events:none;transition:all .35s var(--ease);z-index:90;max-width:88vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="sky"><div id="glow"></div></div>
+<div id="dots"></div><div id="grain"></div>
+<div id="app">
+    <!-- Static fallback (Dec 24 2026 audit): the only H1 used to live inside a JS template literal (${ar()?"...":"..."} in renderNames), so raw HTML / no-JS / crawlers saw no heading at all. JS replaces #app innerHTML on boot; this block is what non-JS readers get. -->
+    <main style="max-width:640px;margin:0 auto;padding:48px 24px;text-align:center;font-family:Inter,system-ui,sans-serif">
+      <h1>Hi. I'm <b>Shodi</b>.</h1>
+      <p lang="ar" dir="rtl">أهلاً. أنا <b>شودى</b>.</p>
+      <p>Shodi remembers your day, turns email into what needs you, keeps live panels ready, and helps finish real tasks with your approval. Free to start, in English and Arabic.</p>
+      <p><a href="https://shodi.ceyo.si/pricing">See pricing</a> · <a href="https://ceyo.si/">Ceyo</a></p>
+      <noscript><p>Shodi needs JavaScript to run the app. Please enable JavaScript, or read about Ceyo at ceyo.si.</p></noscript>
+    </main></div>
+<div id="overlay"><div id="sheet"></div></div>
+<div id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const GOOGLE_CLIENT="1045945990485-i18oa17s69q7b8ih18vgpfh5phq0rhvg.apps.googleusercontent.com";
+const API=(location.hostname.endsWith("ceyo.si")||location.hostname.endsWith("vercel.app"))?"":"https://her-proxy.vercel.app";
+const CHARS=[["shodi","Shodi","شودى","#A88CFA"],["wanderer","Wanderer","الرحّالة","#7C3AED"],["stargazer","Stargazer","نجمة","#0EA5E9"],["wildcard","Wildcard","وردة","#EC4899"],["sunbeam","Sunbeam","شمس","#CAA227"],["anchor","Anchor","رسوخ","#374151"],["storyweaver","Storyweaver","حكاية","#F97316"],["quietflame","Quiet Flame","لهب","#2563EB"],["challenger","Challenger","تحدّي","#134E5E"]];
+const PLANS={free:{name:"Free",price:0,color:"#ffffff",mult:"x1",daily:60},plus:{name:"Plus",price:20,color:"#F9A8D4",mult:"x1",daily:1000,tag:["Your life, remembered — with an agent that does the work.","حياتك محفوظة — مع وكيل بيخلّص الشغل."]},pro:{name:"Pro",price:60,color:"#DCFF7A",mult:"x2",daily:2000,tag:["Hand over whole projects and let Shodi finish them.","سلّم مشاريع كاملة وسيب شودى تخلّصها."]},ultra:{name:"Ultra",price:120,color:"#FF2E6E",mult:"x4",daily:4000,tag:["Delegate everything to an assistant that keeps working.","فوّض كل حاجة لمساعد بيكمّل شغل."]}};
+const APPROVALS=[["open","Open websites","فتح المواقع","Open pages and links while working for you","فتح الصفحات والروابط وهي شغالة ليك"],["search","Search and read","البحث والقراءة","Search the web and read pages to find answers","البحث في الويب وقراءة الصفحات عشان تلاقي إجابات"],["taps","Normal taps","الضغط العادي","Tap ordinary buttons and links (never pay, delete or send)","الضغط على أزرار وروابط عادية (مش دفع ولا حذف ولا إرسال)"],["fill","Fill normal fields","ملء الخانات العادية","Type in normal fields — never passwords, codes or cards","الكتابة في خانات عادية — مش كلمات سر ولا رموز ولا بطاقات"],["drafts","Create drafts","إنشاء المسودات","Write drafts for you to review before anything is sent","كتابة مسودات تراجعها قبل ما أي حاجة تتبعت"],["panels","Panels, tasks and reminders","البانلات والمهام والتذكيرات","Create panels, tasks, reminders and organize your lists","إنشاء بانلات ومهام وتذكيرات وتنظيم قوائمك"],["forms","Ordinary form buttons","أزرار النماذج العادية","Press Save / Next / Apply style buttons — never send, publish, pay or delete","الضغط على أزرار زي حفظ / التالي / تطبيق — مش إرسال ولا نشر ولا دفع ولا حذف"]];
+const I={plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',back:'<svg class="flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',chev:'<svg class="chev flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>',send:'<svg class="flip" viewBox="0 0 24 24" fill="currentColor"><path d="M12 19V6m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>',cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',photo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 5-5 3 3 3-3 3 3"/></svg>',file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>',person:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg>',clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',plug:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>',shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>',sliders:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>',heart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20.5S4 15.5 4 9.8A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8c0 5.7-8 10.7-8 10.7z"/></svg>',info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01" stroke-linecap="round"/></svg>',check2:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>',logout:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h-8v16h8M10 12h10m-3.5-3.5L20 12l-3.5 3.5"/></svg>',bolt:'<svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>',panel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M3 10h18M10 10v10"/></svg>',desktop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',globe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9z"/></svg>',sparkle:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l1.8 5.7L19.5 10l-5.7 1.8L12 17.5l-1.8-5.7L4.5 10l5.7-1.3zM19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z"/></svg>',moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>',sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>'};
+</script>
+<script>
+/* ---------- account-separated state (AccountSpace.kt mirror) ---------- */
+let account=localStorage.getItem("shodi:account")||"";
+const akey=()=>"shodi:acct:"+(account||"guest");
+const DEF=()=>({lang:"en",userName:"",assistantName:"",email:"",char:"shodi",plan:"free",deviceId:crypto.randomUUID(),chat:[],projects:[],panels:[],memory:[],lists:[],scheduled:[],approvals:{},connected:[],profile:{},gmailLinked:false,usageToday:0,usageDay:""});
+let S=DEF();
+function load(){try{S=Object.assign(DEF(),JSON.parse(localStorage.getItem(akey())||"{}"))}catch(e){S=DEF()}}
+function save(){localStorage.setItem(akey(),JSON.stringify(S))}
+const ar=()=>S.lang==="ar";
+const t=(en,arr)=>ar()?arr:en;
+let dest="today",sub=null,activeProject=null,planPick="plus",connTab="suggested",catalog=null,searchMode=false,panelMode=false,sending=false;
+function toast(m){const e=$("#toast");e.textContent=m;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),3200)}
+function sheet(html){$("#sheet").innerHTML=html;$("#overlay").style.display="grid"}
+function closeSheet(){$("#overlay").style.display="none"}
+$("#overlay").addEventListener("click",e=>{if(e.target.id==="overlay")closeSheet()});
+/* sky dots + clouds */
+(()=>{const sky=$("#sky");[["8%","-10%","46vw","rgba(46,92,143,.55)"],["16%","62%","38vw","rgba(46,92,143,.4)"],["72%","-14%","52vw","rgba(255,255,255,.65)"],["84%","58%","44vw","rgba(255,255,255,.7)"]].forEach(c=>{const d=document.createElement("div");d.className="cloud";d.style.cssText=`top:${c[0]};left:${c[1]};width:${c[2]};height:22vh;background:${c[3]}`;sky.appendChild(d)});
+const dots=$("#dots");for(let i=0;i<70;i++){const d=document.createElement("i");d.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:${Math.random()*4}s`;dots.appendChild(d)}})();
+function applyLang(){document.documentElement.lang=S.lang;document.documentElement.dir=ar()?"rtl":"ltr"}
+/* ---------- sign in gate (SignInGate.kt) ---------- */
+function renderSignIn(){
+  $("#sky").classList.add("deep");applyLang();
+  $("#app").innerHTML=`<div id="signin">
+    <img class="bot rise" src="assets/bot_shodi.webp" alt="Shodi">
+    <div class="wordmark rise" style="animation-delay:.08s">${t("shodi","شودى")}</div>
+    <div class="tagline rise" style="animation-delay:.16s">${t("your life, remembered.","حياتك، متفتكرة.")}</div>
+    <div class="sp"></div>
+    <button id="gbtn" class="rise" style="animation-delay:.24s"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="">${t("Continue with Google","كمل بجوجل")}</button>
+    <div class="err" id="signErr" role="alert" aria-live="polite"></div>
+    <button id="guestBtn">${t("Continue as guest","كمل كزائر")}</button>
+    <div class="legal">${ar()?'بالاستمرار، أنت موافق على <a href="https://shodi.ceyo.si/terms" target="_blank">شروط الخدمة</a> و<a href="https://shodi.ceyo.si/privacy" target="_blank">سياسة الخصوصية</a>.':'By continuing, you agree to our <a href="https://shodi.ceyo.si/terms" target="_blank">Terms of Service</a> and <a href="https://shodi.ceyo.si/privacy" target="_blank">Privacy policy</a>.'}</div>
+  </div>`;
+  $("#guestBtn").onclick=()=>{account="guest";localStorage.setItem("shodi:account",account);load();afterSignIn()};
+  $("#gbtn").onclick=()=>{
+    if(!window.google||!google.accounts){const e=$("#signErr");e.textContent=t("Sign-in failed. Tap Google and try again.","التسجيل فشل. اضغط جوجل وحاول تاني.");e.style.display="block";return}
+    const fail=()=>{const e=$("#signErr");e.textContent=t("Sign-in failed. Tap Google and try again.","التسجيل فشل. اضغط جوجل وحاول تاني.");e.style.display="block";$("#gbtn").lastChild.textContent=t("Continue with Google","كمل بجوجل")};
+    $("#signErr").style.display="none";
+    $("#gbtn").lastChild.textContent=t("Signing in…","بيسجل دخولك…");
+    // Token-client popup (account picker) — One Tap prompt() alone is
+    // silently suppressed in many browsers and never shows a picker
+    // (seen live on s.ceyo.si, 21 Dec 2026).
+    if(google.accounts.oauth2&&google.accounts.oauth2.initTokenClient){
+      const tc=google.accounts.oauth2.initTokenClient({
+        client_id:GOOGLE_CLIENT,scope:"openid email profile",
+        callback:async r=>{
+          try{
+            if(!r||!r.access_token)throw new Error("no token");
+            const p=await(await fetch("https://openidconnect.googleapis.com/v1/userinfo",
+              {headers:{Authorization:"Bearer "+r.access_token}})).json();
+            if(!p.sub)throw new Error("no sub");
+            account=p.sub;localStorage.setItem("shodi:account",account);load();
+            if(!S.email){S.email=p.email||"";if(!S.userName)S.userName=p.name||"";save()}
+            afterSignIn();
+          }catch(e){fail()}
+        },
+        error_callback:fail,
+      });
+      tc.requestAccessToken({prompt:"select_account"});
+      return;
+    }
+    google.accounts.id.initialize({client_id:GOOGLE_CLIENT,callback:r=>{
+      try{const p=JSON.parse(atob(r.credential.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+        account=p.sub;localStorage.setItem("shodi:account",account);load();
+        if(!S.email){S.email=p.email||"";if(!S.userName)S.userName=p.name||"";save()}
+        afterSignIn();
+      }catch(e){fail()}
+    }});
+    google.accounts.id.prompt(n=>{if(n.isNotDisplayed()||n.isSkippedMoment())fail()});
+  };
+}
+function afterSignIn(){if(!S.userName||!S.assistantName)renderNames();else renderMain()}
+/* ---------- onboarding names ---------- */
+function renderNames(){
+  $("#sky").classList.remove("deep");applyLang();
+  $("#app").innerHTML=`<div id="names">
+    <img src="assets/bot_shodi.webp" style="width:96px;height:96px;object-fit:contain" class="rise">
+    <h1 class="rise" style="animation-delay:.08s">${ar()?"أهلاً. أنا <b>شودى</b>.":"Hi. I'm <b>Shodi</b>."}</h1>
+    <p class="rise" style="animation-delay:.16s">${t("I remember your life with you, remind you on time, and write first when something's on my mind.","بفتكر حياتك معاك، وبفكّرك في وقتك، وأنا اللي أبدأ الكلام لما حاجة تشغل بالي.")}</p>
+    <div class="namefield rise" style="animation-delay:.24s"><label>${t("What should I call you?","أناديك بإيه؟")}</label><input id="nUser" value="${esc(S.userName)}" autocomplete="name"></div>
+    <div class="namefield rise" style="animation-delay:.32s"><label>${t("And what should I be called?","وإنت هتناديني بإيه؟")}</label><input id="nAsst" value="${esc(S.assistantName||t("Shodi","شودى"))}"></div>
+    <button class="bigbtn rise" style="animation-delay:.4s" id="nGo">${t("Let's begin","يلا نبدأ")}</button>
+  </div>`;
+  $("#nGo").onclick=()=>{S.userName=$("#nUser").value.trim()||t("friend","صاحبي");S.assistantName=$("#nAsst").value.trim()||t("Shodi","شودى");save();renderMain()};
+}
+/* ---------- main shell + top nav ---------- */
+function renderMain(){
+  $("#sky").classList.remove("deep");applyLang();dest="today";sub=null;activeProject=null;
+  $("#app").innerHTML=`
+  <div id="topnav">
+    <button id="backBtn" aria-label="Back">${I.back}</button>
+    <button class="circlebtn" id="navStart"></button>
+    <div id="tabs"><div id="tabInd"></div>
+      <button data-d="today">${t("Home","الرئيسية")}</button>
+      <button data-d="chat">${t("Chat","المحادثة")}</button>
+      <button data-d="projects">${t("Projects","المشاريع")}</button>
+    </div>
+    <button id="avatar">${esc((S.userName||"S").trim()[0]||"S")}</button>
+  </div>
+  <div id="view" style="flex:1;display:flex;flex-direction:column;min-height:0;position:relative"></div>
+  <div id="composerWrap"></div>`;
+  $$("#tabs button").forEach(b=>b.onclick=()=>go(b.dataset.d));
+  $("#avatar").onclick=()=>{sub="settings";render()};
+  $("#backBtn").onclick=()=>{if(sub&&sub!=="settings")sub="settings";else sub=null;render()};
+  render();
+  let tx=null;document.addEventListener("touchstart",e=>tx=e.touches[0].clientX,{passive:true});
+  document.addEventListener("touchend",e=>{if(tx===null||sub)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)<72)return;const order=["today","chat","projects"];let i=order.indexOf(dest);i+=(dx<0?1:-1)*(ar()?-1:1);if(order[i])go(order[i])},{passive:true});
+}
+function go(d){dest=d;sub=null;if(d!=="chat")activeProject=null;render()}
+function moveInd(){const b=$(`#tabs button[data-d="${dest}"]`),ind=$("#tabInd");if(!b||!ind)return;
+  $$("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  ind.style.left=b.offsetLeft+"px";ind.style.width=b.offsetWidth+"px"}
+function render(){
+  const inSettings=!!sub;
+  $("#tabs").style.visibility=inSettings?"hidden":"visible";
+  $("#avatar").style.visibility=inSettings?"hidden":"visible";
+  $("#backBtn").style.display=inSettings?"grid":"none";
+  const start=$("#navStart");
+  if(inSettings||dest==="projects"){start.style.visibility="hidden"}
+  else{start.style.visibility="visible";start.innerHTML=dest==="today"?I.plus:I.search;
+    start.onclick=()=>{if(dest==="today"){panelMode=true;go("chat");setTimeout(()=>{const ta=$("#cta");if(ta){ta.value=t("I want to create a new panel that tracks ","عايز أعمل لوحة جديدة تتابع ");ta.focus();syncComposer()}},60)}else{searchMode=!searchMode;render()}}}
+  requestAnimationFrame(moveInd);
+  if(sub)return renderSub();
+  ({today:renderHome,chat:renderChat,projects:renderProjects})[dest]();
+}
+/* ---------- composer (floating black capsule) ---------- */
+const HINTS=[["Write something","اكتب حاجة"],["Tell me about your day…","احكيلي عن يومك…"],["Remind me to…","فكرني بـ…"],["Track my workouts","تابع تماريني"],["Summarize my emails","لخص إيميلاتي"]];
+let hintTimer=null;
+function composerHTML(){return `<div id="plusMenu">
+    <button data-a="cam">${I.cam}${t("Camera","كاميرا")}</button>
+    <button data-a="photo">${I.photo}${t("Photos","صور")}</button>
+    <button data-a="file">${I.file}${t("Files","ملفات")}</button></div>
+  <div id="composer">
+    <button class="cbtn" id="plusBtn" aria-label="+">${I.plus}</button>
+    <textarea id="cta" rows="1" placeholder="${t("Write something","اكتب حاجة")}"></textarea>
+    <button class="cbtn" id="micBtn" aria-label="Mic">${I.mic}</button>
+    <button id="sendBtn" aria-label="Send">${I.send}</button>
+  </div><input type="file" id="filePick" class="hidden" accept="image/*,.pdf,.txt,.md">`}
+function syncComposer(){const ta=$("#cta");if(!ta)return;const has=ta.value.trim().length>0;
+  $("#sendBtn").classList.toggle("show",has);$("#micBtn").style.display=has?"none":"grid";
+  $("#composer").classList.toggle("tall",ta.value.length>42||ta.value.includes("\n"));
+  ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,132)+"px"}
+function mountComposer(onSend){
+  $("#composerWrap").innerHTML=composerHTML();
+  const ta=$("#cta");let hi=0;clearInterval(hintTimer);
+  hintTimer=setInterval(()=>{if(document.activeElement!==ta&&!ta.value){hi=(hi+1)%HINTS.length;ta.placeholder=t(HINTS[hi][0],HINTS[hi][1])}},3600);
+  ta.addEventListener("input",syncComposer);
+  ta.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submit()}});
+  function submit(){const v=ta.value.trim();if(!v)return;ta.value="";syncComposer();onSend(v)}
+  $("#sendBtn").onclick=submit;
+  $("#plusBtn").onclick=()=>{const m=$("#plusMenu");m.style.display=m.style.display==="block"?"none":"block"};
+  $$("#plusMenu button").forEach(b=>b.onclick=()=>{$("#plusMenu").style.display="none";const fp=$("#filePick");fp.accept=b.dataset.a==="file"?"*/*":"image/*";if(b.dataset.a==="cam")fp.setAttribute("capture","environment");else fp.removeAttribute("capture");fp.click()});
+  $("#filePick").onchange=e=>{const f=e.target.files[0];if(f)toast(t("Attached: ","اترفق: ")+f.name)};
+  $("#micBtn").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){toast(t("Listening… speak now","بسمعك… اتكلم دلوقتي"));return}
+    const r=new SR();r.lang=ar()?"ar-EG":"en-US";r.onresult=e=>{ta.value=e.results[0][0].transcript;syncComposer()};r.start();toast(t("Listening… speak now","بسمعك… اتكلم دلوقتي"))};
+}
+function hideComposer(){$("#composerWrap").innerHTML="";clearInterval(hintTimer)}
+
+/* ---------- smart email understanding (Hamza, Dec 21) ----------
+   The email panel never shows an email as-is: no raw subject, no
+   snippet, no nonsense. It understands what the person needs and
+   says it plainly, e.g. "عندك فاتورة من كذا لسه ما اتدفعتش".
+   Pure promo/newsletter mail needs nothing and is skipped. */
+function emailInsight(from,subject,snippet){
+  const sender=(from||"").replace(/<[^>]*>/g," ").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,m=>m.split("@")[1].split(".")[0]).trim().split(/\s+/).slice(0,3).join(" ")||t("someone","حد");
+  const hay=((subject||"")+" "+(snippet||"")).toLowerCase();
+  const has=(...ns)=>ns.some(n=>hay.includes(n));
+  const money=((subject||"")+" "+(snippet||"")).match(/(EGP|USD|EUR|GBP|SAR|AED|\$|€|£|جنيه|ج\.م|ريال|درهم)\s?[\d][\d,]*(\.\d{1,2})?|[\d][\d,]*(\.\d{1,2})?\s?(EGP|USD|EUR|GBP|SAR|AED|جنيه|ج\.م|ريال|درهم)/i);
+  const mAr=money?` بمبلغ ${money[0].trim()}`:"", mEn=money?` for ${money[0].trim()}`:"";
+  const mk=(verbAr,verbEn,textAr,textEn,noteAr,noteEn,priority,noise)=>({verb:t(verbEn,verbAr),text:t(textEn,textAr),note:t(noteEn,noteAr),priority,noise:!!noise});
+  if(has("security alert","suspicious","unusual activity","new sign-in","password reset","تنبيه أمان","نشاط غير معتاد","تسجيل دخول جديد"))
+    return mk("راجع","Check",`في تنبيه أمان على حسابك من ${sender}، راجعه بسرعة`,`Security alert on your account from ${sender} — check it soon`,"ده ممكن يكون حد بيحاول يدخل حسابك، اتأكد إنك إنت.","This could be someone trying to get into your account. Make sure it was you.",100);
+  if(has("invoice","payment due","amount due","your bill","overdue","فاتورة","مستحق الدفع","تذكير بالدفع","payment reminder")&&!has("payment received","paid successfully","تم الدفع"))
+    return mk("ادفع","Pay",`عندك فاتورة من ${sender} لسه ما اتدفعتش${mAr}`,`You have an unpaid invoice from ${sender}${mEn}`,"الفاتورة دي مستنية الدفع، ادفعها قبل ما يبقى عليها غرامة.","This invoice is waiting to be paid before it turns into a late fee.",90);
+  if(has("payment received","payment successful","receipt","تم الدفع","إيصال"))
+    return mk("تمام","Done",`دفعتك لـ${sender} وصلت وتمام${mAr}`,`Your payment to ${sender} went through${mEn}`,"مفيش حاجة مطلوبة منك، ده تأكيد بس.","Nothing needed from you — this is just the confirmation.",30);
+  if(has("subscription","renew","trial ends","اشتراك","تجديد","will be charged"))
+    return mk("راجع","Check",`اشتراكك مع ${sender} هيتجدد أو هيخلص قريب${mAr}`,`Your ${sender} subscription renews or ends soon${mEn}`,"لو مش عايز التجديد، الغيه قبل ما يتخصم منك.","If you don't want the renewal, cancel before you're charged.",80);
+  if(has("shipped","out for delivery","delivered","tracking","your order","تم الشحن","تم التوصيل","طلبك"))
+    return mk("تابع","Track",has("delivered","تم التوصيل")?`طلبك من ${sender} وصل`:`طلبك من ${sender} في الطريق إليك`,has("delivered","تم التوصيل")?`Your order from ${sender} has arrived`:`Your order from ${sender} is on its way to you`,"تقدر تتابع الشحنة أو تأكد الاستلام من هنا.","You can track the shipment or confirm delivery from here.",60);
+  if(has("booking","reservation","flight","itinerary","حجز","رحلة","تذكرة"))
+    return mk("راجع","Check",`عندك حجز أو رحلة مع ${sender}، راجع التفاصيل`,`You have a booking or trip with ${sender} — check the details`,"اتأكد من المواعيد قبل ما يفوتك حاجة.","Double-check the times so nothing slips past you.",70);
+  if(has("meeting","invitation","invite","اجتماع","دعوة","موعد"))
+    return mk("راجع","Check",`${sender} بعت لك دعوة أو موعد`,`${sender} sent you an invitation or a meeting time`,"شوف الموعد مناسب لك ولا محتاج يتغير.","See if the time works for you or needs changing.",65);
+  if(has("action required","please confirm","confirm your","مطلوب إجراء","أكّد"))
+    return mk("أكّد","Confirm",`${sender} محتاج منك تأكيد أو خطوة عشان يكمل`,`${sender} needs a confirmation or a step from you to continue`,"من غير الخطوة دي الموضوع هيقف مكانه.","Without this step, things stay stuck where they are.",85);
+  if(has("unsubscribe","% off","sale","discount","newsletter","خصم","عرض خاص","تخفيض"))
+    return mk("عرض","Offer",`${sender} بعت لك عرض أو نشرة`,`${sender} sent you an offer or newsletter`,"مفيش حاجة مطلوبة منك.","Nothing needed from you.",0,true);
+  if(has("?","؟","please reply","let me know","رد عليا","إيه رأيك"))
+    return mk("رد","Reply",`${sender} سألك سؤال ومستني ردك`,`${sender} asked you something and is waiting for your reply`,"ردك هيقفل الموضوع بدل ما يفضل مفتوح.","Your reply closes this instead of leaving it hanging.",55);
+  return mk("اقرأ","Read",`${sender} بعت لك تحديث جديد`,`${sender} sent you a new update`,"شوفه لما يبقى عندك وقت، مفيش حاجة مستعجلة باينة.","Look when you have a moment — nothing urgent stands out.",20);
+}
+/* A panel that carries a raw email (kind:"email", or from/subject
+   fields) is shown as its understood summary, never as-is; promo
+   panels are dropped. Other panels pass through untouched. */
+function panelView(p){
+  const isEmail=p&&(p.kind==="email"||p.from||p.subject);
+  if(!isEmail)return p;
+  const ins=emailInsight(p.from||"",p.subject||p.title||"",p.snippet||p.body||"");
+  if(ins.noise)return null;
+  return {...p,verb:ins.verb,title:ins.text,body:ins.note};
+}
+
+/* ---------- Home / panels ---------- */
+function renderHome(){
+  const v=$("#view");
+  const panels=S.panels.map((raw,i)=>{const p=panelView(raw);if(!p)return "";return `<div class="glass panel" data-p="${i}"><span class="verb">${esc(p.verb||t("Track","تابع"))}</span>${p.logo?`<img class="plogo" src="${esc(p.logo)}" onerror="this.remove()">`:""}${esc(p.title)}${p.body?`<span class="sub">${esc(p.body)}</span>`:""}</div>`}).join("");
+  const open=S.lists.filter(x=>!x.done).slice(0,3).map(x=>`<div class="glass panel"><span class="verb">${t("Finish","خلّص")}</span>${esc(x.text)}</div>`).join("");
+  v.innerHTML=`<div class="screen"><div class="pad">
+    ${S.gmailLinked?"":`<div class="glass gcard"><h3>${t("shodi can do more","شودى يقدر يعمل أكتر")}</h3>
+      <p>${t("Connect your email for the best Shodi experience. It will instantly do more for you.","اربط إيميلك عشان تاخد أفضل تجربة من شودى، وهيقدر يعملك حاجات أكتر على طول.")}</p>
+      <button class="pillbtn" id="gmailBtn"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">${t("Connect with Google","اربط بجوجل")}</button></div>`}
+    ${open}
+    <div class="glass gcard" id="weatherCard"><h3 id="wPlace">${t("Weather","الطقس")}</h3>
+      <div class="weather"><div class="cell"><div class="v" id="wTemp">…</div><div class="k" id="wCond">${t("Loading…","بيحمّل…")}</div></div>
+      <div class="cell"><div class="v" id="wSun">…</div><div class="k">${t("Sunset","الغروب")}</div></div></div>
+      <p style="font-size:12px" id="wNote">${t("Based on approximate location.","بناءً على موقع تقريبي.")}</p></div>
+    ${panels}
+    <button class="createpanel" id="newPanel">＋ ${t("Create a new panel","اعمل لوحة جديدة")}</button>
+  </div></div>`;
+  mountComposer(txt=>{go("chat");setTimeout(()=>sendChat(txt),80)});
+  const gb=$("#gmailBtn");if(gb)gb.onclick=()=>sheet(`<h3>${t("Connect your email","اربط إيميلك")}</h3>
+    <p>${t("Choose a Google account","اختار حساب جوجل")}</p>
+    <div class="acts"><button onclick="closeSheet()">${t("Not now","مش دلوقتي")}</button>
+    <button class="primary" id="gmailGo">${t("Connect with Google","اربط بجوجل")}</button></div>`)||($("#gmailGo").onclick=()=>{closeSheet();go("chat");setTimeout(()=>sendChat(t("Connect my Gmail","اربط الجيميل بتاعي")),80)});
+  $("#newPanel").onclick=()=>$("#navStart").click();
+  $$(".panel[data-p]").forEach(el=>{let lt;const i=+el.dataset.p;
+    el.onclick=()=>panelSheet(i);
+    el.oncontextmenu=e=>{e.preventDefault();editPanel(i)};
+    el.addEventListener("touchstart",()=>lt=setTimeout(()=>editPanel(i),550),{passive:true});
+    el.addEventListener("touchend",()=>clearTimeout(lt))});
+  loadWeather();
+}
+function panelSheet(i){const p=S.panels[i];if(!p)return;
+  sheet(`<h3>${esc(p.title)}</h3><p>${esc(p.body||"")}</p>
+  <div class="acts"><button id="pDismiss">${t("Dismiss","تجاهل")}</button><button class="primary" id="pReply">${t("Reply","رد")}</button></div>`);
+  $("#pDismiss").onclick=()=>{S.panels.splice(i,1);save();closeSheet();render()};
+  $("#pReply").onclick=()=>{closeSheet();go("chat");setTimeout(()=>{const ta=$("#cta");ta.value="";ta.placeholder=p.title;ta.focus()},80)}}
+function editPanel(i){const p=S.panels[i];if(!p)return;
+  sheet(`<h3>${t("Edit panel","تعديل اللوحة")}</h3>
+  <div class="field glass" style="margin-top:14px"><label>${t("Panel title…","عنوان اللوحة…")}</label><input id="epTitle" value="${esc(p.title)}"></div>
+  <div class="field glass"><label>${t("What should it track? Tasks, follow-ups, projects…","المفروض تتابع إيه؟ مهام، متابعات، مشاريع…")}</label><input id="epBody" value="${esc(p.body||"")}"></div>
+  <div class="acts"><button class="danger" id="epDel">${t("Delete","حذف")}</button><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="primary" id="epSave">${t("Save","حفظ")}</button></div>`);
+  $("#epSave").onclick=()=>{p.title=$("#epTitle").value.trim()||p.title;p.body=$("#epBody").value.trim();save();closeSheet();render()};
+  $("#epDel").onclick=()=>{S.panels.splice(i,1);save();closeSheet();render()}}
+async function loadWeather(){
+  const set=(temp,cond,sun,place)=>{if(!$("#wTemp"))return;$("#wTemp").textContent=temp;$("#wCond").textContent=cond;$("#wSun").textContent=sun;if(place)$("#wPlace").textContent=place};
+  const run=async(lat,lon,place)=>{try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,is_day,weather_code&daily=sunset&timezone=auto`);
+    const d=await r.json();const sunset=(d.daily?.sunset?.[0]||"").slice(11,16);
+    set(Math.round(d.current.temperature_2m)+"°",d.current.is_day?t("Day","نهار"):t("Night","ليل"),sunset||"—",place)}catch(e){set("—",t("Couldn't load weather.","معرفتش أجيب الطقس."),"—")}};
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>run(p.coords.latitude,p.coords.longitude),()=>run(30.04,31.24,t("Cairo","القاهرة")),{timeout:4000});
+  else run(30.04,31.24,t("Cairo","القاهرة"));
+}
+</script>
+<script>
+/* ---------- Chat ---------- */
+function md(s){return esc(s).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/`([^`]+)`/g,"<code>$1</code>").replace(/^[-–] /gm,"– ")}
+function msgs(){return activeProject?(S.projects.find(p=>p.id===activeProject)?.chat||[]):S.chat}
+function renderChat(){
+  const v=$("#view");const list=msgs();
+  const ch=CHARS.find(c=>c[0]===S.char)||CHARS[0];
+  const empty=list.length===0?`<div id="emptyChat">
+      <img class="main" id="mainBot" src="assets/bot_${ch[0]}.webp" alt="${esc(t(ch[1],ch[2]))}">
+      <div class="cname">${esc(t(ch[1],ch[2]))}</div>
+      <div id="charRow">${CHARS.map(c=>`<button data-c="${c[0]}" class="${c[0]===S.char?"on":""}"><img src="assets/bot_${c[0]}.webp" alt="${esc(t(c[1],c[2]))}"><i style="background:${c[3]}"></i></button>`).join("")}</div>
+    </div>`:"";
+  const bubbles=list.map((m,i)=>`<div class="msg ${m.role==="user"?"me":"her"} ${i>0&&list[i-1].role===m.role?"same":""}">${m.role==="user"?esc(m.content):md(m.content)}</div>`).join("");
+  v.innerHTML=`${searchMode?`<div style="padding:4px 22px 0;font-size:11px;color:var(--ink2);font-weight:600">${t("Search your chat and projects","ابحث في محادثتك ومشاريعك")}</div>
+    <div id="connSearch" style="margin-top:8px">${I.search}<input id="searchIn" placeholder="${t("Search","بحث")}"></div><div id="searchOut" style="padding:0 17px"></div>`:""}
+  <div id="chatScroll"><div id="chatInner">${empty}${bubbles}
+    <div id="thinking"><img src="assets/bot_${S.char}.webp"><span id="thinkTxt">${t("Thinking…","بفكر…")}</span></div>
+    <img id="sitBot" src="assets/bot_${S.char}.webp">
+  </div></div>
+  <button id="toBottom">${I.down}</button>`;
+  mountComposer(txt=>sendChat(txt));
+  if(panelMode){panelMode=false;const ta=$("#cta");ta.value=t("I want to create a new panel that tracks ","عايز أعمل لوحة جديدة تتابع ");syncComposer()}
+  $$("#charRow button").forEach(b=>b.onclick=()=>{S.char=b.dataset.c;save();renderChat()});
+  const mb=$("#mainBot");if(mb)mb.onclick=()=>{mb.style.transform="scale(.88)";setTimeout(()=>mb.style.transform="",180)};
+  const sc=$("#chatScroll");
+  const upd=()=>{$("#toBottom").style.display=(sc.scrollHeight-sc.scrollTop-sc.clientHeight>240)?"grid":"none"};
+  sc.onscroll=upd;requestAnimationFrame(()=>{sc.scrollTop=sc.scrollHeight;upd()});
+  $("#toBottom").onclick=()=>sc.scrollTo({top:sc.scrollHeight,behavior:"smooth"});
+  if(list.length&&list[list.length-1].role==="assistant")$("#sitBot").style.display="block";
+  const si=$("#searchIn");if(si){si.focus();si.oninput=()=>{const q=si.value.trim().toLowerCase();const out=$("#searchOut");
+    if(!q){out.innerHTML="";return}
+    const hits=[];S.chat.forEach(m=>{if(m.content.toLowerCase().includes(q))hits.push(m)});
+    S.projects.forEach(p=>p.chat.forEach(m=>{if(m.content.toLowerCase().includes(q))hits.push(m)}));
+    out.innerHTML=hits.length?hits.slice(0,20).map(m=>`<div class="msg ${m.role==="user"?"me":"her"}" style="margin-bottom:8px">${esc(m.content.slice(0,220))}</div>`).join(""):`<p style="color:var(--ink2);font-size:14.5px;padding:8px 4px">${t("Nothing matches yet.","مفيش حاجة مطابقة لسه.")}</p>`}}
+}
+function scrollChat(){const sc=$("#chatScroll");if(sc)sc.scrollTop=sc.scrollHeight}
+async function sendChat(text){
+  if(sending)return;sending=true;
+  const list=msgs();list.push({role:"user",content:text});save();
+  if(dest!=="chat")go("chat");else renderChat();
+  const think=$("#thinking");if(think)think.style.display="flex";scrollChat();
+  const today=new Date().toDateString();if(S.usageDay!==today){S.usageDay=today;S.usageToday=0}
+  S.usageToday++;save();
+  const mem=S.memory.length?[{role:"system",content:"What you remember about the user: "+S.memory.map(m=>m.text).join("; ")}]:[];
+  const history=list.slice(-24).map(m=>({role:m.role,content:m.content}));
+  let reply="",bubble=null;
+  try{
+    const r=await fetch(API+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.deviceId,"X-Waneesa-Plan":S.plan},
+      body:JSON.stringify({model:"her",stream:true,stream_options:{include_usage:true},messages:[...mem,...history]})});
+    if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error?.code==="daily_limit_reached"?(ar()?"وصلت لحد النهاردة. رقّي خطتك عشان تكمل.":"You reached today's limit. Upgrade to keep going."):t("Something went wrong. Try again.","حصلت مشكلة. حاول تاني."))}
+    const reader=r.body.getReader(),dec=new TextDecoder();let buf="";
+    while(true){const{done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});
+      for(const line of buf.split("\n")){if(!line.startsWith("data:"))continue;const d=line.slice(5).trim();if(d==="[DONE]")continue;
+        try{const j=JSON.parse(d);const delta=j.choices?.[0]?.delta?.content||"";if(delta){reply+=delta;
+          if(!bubble){if(think)think.style.display="none";bubble=document.createElement("div");bubble.className="msg her";$("#chatInner").insertBefore(bubble,think)}
+          bubble.innerHTML=md(reply);scrollChat()}}catch(e){}}
+      buf=buf.slice(buf.lastIndexOf("\n")+1)}
+    if(!reply||reply.includes("all providers are busy"))throw new Error(t("I'm busy right now — try again in a moment.","مشغولة دلوقتي — حاول تاني بعد شوية."));
+  }catch(e){reply=e.message||t("Something went wrong. Try again.","حصلت مشكلة. حاول تاني.")}
+  list.push({role:"assistant",content:reply});save();sending=false;
+  if(dest==="chat"&&!sub)renderChat();
+}
+/* ---------- Projects ---------- */
+function renderProjects(){
+  const v=$("#view");
+  if(!S.projects.length){
+    v.innerHTML=`<div class="screen"><div id="projEmpty">${ar()?'المشاريع مساحة لتنظيم مهامك وتجاربك على المدى الطويل. دوس <span class="plus" id="pePlus">+</span> عشان تبدأ مشروع جديد.':'projects, are a space to organise your long horizon tasks and experiences. click <span class="plus" id="pePlus">+</span> to start a fresh project.'}</div></div>`;
+    hideComposer();$("#pePlus").onclick=newProject;return;
+  }
+  v.innerHTML=`<div class="screen" style="padding-top:14px">
+    ${S.projects.map(p=>`<button class="projrow" data-id="${p.id}">${esc(p.name)}${p.working?`<span class="working"><span class="spin"></span>${t("Working","شغال")}</span>`:""}</button>`).join("")}
+    <button class="newproj" id="npBtn"><span class="plus">+</span>${t("new project","مشروع جديد")}</button>
+    <div style="height:120px"></div></div>`;
+  hideComposer();
+  $("#npBtn").onclick=newProject;
+  $$(".projrow").forEach(r=>{let lt;r.onclick=()=>{activeProject=r.dataset.id;go("chat")};
+    r.oncontextmenu=e=>{e.preventDefault();projectMenu(r.dataset.id)};
+    r.addEventListener("touchstart",()=>lt=setTimeout(()=>projectMenu(r.dataset.id),550),{passive:true});
+    r.addEventListener("touchend",()=>clearTimeout(lt))});
+}
+function newProject(){
+  sheet(`<h3>${t("Untitled Project","مشروع من غير اسم")}</h3>
+  <div class="field glass" style="margin-top:14px"><label>${t("Project name","اسم المشروع")}</label><input id="npName" placeholder="${t("Plan my week","خطط أسبوعي")}"></div>
+  <div>${[["Plan my week","خطط أسبوعي"],["Track a goal with me","تابع هدف معايا"],["Research a topic deeply","ابحث في موضوع بعمق"]].map(s=>`<button class="chip" data-s="${esc(t(s[0],s[1]))}">${esc(t(s[0],s[1]))}</button>`).join("")}</div>
+  <div class="acts"><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="primary" id="npGo">${t("Send","إرسال")}</button></div>`);
+  $$("#sheet .chip").forEach(c=>c.onclick=()=>{$("#npName").value=c.dataset.s});
+  $("#npGo").onclick=()=>{const name=$("#npName").value.trim()||t("Untitled Project","مشروع من غير اسم");
+    const p={id:crypto.randomUUID(),name,chat:[],working:false};S.projects.push(p);save();closeSheet();activeProject=p.id;go("chat")};
+}
+function projectMenu(id){const p=S.projects.find(x=>x.id===id);if(!p)return;
+  sheet(`<h3>${esc(p.name)}</h3><div class="acts" style="flex-direction:column">
+  <button id="pmRename">${t("Rename","إعادة تسمية")}</button>
+  <button id="pmArchive">${t("Archive","أرشفة")}</button>
+  <button class="danger" id="pmDelete">${t("Delete","حذف")}</button></div>`);
+  $("#pmRename").onclick=()=>{sheet(`<h3>${t("Rename","إعادة تسمية")}</h3><div class="field glass" style="margin-top:14px"><input id="rnIn" value="${esc(p.name)}"></div>
+    <div class="acts"><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="primary" id="rnGo">${t("Save","حفظ")}</button></div>`);
+    $("#rnGo").onclick=()=>{p.name=$("#rnIn").value.trim()||p.name;save();closeSheet();render()}};
+  $("#pmArchive").onclick=()=>{sheet(`<h3>${ar()?`تأرشف «${esc(p.name)}»؟`:`Archive “${esc(p.name)}”?`}</h3>
+    <p>${t("It will disappear from your projects list. Its history stays saved.","هيختفي من قائمة المشاريع، وتاريخه هيفضل محفوظ.")}</p>
+    <div class="acts"><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="primary" id="arGo">${t("Archive","أرشفة")}</button></div>`);
+    $("#arGo").onclick=()=>{S.projects=S.projects.filter(x=>x.id!==id);save();closeSheet();render()}};
+  $("#pmDelete").onclick=()=>{sheet(`<h3>${ar()?`تمسح «${esc(p.name)}»؟`:`Delete “${esc(p.name)}”?`}</h3>
+    <p>${t("This removes the project for good.","المشروع ده هيتشال نهائيًا.")}</p>
+    <div class="acts"><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="danger" id="delGo">${t("Delete","حذف")}</button></div>`);
+    $("#delGo").onclick=()=>{S.projects=S.projects.filter(x=>x.id!==id);save();closeSheet();render()}};
+}
+</script>
+<script>
+/* ---------- Settings + subpages ---------- */
+function srow(icon,label,go2,red){return `<button class="srow ${red?"red":""}" data-go="${go2}">${icon}${label}${red?"":I.chev}</button>`}
+function renderSub(){
+  hideComposer();const v=$("#view");
+  if(sub==="settings"){
+    const next=S.plan==="free"?"plus":S.plan==="plus"?"pro":"ultra";
+    v.innerHTML=`<div class="screen">
+      <div id="setHead"><h2>${esc(S.userName||t("Settings","الإعدادات"))}</h2>${S.email?`<p>${esc(S.email)}</p>`:""}</div>
+      <div class="glass plancard"><span class="pn">shodi ${S.plan}</span>
+        ${S.plan!=="ultra"?`<button class="upchip" data-go="plans">${t("Upgrade to ","رقّي لـ")}${PLANS[next].name}</button>`:""}
+        <div class="divider"></div>
+        <button class="srow" style="padding-inline:0" data-go="usage">${I.bolt}${t("Usage and plan","الاستخدام والخطة")}${I.chev}</button></div>
+      <div class="glass group">${srow(I.person,t("Profile","الملف الشخصي"),"profile")}${srow(I.clock,t("Scheduled tasks","مهام مجدولة"),"scheduled")}${srow(I.plug,t("Connections","الاتصالات"),"connections")}</div>
+      <div class="glass group">${srow(I.shield,t("Security","الأمان"),"security")}${srow(I.sliders,t("System preferences","تفضيلات النظام"),"system")}${srow(I.heart,t("Send feedback","ابعت ملاحظاتك"),"feedback")}${srow(I.info,t("About","عن شودى"),"about")}${srow(I.check2,t("Always approvals","الموافقات الدائمة"),"approvals")}</div>
+      <div class="glass group" style="margin-bottom:50px">${srow(I.logout,t("Sign out","سجل خروج"),"signout",true)}</div>
+    </div>`;
+  }
+  else if(sub==="profile"){
+    const F=[["name","Name","الاسم",S.userName],["nickname","Nickname","اسم الدلع"],["email","Email","الإيميل",S.email],["phone","Phone","التليفون"],["home","Home","البيت"],["job","Job title","المسمى الوظيفي"],["company","Company","الشركة"],["interests","Interests","الاهتمامات"],["pets","Pets","الحيوانات الأليفة"],["birthday","Birthday","عيد الميلاد"]];
+    v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("Profile","الملف الشخصي")}</h2>
+      ${F.map(f=>`<div class="glass field"><label>${t(f[1],f[2])}</label><input data-f="${f[0]}" value="${esc(f[3]??S.profile[f[0]]??"")}" placeholder="${t("Add","أضف")}"></div>`).join("")}
+      <button class="bigbtn" id="profSave">${t("Save","حفظ")}</button></div></div>`;
+    $("#profSave").onclick=()=>{$$("[data-f]").forEach(i=>{S.profile[i.dataset.f]=i.value.trim()});
+      if(S.profile.name)S.userName=S.profile.name;if(S.profile.email)S.email=S.profile.email;save();toast(t("Saved","اتحفظ"));sub="settings";render()};
+  }
+  else if(sub==="scheduled"){
+    v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("Scheduled tasks","مهام مجدولة")}</h2>
+      ${S.scheduled.length?S.scheduled.map((x,i)=>`<div class="glass listrow">${I.clock}<span>${esc(x.text)}</span><span style="margin-inline-start:auto;color:var(--mute2);font-size:13px">${esc(x.when||"")}</span></div>`).join("")
+      :`<div class="glass gcard"><h3>${t("No scheduled tasks","مفيش مهام مجدولة")}</h3><p>${t("Tasks you schedule with Shodi will appear here.","المهام اللي هتجدولها مع شودى هتظهر هنا.")}</p></div>`}
+    </div></div>`;
+  }
+  else if(sub==="connections")return renderConnections();
+  else if(sub==="approvals"){
+    v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("Always approvals","الموافقات الدائمة")}</h2>
+      <p style="font-size:14px;line-height:1.55;color:var(--ink2);padding:0 5px 14px">${t("Safe things Shodi may do without asking each time. Turn any of them off whenever you like — it applies at once. Payment, deletion, passwords and codes always ask.","حاجات آمنة شودى تقدر تعملها من غير ما تسأل كل مرة. اقفل أي واحدة في أي وقت — بتسري على طول. الدفع والحذف وكلمات السر والرموز بيسألوا دايمًا.")}</p>
+      <div class="glass" style="padding:6px 0">${APPROVALS.map(a=>`<div class="appr"><div><h4>${t(a[1],a[2])}</h4><p>${t(a[3],a[4])}</p></div>
+        <button class="sw ${S.approvals[a[0]]?"on":""}" data-ap="${a[0]}"><i></i></button></div>`).join("")}</div>
+    </div></div>`;
+    $$("[data-ap]").forEach(b=>b.onclick=()=>{S.approvals[b.dataset.ap]=!S.approvals[b.dataset.ap];save();b.classList.toggle("on")});
+  }
+  else if(sub==="usage"){
+    const p=PLANS[S.plan];
+    v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("Usage and plan","الاستخدام والخطة")}</h2>
+      <div class="glass gcard"><h3>${t("Current plan","الخطة الحالية")}: shodi ${S.plan}</h3>
+      <p>${t("Daily limit","الحد اليومي")}: ${p.daily} · ${t("Monthly limit","الحد الشهري")}: ${p.daily*30}</p>
+      <p>${t("Used today","استخدمت النهاردة")}: ${S.usageDay===new Date().toDateString()?S.usageToday:0}</p></div>
+      <div class="glass gcard"><h3>${t("Get more usage","زوّد استخدامك")}</h3>
+      <button class="pillbtn" data-go="plans">${t("Upgrade","ترقية")}</button></div>
+    </div></div>`;
+  }
+  else if(sub==="plans")return renderPlans();
+  else if(sub==="security"){
+    v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("Security","الأمان")}</h2>
+      <div class="glass group" style="margin:0">${srow(I.shield,t("Two-factor authentication","التحقق بخطوتين"),"2fa")}${srow(I.person,t("Sessions","الجلسات"),"sessions")}</div>
+      <p style="font-size:13.5px;color:var(--mute2);padding:14px 5px">${t("This phone","الموبايل ده")} · ${t("Authenticator app","تطبيق المصادقة")}</p>
+    </div></div>`;
+  }
+  else if(sub==="system"){
+    v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("System preferences","تفضيلات النظام")}</h2>
+      <div class="secTitle">${t("Account management","إدارة الحساب")}</div>
+      <div class="glass" style="padding:6px 0">
+        <div class="appr"><div><h4>${t("Memory","الذاكرة")}</h4><p>${t("Let Shodi remember what it learns about you.","خلي شودى تفتكر اللي بتتعلمه عنك.")}</p></div>
+        <button class="sw ${S.memoryOn!==false?"on":""}" id="memSw"><i></i></button></div>
+        <div class="appr"><div><h4>${t("Marketing emails","إيميلات التسويق")}</h4></div>
+        <button class="sw ${S.marketing?"on":""}" id="mktSw"><i></i></button></div>
+      </div>
+      <div class="secTitle">${t("Language","اللغة")}</div>
+      <div class="seg" style="margin:0 0 12px"><button id="langEn" class="${!ar()?"on":""}">English</button><button id="langAr" class="${ar()?"on":""}">العربية</button></div>
+      <div class="glass group" style="margin:0">
+        ${srow(I.file,t("Export your data","صدّر بياناتك"),"export")}
+        ${srow(I.down,t("Save backup","حفظ النسخة الاحتياطية"),"export")}
+        ${srow(I.logout,t("Delete all data on this phone","امسح كل البيانات على الموبايل ده"),"wipe",true)}
+      </div>
+      <div style="height:40px"></div></div></div>`;
+    $("#memSw").onclick=e=>{S.memoryOn=S.memoryOn===false;save();e.currentTarget.classList.toggle("on")};
+    $("#mktSw").onclick=e=>{S.marketing=!S.marketing;save();e.currentTarget.classList.toggle("on")};
+    $("#langEn").onclick=()=>{S.lang="en";save();renderMain();sub="system";render()};
+    $("#langAr").onclick=()=>{S.lang="ar";save();renderMain();sub="system";render()};
+  }
+  else if(sub==="feedback"){
+    v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("Send feedback","ابعت ملاحظاتك")}</h2>
+      <div class="seg" style="margin:0 0 12px"><button class="on">${t("Bug","مشكلة")}</button><button>${t("Report AI content","إبلاغ عن محتوى AI")}</button><button>${t("Other","حاجة تانية")}</button></div>
+      <div class="glass field"><textarea id="fbTxt" rows="5" style="width:100%;font-size:16px" placeholder="${t("Tell us…","قولنا…")}"></textarea></div>
+      <button class="bigbtn" id="fbGo">${t("Send","إرسال")}</button></div></div>`;
+    $$(".seg button").forEach(b=>b.onclick=()=>{$$(".seg button").forEach(x=>x.classList.remove("on"));b.classList.add("on")});
+    $("#fbGo").onclick=()=>{location.href="mailto:support@ceyo.si?subject=Shodi feedback&body="+encodeURIComponent($("#fbTxt").value)};
+  }
+  else if(sub==="about"){
+    v.innerHTML=`<div class="screen"><div class="subpage" style="text-align:center;padding-top:5vh">
+      <img src="assets/bot_shodi.webp" style="width:110px;height:110px;object-fit:contain">
+      <div class="wordmark" style="font-size:34px">${t("shodi","شودى")}</div>
+      <p style="font-size:14.5px;color:var(--ink2);margin-top:12px;line-height:1.7">${t("Shodi is made by Ceyo. © Ceyo — all rights reserved.","شودى من صنع Ceyo. © Ceyo — كل الحقوق محفوظة.")}<br>
+      ${t("Support:","الدعم:")} <a href="mailto:support@ceyo.si" style="color:var(--ink2);font-weight:600">support@ceyo.si</a></p>
+      <p style="margin-top:18px;font-size:14px"><a href="https://shodi.ceyo.si/privacy" target="_blank" style="color:var(--ink2);font-weight:600">${t("Privacy","الخصوصية")}</a> ·
+      <a href="https://shodi.ceyo.si/terms" target="_blank" style="color:var(--ink2);font-weight:600">${t("Terms","الشروط")}</a> ·
+      <a href="https://shodi.ceyo.si/delete-data" target="_blank" style="color:var(--ink2);font-weight:600">${t("Delete your data","حذف بياناتك")}</a></p>
+    </div></div>`;
+  }
+  else if(sub==="memory")return renderMemory();
+  else if(sub==="lists")return renderLists();
+  $$("[data-go]").forEach(b=>b.onclick=()=>{
+    const g=b.dataset.go;
+    if(g==="signout"){sheet(`<h3>${t("Sign out","سجل خروج")}</h3><p>${t("You will go back to the sign-in screen. Your data stays on this phone.","هترجع لشاشة تسجيل الدخول، وبياناتك هتفضل على الموبايل ده.")}</p>
+      <div class="acts"><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="danger" id="soGo">${t("Sign out","سجل خروج")}</button></div>`);
+      $("#soGo").onclick=()=>{closeSheet();account="";localStorage.removeItem("shodi:account");load();renderSignIn()};return}
+    if(g==="export"){const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="shodi-data.json";a.click();return}
+    if(g==="wipe"){sheet(`<h3>${t("Delete all data on this phone","امسح كل البيانات على الموبايل ده")}</h3><p>${t("Type DELETE to confirm.","اكتب DELETE للتأكيد.")}</p>
+      <div class="field glass" style="margin-top:12px"><input id="wipeIn"></div>
+      <div class="acts"><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="danger" id="wipeGo">${t("Delete","حذف")}</button></div>`);
+      $("#wipeGo").onclick=()=>{if($("#wipeIn").value.trim()!=="DELETE")return;localStorage.removeItem(akey());closeSheet();load();renderSignIn()};return}
+    if(g==="2fa"||g==="sessions"){toast(t("Managed in the Shodi app on your phone.","بيتدار من تطبيق شودى على موبايلك."));return}
+    sub=g;render()});
+}
+/* ---------- Connections (1,146 catalog) ---------- */
+async function renderConnections(){
+  const v=$("#view");
+  v.innerHTML=`<div class="screen"><div class="subpage" style="padding-inline:0"><h2 style="padding-inline:22px">${t("Connections","الاتصالات")}</h2>
+    <div class="seg"><button data-ct="connected" class="${connTab==="connected"?"on":""}">${t("Connected","متصلة")}</button>
+    <button data-ct="suggested" class="${connTab==="suggested"?"on":""}">${t("Suggested","مقترحة")}</button></div>
+    <div id="connSearch">${I.search}<input id="connQ" placeholder="${t("Search","بحث")}"></div>
+    <div id="connList"><p style="padding:10px 22px;color:var(--ink2);font-size:14.5px">${t("Loading services…","بجيب الخدمات…")}</p></div>
+  </div></div>`;
+  $$("[data-ct]").forEach(b=>b.onclick=()=>{connTab=b.dataset.ct;renderConnections()});
+  if(!catalog){try{catalog=await(await fetch("assets/catalog.json")).json()}catch(e){catalog=[]}}
+  const draw=q=>{
+    const listEl=$("#connList");if(!listEl)return;
+    if(connTab==="connected"&&!S.connected.length&&!q){
+      listEl.innerHTML=`<div class="glass gcard" style="margin:0 17px"><h3>${t("Nothing connected yet","لسه مفيش حاجة مربوطة")}</h3>
+      <p>${t("Connect apps so Shodi can read and act for you.","اربط تطبيقات عشان شودى تقرأ وتشتغل بدالك.")}</p>
+      <button class="pillbtn" id="connGo" style="background:var(--black);color:#fff">${t("Connect","اربط")}</button></div>`;
+      $("#connGo").onclick=()=>{connTab="suggested";renderConnections()};return}
+    let items=catalog.filter(x=>connTab==="suggested"||S.connected.includes(x.slug));
+    if(q)items=items.filter(x=>(x.name+" "+x.description).toLowerCase().includes(q.toLowerCase()));
+    if(!items.length){listEl.innerHTML=`<p style="padding:10px 22px;color:var(--ink2);font-size:14.5px">${t("No services match your search.","مفيش خدمات مطابقة لبحثك.")}</p>`;return}
+    listEl.innerHTML=items.slice(0,120).map(x=>`<div class="glass svc" data-slug="${esc(x.slug)}">
+      <img src="${esc(x.logo)}" loading="lazy" onerror="this.style.visibility='hidden'">
+      <div style="min-width:0"><h4>${esc(x.name)}</h4><p>${esc(x.description)}</p></div>
+      <span class="addchip">${S.connected.includes(x.slug)?t("Add account","ضيف حساب"):x.available===false?t("Not available yet","لسه مش متاحة"):t("Add","إضافة")}</span></div>`).join("");
+    $$(".svc").forEach(el=>el.onclick=()=>{const x=catalog.find(c=>c.slug===el.dataset.slug);
+      sheet(`<h3>${esc(x.name)}</h3><p>${t("Account linking is being set up","ربط الحسابات بيجهز")}</p>
+      <p>${t("Linking services like Gmail is still being set up on our side. Nothing is connected yet and no data is shared — check back soon.","ربط خدمات زي Gmail لسه بيجهز عندنا. مفيش حاجة مربوطة لسه ولا بيانات بتتشارك — ارجع قريب.")}</p>
+      <div class="acts"><button class="primary" onclick="closeSheet()">${t("OK","تمام")}</button></div>`)});
+  };
+  draw("");
+  $("#connQ").oninput=e=>draw(e.target.value.trim());
+}
+/* ---------- Plans ---------- */
+function renderPlans(){
+  const v=$("#view");const p=PLANS[planPick];
+  const feats=[[I.panel,"Every panel is a full mini-app","كل لوحة تطبيق صغير كامل"],[I.desktop,"An agent with its own computer","وكيل عنده كمبيوتر خاص بيه"],[I.globe,"Browses the web for you","بيتصفح الويب بدالك"],[I.plug,"Connects to 1,000+ apps","بيتوصل بأكتر من 1,000 تطبيق"],[I.moon,"Updates itself while you sleep","بيحدّث نفسه وانت نايم"]];
+  v.innerHTML=`<div class="screen"><div id="plans">
+    <div class="wm" dir="ltr">${"SHODI".split("").map((c,i)=>`<span style="animation-delay:${i*40}ms">${c}</span>`).join("")}</div>
+    <div id="planName" style="color:${p.color}">${p.name}</div>
+    <div id="planTag">${t(p.tag[0],p.tag[1])}</div>
+    <div class="seg" style="margin:0 0 18px;background:rgba(255,255,255,.55)">${["plus","pro","ultra"].map(k=>`<button data-plan="${k}" class="${planPick===k?"on":""}">${PLANS[k].name}</button>`).join("")}</div>
+    <div id="planCard" style="background:${p.color}">
+      <div class="price">$${p.price}<small>${t("/mo","/شهر")}</small></div>
+      <div class="usagechip" style="color:${p.color}">${I.bolt}${p.mult}<small>${t("usage","استخدام")}</small></div>
+      <div style="margin-top:14px">${feats.map(f=>`<div class="feat">${f[0]}${t(f[1],f[2])}</div>`).join("")}
+      <div class="feat"><img src="assets/ceyo_icon.webp"><b>${t("Ceyo subscription included","اشتراك سيو مشمول")}</b></div></div>
+      <button id="planBtn" style="color:${p.color}">${S.plan===planPick?t("Current plan","الخطة الحالية"):t("Upgrade to ","رقّي لـ")+p.name}</button>
+    </div>
+    <div class="planfoot">$${p.price}${t("/mo. Cancel anytime.","/شهر. إلغاء في أي وقت.")}<br>
+    <a href="#" id="restore">${t("Restore purchases","استعادة المشتريات")}</a> · <a href="https://play.google.com/store/account/subscriptions" target="_blank">${t("Cancel in Google Play","إلغاء من Google Play")}</a><br>
+    <a href="https://shodi.ceyo.si/privacy" target="_blank">${t("Privacy","الخصوصية")}</a> · <a href="https://shodi.ceyo.si/terms" target="_blank">${t("Terms","الشروط")}</a></div>
+  </div></div>`;
+  $$("[data-plan]").forEach(b=>b.onclick=()=>{planPick=b.dataset.plan;renderPlans()});
+  $("#planBtn").onclick=()=>{if(S.plan===planPick)return;
+    sheet(`<h3>${t("Upgrade to ","رقّي لـ")}${p.name}</h3>
+    <p>${t("Paid plans are bought in the Shodi app on Google Play, and a paid Ceyo subscription unlocks Shodi too. Your plan here updates once it's active.","الخطط المدفوعة بتتشري من تطبيق شودى على Google Play، واشتراك سيو المدفوع بيفتح شودى برضو. خطتك هنا هتتحدث أول ما تتفعل.")}</p>
+    <div class="acts"><button class="primary" onclick="closeSheet()">${t("OK","تمام")}</button></div>`)};
+  $("#restore").onclick=e=>{e.preventDefault();toast(t("Checking Google Play…","بنتأكد من Google Play…"))};
+}
+/* ---------- Memory & Lists ---------- */
+function renderMemory(){
+  const v=$("#view");
+  v.innerHTML=`<div class="screen"><div class="subpage" style="padding-inline:22px"><h2 style="padding-inline:0">${t("Memory","الذاكرة")}</h2>
+    <div class="secTitle" style="margin-top:0">${t("How she feels","حاسة بإيه")}</div>
+    <div class="memBig">${t("Calm","هادية")}</div>
+    <div class="statgrid">
+      <div class="st"><b>${S.memory.length}</b><span>${t("Memories","ذكريات")}</span></div>
+      <div class="st"><b>0</b><span>${t("Insights","ملاحظات ذكية")}</span></div>
+      <div class="st"><b>${S.lists.length}</b><span>${t("Notes","ملاحظات")}</span></div>
+      <div class="st"><b>0</b><span>${t("People","ناس")}</span></div>
+      <div class="st"><b>${S.scheduled.length}</b><span>${t("Dates","تواريخ")}</span></div>
+    </div>
+    <div class="secTitle">${t("Lately","مؤخراً")}</div>
+    ${S.memory.length?S.memory.map((m,i)=>`<div class="glass listrow"><span>${esc(m.text)}</span>
+      <button data-forget="${i}" style="margin-inline-start:auto;color:var(--red);font-size:13px;font-weight:600">${t("Forget","انسَ")}</button></div>`).join("")
+      :`<div class="glass gcard"><p>${t("Nothing yet. What she learns about you shows up here.","لسه مفيش حاجة. اللي بتتعلمه عنك بيظهر هنا.")}</p></div>`}
+    <div class="glass field" style="margin-top:12px"><label>${t("Remember this","افتكر ده")}</label><input id="memIn" placeholder="…"></div>
+    <button class="bigbtn" id="memAdd">${t("Add","أضف")}</button>
+    <div class="secTitle">${t("Who she is","هي مين")}</div>
+    <div>${[["warmth","الدفا"],["playfulness","المرح"],["curiosity","الفضول"],["directness","الصراحة"],["patience","الصبر"],["expressiveness","التعبير"]].map(x=>`<span class="chip">${t(x[0],x[1])}</span>`).join("")}</div>
+  </div></div>`;
+  $("#memAdd").onclick=()=>{const val=$("#memIn").value.trim();if(!val)return;S.memory.push({text:val});save();renderMemory()};
+  $$("[data-forget]").forEach(b=>b.onclick=()=>{sheet(`<h3>${t("Forget this?","تنساه؟")}</h3>
+    <p>${t("She won't remember it any more, nor what she worked out from it. This can't be undone.","مش هتفتكره تاني، ولا اللي فهمته منه. ومش هينفع ترجع في ده.")}</p>
+    <div class="acts"><button onclick="closeSheet()">${t("Cancel","إلغاء")}</button><button class="danger" id="fgGo">${t("Forget","انسَ")}</button></div>`);
+    $("#fgGo").onclick=()=>{S.memory.splice(+b.dataset.forget,1);save();closeSheet();renderMemory()}});
+}
+function renderLists(){
+  const v=$("#view");
+  v.innerHTML=`<div class="screen"><div class="subpage"><h2>${t("My lists","قوائمي")}</h2>
+    ${S.lists.map((x,i)=>`<div class="glass listrow"><button class="check ${x.done?"done":""}" data-chk="${i}">${x.done?I.check2:""}</button>
+      <span class="${x.done?"doneText":""}">${esc(x.text)}</span>
+      <button data-del="${i}" style="margin-inline-start:auto;color:var(--red);font-size:13px;font-weight:600">${t("Delete","حذف")}</button></div>`).join("")}
+    <div class="glass field" style="margin-top:12px"><input id="listIn" placeholder="${t("Add to your list…","ضيف لقائمتك…")}"></div>
+    <button class="bigbtn" id="listAdd">${t("Add","أضف")}</button>
+  </div></div>`;
+  const add=()=>{const val=$("#listIn").value.trim();if(!val)return;S.lists.push({text:val,done:false});save();renderLists()};
+  $("#listAdd").onclick=add;$("#listIn").onkeydown=e=>{if(e.key==="Enter")add()};
+  $$("[data-chk]").forEach(b=>b.onclick=()=>{S.lists[+b.dataset.chk].done=!S.lists[+b.dataset.chk].done;save();renderLists()});
+  $$("[data-del]").forEach(b=>b.onclick=()=>{S.lists.splice(+b.dataset.del,1);save();renderLists()});
+}
+/* ---------- boot ---------- */
+load();
+if(account)afterSignIn();else renderSignIn();
+</script>
+</body>
+</html>

@@ -15,17 +15,15 @@ const Mark = ({ k }: { k: "visa" | "mastercard" | "googlepay" | "vodafone" }) =>
 };
 const Tile = ({ k }: { k: Parameters<typeof Mark>[0]["k"] }) => <span className="cbox-tile"><Mark k={k} /></span>;
 
-export function CheckoutBox({ name, subtitle, total, kashier, wallet = false, note, busy, error, onPay, children, heading, onBack }: {
+export function CheckoutBox({ name, subtitle, total, kashier, wallet = false, busy, error, onPay, children, heading, onBack, note }: {
   name: string; subtitle: string; total: string; kashier: boolean | null;
   /** Vodafone Cash option: Egypt quotes only. Non-Egypt Kashier buyers see card only. */
   wallet?: boolean;
-  /** Price disclosure (intro ladder / regular price) shown with the total
-   * on every stage, including payment-methods where the total itself is
-   * not rendered yet. */
-  note?: ReactNode;
   busy: boolean; error: string;
   onPay: (m: BoxMethod) => void;
   children?: ReactNode; heading?: string; onBack?: () => void;
+  /** Price disclosure shown before choosing a method and before paying. */
+  note?: ReactNode;
 }) {
   const [view, setView] = useState<"summary" | "methods">("methods");
   const [method, setMethod] = useState<BoxMethod | null>(null);

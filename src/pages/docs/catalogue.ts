@@ -13,3 +13,5 @@ export const DOC_CATALOGUE = [
 export function findDoc(slug: string) {
   return DOC_CATALOGUE.find((doc) => doc.slug === slug);
 }
+
+export const DOCS = DOC_CATALOGUE.map((doc) => ({ ...doc, title: doc.label, description: doc.label + ' documentation for Ceyo.', body: '', content: '', sections: [] as string[] }));

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/legacyClient";
 import { convertDisplayPrice, currencyForCountry } from "@/lib/payments/localPrices";
-import { egyptPriceOf, priceOf, type BillingInterval, type Tier } from "@/lib/payments/plans";
+import { discountPercentForPrices, egyptPriceOf, priceOf, type BillingInterval, type Tier } from "@/lib/payments/plans";
 import { countryFromTimeZone, methodsFor } from "@/lib/payments/regions";
 import { getAuthState } from "@/lib/authStore";
 import { isPlayApp } from "@/lib/native/playBilling";
@@ -86,12 +86,14 @@ export function useLocalPlanPrices(tier: Tier, hasYearly: boolean) {
   // checkout stays disabled until the real quote arrives (ready: false).
   if (hasYearly && year === null && month !== null && (monthly.isFetching || yearly.isFetching || rates.isFetching)) {
     const y = priceOf(tier, "yearly");
-    if (y !== null) return { monthly: month, fullMonthly, discountPercent: monthly.data?.discountPercent ?? 0, introEligible: monthly.data?.introEligible === true, firstMonthUsd: monthly.data?.firstMonthUsd ?? null, introStep: monthly.data?.introStep ?? null, introUsd: monthly.data?.introUsd ?? null, ladderUsd: monthly.data?.ladderUsd ?? null, yearly: y, currency, country: displayCountry, methods: displayCountry ? methodsFor(displayCountry) : (monthly.data?.methods ?? []), provider: monthly.data?.provider ?? null, approximate: true, error, ready: false, retry: () => { void monthly.refetch(); if (hasYearly) void yearly.refetch(); if (needsConversion) void rates.refetch(); } };
+    if (y !== null) return { monthly: month, fullMonthly, discountPercent: discountPercentForPrices(fullMonthly, month), introEligible: monthly.data?.introEligible === true, firstMonthUsd: monthly.data?.firstMonthUsd ?? null, introStep: monthly.data?.introStep ?? null, introUsd: monthly.data?.introUsd ?? null, ladderUsd: monthly.data?.ladderUsd ?? null, yearly: y, currency, country: displayCountry, methods: displayCountry ? methodsFor(displayCountry) : (monthly.data?.methods ?? []), provider: monthly.data?.provider ?? null, approximate: true, error, ready: false, retry: () => { void monthly.refetch(); if (hasYearly) void yearly.refetch(); if (needsConversion) void rates.refetch(); } };
   }
-  // No discount badge for Egypt: the server percent compares the USD ladder
-  // step with the USD price, which next to the fixed EGP headline would
-  // claim a saving the fixed price does not show.
-  return { monthly: month, fullMonthly, discountPercent: egyptDisplay ? 0 : monthly.data?.discountPercent ?? 0, introEligible: monthly.data?.introEligible === true, firstMonthUsd: monthly.data?.firstMonthUsd ?? null, introStep: monthly.data?.introStep ?? null, introUsd: monthly.data?.introUsd ?? null, ladderUsd: monthly.data?.ladderUsd ?? null, yearly: year, currency, country: displayCountry, methods: displayCountry ? methodsFor(displayCountry) : (monthly.data?.methods ?? []), provider: monthly.data?.provider ?? null, approximate: egyptDisplay ? false : needsConversion || monthly.data?.approximate === true, error,
+  // Badge percent is derived from the displayed pair only: Egypt's
+  // headline equals the regular fixed price (350 = 350), so no badge;
+  // elsewhere the intro amount vs the regular amount in the same
+  // display currency gives the true percent. The server percent is
+  // never trusted next to a different-currency pair.
+  return { monthly: month, fullMonthly, discountPercent: discountPercentForPrices(fullMonthly, month), introEligible: monthly.data?.introEligible === true, firstMonthUsd: monthly.data?.firstMonthUsd ?? null, introStep: monthly.data?.introStep ?? null, introUsd: monthly.data?.introUsd ?? null, ladderUsd: monthly.data?.ladderUsd ?? null, yearly: year, currency, country: displayCountry, methods: displayCountry ? methodsFor(displayCountry) : (monthly.data?.methods ?? []), provider: monthly.data?.provider ?? null, approximate: egyptDisplay ? false : needsConversion || monthly.data?.approximate === true, error,
     ready: month !== null && (!hasYearly || year !== null),
     retry: () => { void monthly.refetch(); if (hasYearly) void yearly.refetch(); if (needsConversion) void rates.refetch(); },
   };

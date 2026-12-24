@@ -583,8 +583,8 @@ function Plans({ nav }: { nav: Nav }) {
         <footer className="paywall-foot">
           {localPrices.error && <button type="button" className="paywall-link" onClick={localPrices.retry}>{ar ? "تعذر تحميل السعر · إعادة المحاولة" : "Price unavailable · Retry"}</button>}
           {!yearly && <p className="paywall-fine" dir="auto">{ar
-            ? `الباقات الشهرية تبدأ بـ${ladderUsd[0]} دولار في الشهر الأول، و${ladderUsd[1]} دولار في الثاني، و${ladderUsd[2]} دولار في الثالث، وبعدها السعر المعتاد من الشهر الرابع${localPrices.currency === "EGP" ? "؛ والدفع بما يعادل خطوة الشهر الحالي بالجنيه وبيظهر قبل الدفع" : ""}.`
-            : `Monthly plans start at $${ladderUsd[0]} for month one, $${ladderUsd[1]} for month two and $${ladderUsd[2]} for month three, then the regular price from month four${localPrices.currency === "EGP" ? "; web checkout charges the EGP equivalent of the current step, shown before you pay" : ""}.`}{introStep && introUsd !== null ? (ar ? ` شهرك الحالي بـ${introUsd} دولار.` : ` Your current month is $${introUsd}.`) : ""}</p>}
+            ? `الباقات الشهرية تبدأ بـ${ladderUsd[0]} دولار في الشهر الأول، و${ladderUsd[1]} دولار في الثاني، و${ladderUsd[2]} دولار في الثالث، ومن الشهر الرابع ${regularMonthly}/شهر${localPrices.currency === "EGP" ? "؛ والدفع بما يعادل خطوة الشهر الحالي بالجنيه وبيظهر قبل الدفع" : ""}.`
+            : `Monthly plans start at $${ladderUsd[0]} for month one, $${ladderUsd[1]} for month two and $${ladderUsd[2]} for month three, then ${regularMonthly}/month from month four${localPrices.currency === "EGP" ? "; web checkout charges the EGP equivalent of the current step, shown before you pay" : ""}.`}{introStep && introUsd !== null ? (ar ? ` شهرك الحالي بـ${introUsd} دولار.` : ` Your current month is $${introUsd}.`) : ""}</p>}
           <p className="paywall-fine" dir="auto">
             {ar ? `${shownPrice}${per}. الغِ في أي وقت.` : `${shownPrice}${per}. Cancel anytime.`}
             {wantYearly && !hasYearly && (ar ? ` باقة ${p.name} شهري بس حاليًا.` : ` ${p.name} is monthly only for now.`)}
