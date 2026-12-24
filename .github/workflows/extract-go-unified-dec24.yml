@@ -1,9 +1,7 @@
 name: extract-go-unified-dec24
 on:
-  workflow_dispatch:
   push:
     branches: [ceyo-go-unified-dec24]
-
 permissions:
   contents: write
 jobs:
@@ -14,10 +12,7 @@ jobs:
         with:
           fetch-depth: 0
           ref: ceyo-go-unified-dec24
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
+      - uses: oven-sh/setup-bun@v2
       - name: Diff against main, build, and commit overlay once
         run: |
           set -euo pipefail
@@ -54,10 +49,9 @@ jobs:
           git add -A
           echo '=== DIFF VS MAIN stat ==='; git diff --cached --stat origin/main
           echo '=== DIFF VS MAIN name-status ==='; git diff --cached --name-status origin/main
-          npm ci
-          npm install --no-save --package-lock=false @tonconnect/ui@6.2.1
-          npm run build
-          npm test --if-present
+          bun install --frozen-lockfile
+          bun run build
+          bun run test
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m '[skip ci] ceyo-go-unified-dec24: apply unified package after diff vs main'
