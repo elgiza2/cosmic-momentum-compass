@@ -149,3 +149,35 @@ export const playProductId = (tier: Tier, interval: BillingInterval) => `ceyo_${
 /** Google Play one-time product id for a gift card (create the same ids in Play Console at the plan price). */
 export const playGiftProductId = (tier: Tier, interval: BillingInterval) => `ceyo_gift_${tier}_${interval}`;
 
+
+/** Kashier order amounts (EGP): Egypt regular price is the fixed EGP
+ * catalogue; non-Egypt Kashier converts the USD catalogue at the server
+ * rate. Monthly non-gift steps are the EGP equivalent of $1/$2/$6;
+ * yearly and gift orders pass the full amount for every step. */
+export function kashierOrderAmounts(input: {
+  country: string;
+  tier: string;
+  interval: string;
+  gift: boolean;
+  egpPerUsd: number | null;
+}): { fullAmount: number; stepEgp: [number, number, number] } | null {
+  const usd = priceOf(input.tier, input.interval);
+  if (usd === null) return null;
+  const rate = input.egpPerUsd;
+  const egypt = input.country === "EG" ? egyptPriceOf(input.tier, input.interval) : null;
+  let fullAmount: number;
+  if (egypt !== null) {
+    fullAmount = egypt;
+  } else {
+    if (!rate || rate <= 0) return null;
+    fullAmount = Math.ceil(usd * rate);
+  }
+  if (input.interval === "monthly" && !input.gift) {
+    if (!rate || rate <= 0) return null;
+    return {
+      fullAmount,
+      stepEgp: [Math.ceil(1 * rate), Math.ceil(2 * rate), Math.ceil(6 * rate)],
+    };
+  }
+  return { fullAmount, stepEgp: [fullAmount, fullAmount, fullAmount] };
+}
