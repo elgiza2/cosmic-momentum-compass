@@ -110,7 +110,22 @@ export function track(event: ObsEvent | string, props?: Record<string, unknown>,
       // the Mixpanel $insert_id "payment:<orderId>" prefix must not leak
       // in, or the same order under two spellings counts twice).
       const rawTx = clean.order_id || clean.payment_id || (insertId?.startsWith("payment:") ? insertId.slice("payment:".length) : undefined);
-      w.dataLayer?.push({ event: ga4, ...(amount !== undefined ? { value: amount } : {}), ...(clean.currency ? { currency: String(clean.currency).toUpperCase() } : {}), ...(itemId ? { items: [{ item_id: itemId, item_name: `Ceyo ${clean.tier ?? clean.plan}` }] } : {}), ...((ga4 === "purchase" || ga4 === "appsumo_redeem") && rawTx ? { transaction_id: String(rawTx) } : {}), path });
+      // A GA4 purchase without positive value/currency/transaction_id
+      // teaches value optimisation ~0 and cannot dedupe — never push it.
+      // Once per transaction_id per browser (refresh/reopen safe).
+      const currency = clean.currency ? String(clean.currency).toUpperCase() : "";
+      let ga4Once = true;
+      if (ga4 === "purchase") {
+        if (!(typeof amount === "number" && amount > 0 && /^[A-Z]{3}$/.test(currency) && rawTx)) ga4Once = false;
+        else {
+          try {
+            const guard = `ceyo_ga4_purchase:${String(rawTx)}`;
+            if (localStorage.getItem(guard) === "1") ga4Once = false;
+            else localStorage.setItem(guard, "1");
+          } catch { /* storage unavailable: GA4 transaction_id still dedupes */ }
+        }
+      }
+      if (ga4Once) w.dataLayer?.push({ event: ga4, ...(amount !== undefined ? { value: amount } : {}), ...(currency ? { currency } : {}), ...(itemId ? { items: [{ item_id: itemId, item_name: `Ceyo ${clean.tier ?? clean.plan}`, ...(typeof amount === "number" && amount > 0 ? { price: amount, quantity: 1 } : {}) }] } : {}), ...((ga4 === "purchase" || ga4 === "appsumo_redeem") && rawTx ? { transaction_id: String(rawTx) } : {}), path });
     }
     // Clarity custom tag so heatmaps/recordings can be filtered by funnel step.
     try {

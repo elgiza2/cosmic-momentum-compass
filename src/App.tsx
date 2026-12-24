@@ -38,6 +38,7 @@ import { loadTikTokPixel, trackTikTokFunnelEvent } from "@/lib/analytics/tiktokP
 import { trackMetaEvent } from "@/lib/analytics/metaPixel";
 import { readAttribution, readMetaBrowserIds } from "@/lib/analytics/attribution";
 import { trackOnce } from "@/lib/observability/client";
+import { COOKIES_ACCEPTED_EVENT } from "@/lib/analytics/consent";
 import { OBS_EVENTS } from "@/lib/observability/events";
 
 /** Watches background jobs / agent runs and notifies the user when they finish. */
@@ -251,18 +252,29 @@ const useAuthSession = () => {
 
 
       if (userId && event === "SIGNED_IN" && session?.access_token) {
-        try {
-          const meta = readMetaBrowserIds();
-          const guard = `ceyo_attribution_recorded:${userId}`;
-          if (meta.consent && sessionStorage.getItem(guard) !== "1") {
-            sessionStorage.setItem(guard, "1");
+        // Attempt now, and again if consent is granted after sign-in
+        // (banner accepted later otherwise lost signup attribution +
+        // server CompleteRegistration). Guard is set only after the
+        // server confirms recorded:true — a failed/SQL-not-applied
+        // attempt must stay retryable, not burn the one shot.
+        const accessToken = session.access_token;
+        const attempt = () => {
+          try {
+            const meta = readMetaBrowserIds();
+            const guard = `ceyo_attribution_recorded:${userId}`;
+            if (!meta.consent || sessionStorage.getItem(guard) === "1") return;
             void fetch("/api/billing", {
               method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
               body: JSON.stringify({ action: "record_attribution", attribution: readAttribution() ?? undefined, meta }),
+            }).then(async (res) => {
+              const json = await res.json().catch(() => null) as { recorded?: boolean } | null;
+              if (res.ok && json?.recorded) sessionStorage.setItem(guard, "1");
             }).catch(() => undefined);
-          }
-        } catch { /* attribution must never break sign-in */ }
+          } catch { /* attribution must never break sign-in */ }
+        };
+        attempt();
+        window.addEventListener(COOKIES_ACCEPTED_EVENT, attempt);
       }
 
       setCurrentUserId(userId);

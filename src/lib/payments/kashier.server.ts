@@ -2,7 +2,7 @@
 import { newGiftCode } from "./giftCode";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getProviderKey } from "@/lib/keys/providerKey.server";
-import { egyptPriceOf, INTRO_LADDER_USD, priceOf, type IntroStep } from "./plans";
+import { egyptPriceOf, kashierOrderAmounts, priceOf, type IntroStep } from "./plans";
 import { OBS_EVENTS } from "@/lib/observability/events";
 import { captureServerError, trackServerEvent } from "@/lib/observability/server.server";
 
@@ -15,7 +15,66 @@ export function trackPaymentCompleted(order: { id: string; user_id?: string; tie
     amount: Number(order.amount) || undefined, currency: order.currency,
     gift: order.purpose === "gift",
   }, fetch, `payment:${order.id}`);
-}
+
+  // Meta CAPI copy of Purchase (audit 5/8): same event_id as the browser
+  // pixel (the order id), real settled amount/currency from the order
+  // row (never the client quote), fired only on the settle transition
+  // above — webhook replays/refresh cannot duplicate. Consent-gated:
+  // the stored attribution record only exists after tracking consent
+  // (DNT included), so a buyer who never consented sends nothing to
+  // Meta from the server either — the old code sent their hashed email
+  // regardless, bypassing the banner. No-op until
+  // META_CAPI_ACCESS_TOKEN is set in server env; real failures (bad
+  // token, Meta rejection, missing value) raise a throttled ops alert
+  // with no PII so ad measurement cannot break silently.
+  void (async () => {
+    try {
+      const { sendMetaCapiEvent, metaIdsFromAttribution } = await import("@/lib/analytics/metaCapi.server");
+      let ids = metaIdsFromAttribution(null);
+      try {
+        const { data } = await (supabaseAdmin as any).from("payment_orders").select("attribution").eq("id", order.id).maybeSingle();
+        ids = metaIdsFromAttribution(data?.attribution);
+      } catch { /* attribution column may not be applied yet */ }
+      if (!ids.consent && order.user_id) {
+        // Renewals/Play orders carry no checkout attribution; fall back
+        // to the consent record captured at signup, if any.
+        try {
+          const { data } = await (supabaseAdmin as any).from("profiles").select("attribution").eq("id", order.user_id).maybeSingle();
+          ids = metaIdsFromAttribution(data?.attribution);
+        } catch { /* profiles.attribution may not be applied yet */ }
+      }
+      if (!ids.consent) {
+        console.info(`[meta-capi] Purchase ${order.id} skipped: no tracking consent on record`);
+        return;
+      }
+      let email: string | null = null;
+      if (order.user_id) {
+        try {
+          const { data } = await (supabaseAdmin as any).auth.admin.getUserById(order.user_id);
+          email = data?.user?.email ?? null;
+        } catch { /* hashed-email match is best-effort */ }
+      }
+      const result = await sendMetaCapiEvent({
+        eventName: "Purchase",
+        eventId: order.id,
+        value: Number(order.amount) || undefined,
+        currency: order.currency,
+        contentName: order.tier ? `Ceyo ${order.tier}` : undefined,
+        contentId: order.tier ? `${order.tier}-${order.interval ?? "monthly"}` : undefined,
+        email,
+        externalId: order.user_id ?? null,
+        fbclid: ids.fbclid,
+        fbclidAt: ids.fbclidAt,
+        fbp: ids.fbp,
+        fbc: ids.fbc,
+        eventSourceUrl: "https://web.ceyo.si/settings/plans",
+      });
+      if (!result.sent && result.reason !== "not_configured") {
+        const { opsAlert } = await import("@/lib/observability/alert.server");
+        opsAlert("meta-capi", `Purchase CAPI failed (${result.reason ?? "unknown"}) for order ${order.id} via ${provider}; check META_CAPI_ACCESS_TOKEN / Events Manager`);
+      }
+    } catch { /* CAPI must never break settlement */ }
+  })();}
 
 /** Current intro-ladder step (1=$1, 2=$2, 3=$6; 0 = regular price),
  * decided in the database from prior paid monthly subscription orders.
@@ -29,14 +88,6 @@ export async function subscriptionIntroStep(userId: string, interval: string): P
   const { data, error } = await db().rpc("subscription_intro_step", { p_user: userId, p_interval: interval });
   if (error || (data !== 0 && data !== 1 && data !== 2 && data !== 3)) throw new PaymentsUnavailable("Subscription offer could not be verified");
   return data;
-}
-
-/** Live-FX EGP equivalents of the three ladder steps ($1/$2/$6), in
- * step order, for create_kashier_ladder_order. The RPC re-decides the
- * step atomically and charges only the current step's amount. */
-async function ladderStepEgp(): Promise<[number, number, number]> {
-  const [s1, s2, s3] = await Promise.all(INTRO_LADDER_USD.map((usd) => usdToEgp(usd)));
-  return [s1, s2, s3];
 }
 
 /** The 7-day free Plus trial was cancelled by the owner on Dec 23, 2026:
@@ -113,7 +164,8 @@ export async function usdToEgp(usd: number) {
 // for 5 minutes. Display only — order/charge paths keep the live fetch
 // above, so settlement pricing is unchanged.
 const egpRateCache: { rate: number; at: number; pending: Promise<number> | null } = { rate: 0, at: 0, pending: null };
-async function egpRate(): Promise<number> {
+/** Server EGP/USD rate (cached 5 min, sane-band checked, fixed fallback). */
+export async function egpRateCached(): Promise<number> {
   if (egpRateCache.rate > 10 && Date.now() - egpRateCache.at < 5 * 60_000) return egpRateCache.rate;
   if (!egpRateCache.pending) {
     egpRateCache.pending = (async () => {
@@ -129,47 +181,100 @@ async function egpRate(): Promise<number> {
   }
   return egpRateCache.pending;
 }
-export async function usdToEgpCached(usd: number) { return Math.ceil(usd * (await egpRate())); }
+export async function usdToEgpCached(usd: number) { return Math.ceil(usd * (await egpRateCached())); }
+
+/** Deterministic order id for one checkout attempt (audit Dec 24, 2026):
+ * a retry after a network drop during order creation derives the same
+ * id, hits the payment_orders primary key, and returns the existing
+ * pending order instead of creating a duplicate. No schema change. */
+async function idempotentOrderId(userId: string, gift: boolean, idempotencyKey: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${userId}:${idempotencyKey}`));
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `ceyo_${gift ? "gift_" : ""}${hex.slice(0, 32)}`;
+}
 
 /** Create a pending EGP order priced on the server and sign it for Kashier's Direct API. */
-export async function createKashierOrder(userId: string, tier: string, interval: string, method: "card" | "wallet", origin: string, gift = false, country = "") {
-  // Fail closed (v2, Dec 24): the billing country decides fixed-Egypt vs
-  // FX pricing, so an unknown country must never default to the converted
-  // price an Egyptian buyer would be overcharged at (Plus EGP 1,078 vs
-  // fixed 350). Callers pass the platform IP-country header value only;
-  // the browser timezone is never trusted for charging.
-  if (!/^[A-Z]{2}$/.test(country.toUpperCase()) || country.toUpperCase() === "XX") {
-    throw new PaymentsUnavailable("Country could not be confirmed");
-  }
+/** The total the checkout sheet displayed (from the server quote). Guard
+ * only: it never prices the order, it makes the server refuse a charge
+ * whose resolved amount differs from the displayed total. */
+export type ExpectedTotal = { amount: number; currency: string };
+export class PriceChanged extends Error {}
+
+export async function createKashierOrder(userId: string, tier: string, interval: string, method: "card" | "wallet", origin: string, gift = false, country = "", idempotencyKey = "", expected?: ExpectedTotal) {
   const usd = priceOf(tier, interval);
   if (usd === null) throw new Error("This plan is not available");
+  // Country is the server IP country from /api/billing, never client
+  // input. Unknown country fails closed: the old "" default silently
+  // FX-converted the USD catalogue into an EGP charge (an Egyptian buyer
+  // was quoted EGP 1,078/3,234/6,468 instead of 350/1,050/2,100).
+  const billingCountry = country.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(billingCountry) || billingCountry === "XX") {
+    throw new PaymentsUnavailable("Pricing country could not be determined");
+  }
   const { merchantId, apiKey } = await keys();
-  // Egypt pays the fixed local price (Plus from EGP 350/month); everyone
-  // else on Kashier pays the USD price converted at the live rate.
-  const egypt = country.toUpperCase() === "EG" ? egyptPriceOf(tier, interval) : null;
-  const fullAmount = egypt ?? await usdToEgp(usd);
-  // Intro ladder $1/$2/$6: each step charged as its EGP equivalent at
-  // the live rate (Egypt included — the fixed EGP 350/1,050/2,100
-  // prices are the regular price from month four). The RPC re-decides
-  // the step atomically from prior paid monthly orders and charges only
-  // the current step; yearly/gift pass the full amount for every step
-  // so no discount can apply.
-  const [step1Egp, step2Egp, step3Egp] = interval === "monthly" && !gift
-    ? await ladderStepEgp() : [fullAmount, fullAmount, fullAmount];
+  // Same resolver as the quote (plans.ts): Egypt regular = fixed EGP
+  // 350/1,050/2,100 (yearly 3,500/10,500/21,000), intro steps = EGP
+  // equivalent of $1/$2/$6 at the server rate, non-Egypt Kashier = USD
+  // catalogue converted to EGP while Dodo is paused. The RPC re-decides
+  // the step atomically and charges only the current step; yearly/gift
+  // pass the full amount for every step so no discount can apply. The
+  // rate is fetched only when an amount actually needs it (Egypt
+  // yearly/gift/regular never touches FX).
+  const needsRate = (interval === "monthly" && !gift) || billingCountry !== "EG";
+  const amounts = kashierOrderAmounts({
+    country: billingCountry, tier, interval, gift,
+    egpPerUsd: needsRate ? await egpRateCached() : null,
+  });
+  if (!amounts) throw new PaymentsUnavailable("Price could not be determined");
+  const fullAmount = amounts.fullAmount;
+  const [step1Egp, step2Egp, step3Egp] = amounts.stepEgp;
   const currency = "EGP";
-  const requestedOrderId = `ceyo_${gift ? "gift_" : ""}${crypto.randomUUID().replace(/-/g, "")}`;
+  const requestedOrderId = /^[0-9a-f]{32}$/.test(idempotencyKey)
+    ? await idempotentOrderId(userId, gift, idempotencyKey)
+    : `ceyo_${gift ? "gift_" : ""}${crypto.randomUUID().replace(/-/g, "")}`;
   const { data: orderData, error } = gift
     ? await db().rpc("create_gift_card_order", { p_user: userId, p_order: requestedOrderId, p_code: newGiftCode(), p_tier: tier, p_interval: interval, p_amount: fullAmount, p_currency: currency, p_usd: usd, p_provider: "kashier", p_method: method }).then((result: { data: unknown; error: { message: string } | null }) => ({ ...result, data: result.data ? { id: requestedOrderId, amount: fullAmount, discount_percent: 0 } : null }))
-    : await db().rpc("create_kashier_ladder_order", { p_user: userId, p_order: requestedOrderId, p_tier: tier, p_interval: interval, p_full_usd: usd, p_full_egp: fullAmount, p_step1_egp: step1Egp, p_step2_egp: step2Egp, p_step3_egp: step3Egp, p_method: method, p_country: country.toUpperCase() });
-  if (error) throw new Error(error.message);
+    : await db().rpc("create_kashier_ladder_order", { p_user: userId, p_order: requestedOrderId, p_tier: tier, p_interval: interval, p_full_usd: usd, p_full_egp: fullAmount, p_step1_egp: step1Egp, p_step2_egp: step2Egp, p_step3_egp: step3Egp, p_method: method, p_country: billingCountry });
+  if (error) {
+    // Same attempt retried (network drop / double submit): the order
+    // already exists under the deterministic id. Return it when it is
+    // still pending or already paid; a failed attempt falls through to
+    // a fresh order below so a declined card can be retried.
+    const { data: existing } = await db().from("payment_orders")
+      .select("id,amount,discount_percent,status,user_id,tier,interval,method,purpose")
+      .eq("id", requestedOrderId).maybeSingle();
+    if (existing && existing.user_id === userId && existing.status !== "failed") {
+      const amount = Number(existing.amount);
+      const hash = await hmacHex(apiKey, `/?payment=${merchantId}.${existing.id}.${amount}.${currency}`);
+      return {
+        orderId: String(existing.id), merchantId, amount, currency, hash,
+        discountPercent: existing.discount_percent, endpoint: FEP, existing: true as const,
+        webhookUrl: `${origin}/api/public/kashier-webhook`,
+        redirect: `${origin}${gift ? "/settings/gift-cards" : "/settings/plans"}?order=${existing.id}`,
+      };
+    }
+    if (existing && existing.user_id === userId && existing.status === "failed") {
+      return createKashierOrder(userId, tier, interval, method, origin, gift, country, "", expected);
+    }
+    throw new Error(error.message);
+  }
   const order = Array.isArray(orderData) ? orderData[0] : orderData;
   if (!order) throw new Error("Order could not be created");
   const orderId = String(order.id), amount = Number(order.amount);
+  // Displayed-total guard (fresh orders only; an idempotent retry returns
+  // the existing order above, whose amount the wallet sheet re-checks
+  // before telling the user to approve). The FX rate or the ladder step
+  // can move between quote and order — never charge the new total
+  // silently: fail this unpaid order and let the sheet re-quote.
+  if (expected && (amount !== expected.amount || currency !== expected.currency)) {
+    await db().from("payment_orders").update({ status: "failed" }).eq("id", orderId).eq("status", "pending");
+    throw new PriceChanged("Price changed since this total was shown. This attempt was not charged.");
+  }
   // Server-truth checkout start: a real pending order now exists. The
   // deterministic insert id dedupes a reused pending order.
   void trackServerEvent(OBS_EVENTS.checkoutOrderCreated, userId, {
     provider: "kashier", tier, interval, method, gift, amount, currency,
-    country: country.toUpperCase() || undefined,
+    country: billingCountry,
   }, fetch, `checkout:${orderId}`);
   const hash = await hmacHex(apiKey, `/?payment=${merchantId}.${orderId}.${amount}.${currency}`);
   return {
@@ -206,10 +311,14 @@ export function normalizeWalletPhone(phone: string): string {
 }
 
 /** Send a Vodafone Cash (or any Egyptian wallet) request-to-pay to the user's phone. */
-export async function requestKashierWallet(userId: string, email: string, tier: string, interval: string, phone: string, origin: string, gift = false, country = "") {
+export async function requestKashierWallet(userId: string, email: string, tier: string, interval: string, phone: string, origin: string, gift = false, country = "", idempotencyKey = "", expected?: ExpectedTotal) {
   const mobile = normalizeWalletPhone(phone);
   if (!/^01[0125]\d{8}$/.test(mobile)) throw new Error("Enter your 11-digit wallet number starting with 01.");
-  const o = await createKashierOrder(userId, tier, interval, "wallet", origin, gift, country);
+  const o = await createKashierOrder(userId, tier, interval, "wallet", origin, gift, country, idempotencyKey, expected);
+  // Retried attempt: the request-to-pay may already be on the phone.
+  // Poll the existing order; never send a second request the user
+  // could approve twice.
+  if ("existing" in o && o.existing) return { orderId: o.orderId, amount: o.amount, currency: o.currency, pending: true as const };
   let res: Awaited<ReturnType<typeof fep>>;
   try {
     res = await fep(o.endpoint, "POST", o.hash, {
@@ -351,8 +460,10 @@ export async function chargeDueCards(origin: string) {
     // month four) with no extra bookkeeping here. A legacy trial_card
     // first charge has no prior paid monthly order, so it starts at
     // step 1. Yearly renewals pass the full amount for every step.
-    const [step1Egp, step2Egp, step3Egp] = row.interval === "monthly"
-      ? await ladderStepEgp() : [fullAmount, fullAmount, fullAmount];
+    const renewalRate = row.interval === "monthly" ? await egpRateCached() : null;
+    const [step1Egp, step2Egp, step3Egp] = renewalRate !== null
+      ? [1, 2, 6].map((stepUsd) => Math.ceil(stepUsd * renewalRate)) as [number, number, number]
+      : [fullAmount, fullAmount, fullAmount];
     const ins = await db().rpc("create_kashier_ladder_order", { p_user: row.user_id, p_order: `ceyo_renew_${crypto.randomUUID().replace(/-/g, "")}`, p_tier: row.tier, p_interval: row.interval, p_full_usd: usd, p_full_egp: fullAmount, p_step1_egp: step1Egp, p_step2_egp: step2Egp, p_step3_egp: step3Egp, p_method: "card_renewal", p_country: billingCountry });
     const order = Array.isArray(ins.data) ? ins.data[0] : ins.data;
     if (ins.error || !order) {

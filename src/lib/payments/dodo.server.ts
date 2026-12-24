@@ -44,7 +44,7 @@ export async function createDodoCheckout(userId: string, email: string, tier: st
   }
   const linked = await db().from("payment_orders").update({ checkout_ref: session.session_id }).eq("id", orderId);
   if (linked.error) throw new Error("Dodo checkout could not be linked to your order");
-  return { orderId, url: String(session.checkout_url) };
+  return { orderId, url: String(session.checkout_url), amount: usd, currency: "USD" };
 }
 
 /** Poll Dodo for the session's payment; only a succeeded payment from Dodo itself settles the order. */

@@ -16,17 +16,17 @@ import { Button } from "@/components/ui/button";
 import { InlineDodoCheckout } from "./InlineDodoCheckout";
 import { SubscriptionSuccess } from "./SubscriptionSuccess";
 import { CheckoutBox } from "./CheckoutBox";
-import { clearPendingCheckout, readPendingCheckout, savePendingCheckout } from "./pendingCheckout";
 import { useUserLang } from "@/lib/authI18n";
 import "@/styles/checkout-box.css";
 import { isPlayApp, purchasePlay, purchasePlayGift } from "@/lib/native/playBilling";
 import { classifyCardOutcome, kashierCardPayload } from "@/lib/payments/kashierCard";
+import { clearPendingCheckout, loadPendingCheckout, newIdempotencyKey, savePendingCheckout } from "@/lib/payments/checkoutRecovery";
 import { getAuthState } from "@/lib/authStore";
 import { recoverPlayPurchases } from "@/lib/payments/playRestore";
 import { toast } from "sonner";
 import { trackMetaEvent } from "@/lib/analytics/metaPixel";
 import { trackTikTokCompletePayment, trackTikTokFunnelEvent } from "@/lib/analytics/tiktokPixel";
-import { readAttribution } from "@/lib/analytics/attribution";
+import { readAttribution, readMetaBrowserIds } from "@/lib/analytics/attribution";
 import { track } from "@/lib/observability/client";
 import { OBS_EVENTS } from "@/lib/observability/events";
 
@@ -43,8 +43,11 @@ async function billing<T = Record<string, unknown>>(body: unknown): Promise<T> {
   return json as T;
 }
 
-const money = (amount: number, currency: string) => {
-  try { return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: currency === "EGP" ? 0 : 2 }).format(amount); }
+// Same locale rule as the plans page (formatLocalPrice ar/en) so the same
+// total renders identically on /settings/plans and in this sheet — the old
+// undefined locale followed the browser, not the app language.
+const money = (amount: number, currency: string, ar = false) => {
+  try { return new Intl.NumberFormat(ar ? "ar" : "en", { style: "currency", currency, maximumFractionDigits: currency === "EGP" ? 0 : 2 }).format(amount); }
   catch { return `${amount} ${currency}`; }
 };
 const digits = (v: string, n: number) => v.replace(/\D/g, "").slice(0, n);
@@ -58,12 +61,10 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   const playNative = isPlayApp();
   const androidBilling = playNative || !!native; // Play Billing only in-app, gifts included
   const [quote, setQuote] = useState<Quote | null>(null);
-  // Egypt lock (v2, Dec 24): timezone is display-only and never decides
-  // the charge, but an Egyptian display must never be shown an FX amount
-  // (EGP 1,078 for Plus) or the USD catalogue. If the server quote cannot
-  // confirm Egypt for that display, payment stays disabled (fail closed)
-  // instead of selling the converted price; the server likewise returns
-  // 503 when its IP-country header is missing instead of quoting US.
+  // Egypt lock (egypt-v2 + review-1506, restored in unified merge Dec 24):
+  // timezone is display-only, never decides the charge, but an Egyptian
+  // display must never see an FX amount (EGP 1,078) or the USD catalogue.
+  // If the server quote cannot confirm Egypt, payment stays disabled.
   const tzEgypt = !androidBilling && countryFromTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "") === "EG";
   const egyptFixed = egyptPriceOf(tier, interval);
   const quoteMismatch = tzEgypt && !!quote && quote.country !== "EG";
@@ -77,8 +78,12 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   const [state, setState] = useState<"idle" | "loading" | "waiting" | "paid" | "error">("idle");
   const [error, setError] = useState("");
   const paidTracked = useRef(false);
+  // One idempotency key per checkout attempt, reused across retries of
+  // that attempt (network drop during order creation must not create a
+  // duplicate order / second wallet request). Regenerated on reset.
+  const idempotencyKey = useRef(newIdempotencyKey());
+  const recovered = useRef(false);
   const paying = useRef(false);
-  const requestCloseRef = useRef<() => void>(() => {});
   const checkoutTracked = useRef("");
   // One checkout_started + InitiateCheckout per sheet opening for a given
   // plan: re-renders and plan-tab switches must not inflate the funnel.
@@ -86,19 +91,23 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   const checkoutEventId = useRef(`checkout-${tier}-${interval}-${gift ? "gift" : "sub"}-${Math.random().toString(36).slice(2, 10)}`);
   useEffect(() => {
     if (checkoutTracked.current) return;
+    // Wait for the server quote on web: firing on mount sent
+    // InitiateCheckout/begin_checkout with NO value/currency (quote had
+    // not loaded yet), which is useless for value optimisation. Android
+    // has no quote (Play prices it), so it fires immediately valueless.
+    if (!androidBilling && !quote) return;
     checkoutTracked.current = "1";
-    track(OBS_EVENTS.checkoutStarted, { tier, interval, gift });
+    track(OBS_EVENTS.checkoutStarted, { tier, interval, gift, amount: quote?.amount, currency: quote?.currency });
     if (!androidBilling) {
       trackMetaEvent("InitiateCheckout", { eventId: checkoutEventId.current, value: quote?.amount, currency: quote?.currency, contentName: `Ceyo ${name}` });
       trackTikTokFunnelEvent("InitiateCheckout", { eventId: checkoutEventId.current, contentId: `${tier}-${interval}`, contentName: `Ceyo ${name}`, value: quote?.amount, currency: quote?.currency });
     }
-    // quote is read for value only; firing waits for the sheet, not the quote.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tier, interval, gift]);
+  }, [tier, interval, gift, quote, androidBilling]);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") requestCloseRef.current(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !paying.current) onClose(); };
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", onKey);
     const previousFocus = document.activeElement;
@@ -116,31 +125,18 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
     return () => {document.body.style.overflow = previous;document.removeEventListener("keydown",onKey);document.removeEventListener("keydown",onTab);if (previousFocus instanceof HTMLElement) previousFocus.focus();};
   }, [onClose]);
 
-  // Refresh/close during bank verification or wallet approval: resume
-  // polling the same order instead of offering a fresh payment.
-  useEffect(() => {
-    if (androidBilling) return;
-    const pending = readPendingCheckout({ tier, interval, gift });
-    if (!pending) return;
-    setChosen(true);
-    setOrderId(pending.orderId);
-    setCheck(pending.check);
-    setState("waiting");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const [quoteAttempt, setQuoteAttempt] = useState(0);
   useEffect(() => {
     if (androidBilling) return;
     let live = true;
-    billing<Quote>({ action: "quote", tier, interval, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "", gift })
+    billing<Quote>({ action: "quote", tier, interval, gift })
       .then((q) => { if (live) { setQuote(q); setError(""); } })
       .catch((e) => { if (live) setError(userErrorText(e)); });
     return () => { live = false; };
   }, [tier, interval, androidBilling, gift, quoteAttempt]);
 
-  const done = () => {
-    clearPendingCheckout();
+  const done = () => { void doneAsync(); };
+  const doneAsync = async () => {
     // Payment is server-verified before done() runs (webhook/reconcile/Play
     // verification), so this is the real success point for Purchase events.
     // orderId is the idempotency key on web; Play has no Ceyo order id in
@@ -148,12 +144,28 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
     const paymentId = orderId || `play-${getAuthState().userId || "anon"}-${tier}-${interval}`;
     if (!paidTracked.current) {
       paidTracked.current = true;
+      // Browser Purchase/GA4 value must equal the settled order row the
+      // CAPI copy prices from, not the earlier quote (FX/ladder step can
+      // move between quote and settlement; mismatched dedup copies make
+      // Meta keep whichever arrived first). Own-row read; quote fallback.
+      let settledAmount = quote?.amount;
+      let settledCurrency = quote?.currency;
+      if (orderId && !androidBilling) {
+        try {
+          const { data } = await supabase.from("payment_orders").select("amount,currency").eq("id", orderId).maybeSingle();
+          if (data && Number(data.amount) > 0 && data.currency) {
+            settledAmount = Number(data.amount);
+            settledCurrency = String(data.currency);
+          }
+        } catch { /* quote fallback above */ }
+      }
       // Same $insert_id as the server settle event (payment:<orderId>):
       // client+server copies dedupe instead of double-counting revenue.
-      track(OBS_EVENTS.paymentCompleted, { tier, interval, gift, amount: quote?.amount, currency: quote?.currency }, orderId ? `payment:${orderId}` : `payment:${paymentId}`);
+      // order_id gives GA4 a clean transaction_id (the order id itself).
+      track(OBS_EVENTS.paymentCompleted, { tier, interval, gift, amount: settledAmount, currency: settledCurrency, order_id: orderId || paymentId }, orderId ? `payment:${orderId}` : `payment:${paymentId}`);
       if (!androidBilling) {
-        trackMetaEvent("Purchase", { eventId: paymentId, value: quote?.amount, currency: quote?.currency, contentName: `Ceyo ${name}` });
-        trackTikTokCompletePayment({ paymentId, value: quote?.amount, currency: quote?.currency, productName: `Ceyo ${name}` });
+        trackMetaEvent("Purchase", { eventId: paymentId, value: settledAmount, currency: settledCurrency, contentName: `Ceyo ${name}` });
+        trackTikTokCompletePayment({ paymentId, value: settledAmount, currency: settledCurrency, productName: `Ceyo ${name}` });
       }
     }
     if (!gift) {
@@ -170,12 +182,10 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   // Only the server (verified webhook, wallet reconcile or Dodo lookup) can mark the order paid.
   useEffect(() => {
     if (!orderId || state !== "waiting") return;
-    if (check) savePendingCheckout({ orderId, check, tier, interval, gift });
     const startedAt = Date.now();
     const t = setInterval(async () => {
       if (Date.now() - startedAt > 15 * 60 * 1000) {
         clearInterval(t);
-        clearPendingCheckout();
         setState("error"); setFrame("");
         setError("Still confirming your payment. If you were charged, your plan activates automatically — check Settings in a few minutes before paying again.");
         return;
@@ -185,19 +195,63 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
       else if (check === "dodo") status = (await billing<{ status: string }>({ action: "dodo_check", orderId }).catch(() => ({ status: "" }))).status;
       else status = (await supabase.from("payment_orders").select("status").eq("id", orderId).maybeSingle()).data?.status ?? "";
       if (status === "paid") done();
-      if (status === "failed") { clearPendingCheckout(); setState("error"); setError("The payment was declined and this attempt was not charged. Check your details or try another method."); setFrame(""); }
+      if (status === "failed") { setState("error"); setError("The payment was declined and this attempt was not charged. Check your details or try another method."); setFrame(""); }
     }, 4000);
     return () => clearInterval(t);
   }, [orderId, state, check]);
 
   useEffect(() => { if (state !== "loading") paying.current = false; }, [state]);
+
+  // Refresh mid-payment: resume polling the SAME order (bound to this
+  // account/plan, 30-minute TTL) instead of inviting a second payment.
+  useEffect(() => {
+    if (androidBilling || recovered.current) return;
+    recovered.current = true;
+    const pending = loadPendingCheckout({ tier, interval, gift, userId: getAuthState().userId });
+    if (pending) {
+      setChosen(true);
+      setOrderId(pending.orderId);
+      setCheck(pending.check);
+      setState("waiting");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist while confirming; clear on terminal states.
+  useEffect(() => {
+    if (state === "waiting" && orderId && check) {
+      savePendingCheckout({ orderId, tier, interval, gift, check, userId: getAuthState().userId || "", createdAt: Date.now() });
+    } else if (state === "paid" || state === "error") {
+      clearPendingCheckout();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, orderId, check]);
+  // The connection dropped before the server answered: the order may
+  // already exist. Retrying reuses the same idempotency key, so the
+  // server returns that same pending order instead of a duplicate —
+  // say so instead of a bare failure that invites a second payment.
+  const networkRecovery = (e: unknown) => {
+    const message = String((e as Error)?.message ?? e);
+    return /failed to fetch|network|load failed|timed out|timeout/i.test(message)
+      ? "Connection lost while starting payment. Tap Subscribe again — the same attempt is reused, so you will not be charged twice. If you were already charged, your plan activates automatically."
+      : null;
+  };
   const fail = (e: unknown) => {
+    if (/price changed/i.test(String((e as Error)?.message ?? e))) {
+      // Server refused to charge a total different from the displayed
+      // quote: show the new price before any retry, fresh attempt key.
+      idempotencyKey.current = newIdempotencyKey();
+      setQuote(null); setQuoteAttempt((v) => v + 1);
+      setState("error");
+      setError(ar ? "السعر اتغيّر من وقت ما شفت الإجمالي ده، فما اتخصمش منك حاجة. بنحدّث السعر — راجعه وحاول تاني." : "The price changed since this total was shown, so nothing was charged. Refreshing the price — check it and try again.");
+      return;
+    }
     // Android: closing Google Play's own sheet just returns to the plans, with no extra card.
     if (androidBilling) {
       if (!/cancel/i.test(String((e as Error)?.message ?? e))) toast.error(userErrorText(e));
       onClose(); return;
     }
-    setState("error"); setError(userErrorText(e));
+    setState("error"); setError(networkRecovery(e) ?? userErrorText(e));
   };
 
   const payPlay = async () => {
@@ -231,11 +285,8 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   }, []);
 
   const payCard = async () => {
-    if (paying.current) return;
-    // Egypt lock: never start a charge while the billing country is
-    // unconfirmed for an Egyptian display (see quoteMismatch above).
     if (quoteMismatch) { setError(COUNTRY_UNCONFIRMED); return; }
-    paying.current = true;
+    if (paying.current) return; paying.current = true;
     const [mm, yy] = card.exp.split("/");
     if (card.number.length < 13 || !card.name.trim() || !mm || !yy || card.cvv.length < 3) { paying.current = false; setError("Check your card details."); return; }
     setState("loading"); setError("");
@@ -243,7 +294,10 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
     try {
       const customerReference = getAuthState().userId;
       if (!customerReference) throw new Error("Please sign in first");
-      const o = await billing<{ orderId: string; merchantId: string; amount: number; currency: string; hash: string; endpoint: string; webhookUrl: string; redirect: string; saveCard?: boolean }>({ action: "kashier_card", tier, interval, gift, attribution: readAttribution() ?? undefined, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "" });
+      const o = await billing<{ orderId: string; merchantId: string; amount: number; currency: string; hash: string; endpoint: string; webhookUrl: string; redirect: string; saveCard?: boolean }>({ action: "kashier_card", tier, interval, gift, idempotencyKey: idempotencyKey.current, expectedAmount: quote?.amount, expectedCurrency: quote?.currency, attribution: readAttribution() ?? undefined, meta: { ...readMetaBrowserIds(), checkoutEventId: checkoutEventId.current } });
+      // Never send the card to Kashier for a total different from the one
+      // this sheet displayed (FX/step moved between quote and order).
+      if (quote && (o.amount !== quote.amount || o.currency !== quote.currency)) throw new Error("Price changed since this total was shown. This attempt was not charged.");
       createdOrderId = o.orderId;
       // Card details go straight from this device to Kashier; Ceyo's servers never see them.
       const res = await fetch(o.endpoint, { method: "POST", headers: { "Content-Type": "application/json", "Kashier-Hash": o.hash }, body: JSON.stringify(kashierCardPayload(o, card, customerReference, `Ceyo ${name} ${interval}`)) });
@@ -265,36 +319,40 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   };
 
   const payWallet = async () => {
-    if (paying.current) return;
     if (quoteMismatch) { setError(COUNTRY_UNCONFIRMED); return; }
-    paying.current = true;
+    if (paying.current) return; paying.current = true;
     setState("loading"); setError("");
     try {
-      const o = await billing<{ orderId: string }>({ action: "kashier_wallet", tier, interval, phone, gift, attribution: readAttribution() ?? undefined, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "" });
+      const o = await billing<{ orderId: string; amount?: number; currency?: string }>({ action: "kashier_wallet", tier, interval, phone, gift, idempotencyKey: idempotencyKey.current, expectedAmount: quote?.amount, expectedCurrency: quote?.currency, attribution: readAttribution() ?? undefined, meta: { ...readMetaBrowserIds(), checkoutEventId: checkoutEventId.current } });
+      if (quote && typeof o.amount === "number" && (o.amount !== quote.amount || o.currency !== quote.currency)) {
+        setState("error");
+        setError(ar ? `طلب الدفع اللي وصل موبايلك بمبلغ مختلف عن ${total} اللي شفته هنا — ما توافقش عليه. حدّث السعر وحاول تاني.` : `The payment request sent to your phone is for a different amount than the ${total} shown here — do not approve it. Refresh the price and try again.`);
+        idempotencyKey.current = newIdempotencyKey(); setQuoteAttempt((v) => v + 1); return;
+      }
       setOrderId(o.orderId); setCheck("wallet"); setState("waiting");
     } catch (e) { fail(e); }
   };
 
   const payDodo = async () => {
+    if (quoteMismatch) { setError(COUNTRY_UNCONFIRMED); return; }
     if (paying.current) return; paying.current = true;
     setState("loading"); setError("");
     try {
-      const o = await billing<{ orderId: string; url: string }>({ action: "dodo", tier, interval, country: quote?.country ?? "", attribution: readAttribution() ?? undefined });
+      const o = await billing<{ orderId: string; url: string }>({ action: "dodo", tier, interval, idempotencyKey: idempotencyKey.current, attribution: readAttribution() ?? undefined, meta: { ...readMetaBrowserIds(), checkoutEventId: checkoutEventId.current } });
       setOrderId(o.orderId); setCheck("dodo"); setState("waiting");
       setFrame(o.url);
     } catch (e) { fail(e); }
   };
 
-  // Fixed EGP total before the quote loads / on error / on mismatch, and
-  // for every non-ladder Egypt price; only a confirmed Egypt ladder step
-  // shows the server-quoted EGP equivalent of $1/$2/$6.
+  // Web total is the server quote only — never the USD catalogue price
+  // while the quote loads (that was the $20.00 -> EGP flicker, and for
+  // Egypt it implied a USD charge). Android keeps the catalogue figure;
+  // Google Play's own sheet confirms the exact local price there.
   const egyptLocked = tzEgypt && egyptFixed !== null && (!quote || quoteMismatch || gift || interval !== "monthly" || !quote.introEligible);
-  const total = androidBilling ? `$${usd}` : egyptLocked ? money(egyptFixed as number, "EGP") : quote ? money(quote.amount, quote.currency) : `$${usd}`;
+  const total = androidBilling ? `$${usd}` : egyptLocked ? money(egyptFixed as number, "EGP", ar) : quote ? money(quote.amount, quote.currency, ar) : tzEgypt && egyptFixed !== null ? money(egyptFixed, "EGP", ar) : "…";
   const busy = state === "loading";
   const kashier = quote?.provider === "kashier";
-  const reset = () => { setChosen(false); setState("idle"); setFrame(""); setError(""); setOrderId(""); };
-  const requestClose = () => { if (state !== "loading") onClose(); };
-  requestCloseRef.current = requestClose;
+  const reset = () => { setChosen(false); setState("idle"); setFrame(""); setError(""); setOrderId(""); idempotencyKey.current = newIdempotencyKey(); clearPendingCheckout(); };
   const errorBox = error ? <p role="alert" className="cbox-error">{userErrorText(error)}</p> : null;
   // Full intro-ladder disclosure before payment (monthly subscriptions
   // only): every step, the current step being charged now, and the regular
@@ -303,27 +361,27 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   const ladderUsd = quote?.ladderUsd?.length === 3 ? quote.ladderUsd : [1, 2, 6];
   const introStep = !gift && interval === "monthly" && (quote?.introEligible || quote?.introStep) ? Math.min(3, Math.max(1, quote?.introStep ?? 1)) : null;
   const introUsd = quote?.introUsd ?? (introStep ? ladderUsd[introStep - 1] : null);
-  const regularPrice = tzEgypt && egyptFixed !== null ? money(egyptFixed, "EGP") : money(quote?.fullAmount ?? 0, quote?.currency ?? "EGP");
-  // Badge from the charged pair in one currency (Egypt ~EGP 54 vs the
-  // fixed EGP 350 is -85%); the server/USD-ladder percent (-95%) must
-  // never sit next to an EGP pair.
+  const regularPrice = tzEgypt && egyptFixed !== null ? money(egyptFixed, "EGP", ar) : quote?.fullAmount ? money(quote.fullAmount, quote.currency, ar) : null;
+  // Badge from the charged pair in one currency (Egypt ~54 vs fixed 350
+  // is -85%); never the server/USD percent next to an EGP pair.
   const badgePercent = introStep && quote ? discountPercentForPrices(quote.fullAmount, quote.amount) : 0;
-  const discountNote = !quoteMismatch && badgePercent > 0 ? <p className="cbox-note cbox-discount" role="note" dir="auto"><s>{regularPrice}</s> <strong dir="ltr">-{badgePercent}%</strong> <strong>{total}</strong></p> : null;
-  // Explicit month-four price before any payment step: Egypt's fixed
-  // EGP 350/1,050/2,100, otherwise the regular USD catalogue price.
-  const egyptRegular = quote?.country === "EG" || tzEgypt ? egyptPriceOf(tier, "monthly") : null;
-  const monthFourPrice = egyptRegular !== null ? money(egyptRegular, "EGP") : `$${priceOf(tier, "monthly") ?? usd}`;
-  const ladderNote = !gift && interval === "monthly" && quote ? (
-    <p className="cbox-note" role="note" dir="auto">{ar
-      ? `الشهر الأول $${ladderUsd[0]}، والثاني $${ladderUsd[1]}، والثالث $${ladderUsd[2]}، ومن الشهر الرابع ${monthFourPrice}/شهر. الغِ في أي وقت.`
-      : `Month one $${ladderUsd[0]}, month two $${ladderUsd[1]}, month three $${ladderUsd[2]}, then ${monthFourPrice}/month from month four. Cancel anytime.`}</p>
+  // The old note was a bare strikethrough + percent + total: an Egypt
+  // buyer saw "~~EGP 350~~ -69% EGP 108" with no idea 108 was month two
+  // of the $1/$2/$6 ladder or that EGP 350 starts in month four. State
+  // the whole ladder, the current step, and today's total, in the app
+  // language, on every checkout stage (passed to CheckoutBox as `note`).
+  const ladderNote = !quoteMismatch && introStep && regularPrice ? (
+    <p className="cbox-note cbox-discount" role="note" dir="auto">
+      <s>{regularPrice}</s>{badgePercent > 0 && <> <strong dir="ltr">-{badgePercent}%</strong></>} <strong>{total}</strong>
+      <br />{ar
+        ? `سلّم تعريفي: أول شهر $${ladderUsd[0]}، تاني شهر $${ladderUsd[1]}، تالت شهر $${ladderUsd[2]}، وبعدها ${regularPrice}/شهر من الشهر الرابع. انت دلوقتي في الشهر ${introStep} وبتدفع ${total} النهارده${quote?.country === "EG" ? ` (معادل $${introUsd} بالجنيه)` : ""}.`
+        : `Intro ladder: month one $${ladderUsd[0]}, month two $${ladderUsd[1]}, month three $${ladderUsd[2]}, then ${regularPrice}/month from month four. You are on month ${introStep} and pay ${total} today${quote?.country === "EG" ? ` (the EGP equivalent of $${introUsd})` : ""}.`}
+    </p>
   ) : null;
-  const disclosureNote = discountNote || ladderNote ? <>{discountNote}{ladderNote}</> : null;
-  const noDiscountNote = null;
   // Non-Egypt web buyers are charged in EGP through Kashier while the
   // international (Dodo/USD) checkout is paused — say it before card entry,
   // never let the USD catalogue price imply a USD charge.
-  const egpChargeNote = kashier && quote && !tzEgypt && quote.country !== "EG" ? <p className="cbox-note" role="note">Charged in Egyptian pounds (EGP) through Kashier: {total}. Your bank converts this to your currency.</p> : null;
+  const egpChargeNote = kashier && quote && !tzEgypt && quote.country !== "EG" ? <p className="cbox-note" role="note" dir="auto">{ar ? `الدفع بالجنيه المصري (EGP) عن طريق Kashier: ${total}. البنك بتاعك هيحوّلها لعملتك.` : `Charged in Egyptian pounds (EGP) through Kashier: ${total}. Your bank converts this to your currency.`}</p> : null;
   const heading = state === "paid" ? (gift ? "Gift card purchased" : "Payment complete") : state === "waiting" ? (frame ? "Secure payment" : "Confirming payment") : androidBilling ? "Google Play" : method === "wallet" ? "Vodafone Cash" : "Card details";
   const content = state === "paid" ? (
     <div className="cbox-status" role="status"><span className="cbox-success"><Check /></span><h3>{gift ? "Your gift card is ready" : "You're subscribed"}</h3><p>{gift ? `Share the ${name} code below with whoever you choose.` : `Ceyo ${name} is now active.`}</p><Button variant="ghost" className="cbox-cta" onClick={onClose}>Continue</Button></div>
@@ -335,8 +393,10 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
     </>
   ) : androidBilling ? (
     <><p className="cbox-note" role="note">Subscribe with Google Play. Google Play confirms your exact price and charge date before you subscribe, and renews automatically at {total} per {interval === "yearly" ? "year" : "month"} until cancelled.</p>{errorBox}<Button variant="ghost" className="cbox-cta" disabled={busy} onClick={() => void payPlay()}>{busy ? <Loader2 className="cbox-spin" /> : "Subscribe with Google Play"}</Button></>
+  ) : !quote ? (
+    <div className="cbox-status" role="status"><Loader2 className="cbox-spin" /><h3>Loading your price…</h3></div>
   ) : !kashier ? (
-    <>{noDiscountNote}{errorBox}<Button variant="ghost" className="cbox-cta" disabled={busy} onClick={() => void payDodo()}>{busy ? <Loader2 className="cbox-spin" /> : `${gift ? "Buy gift card" : "Subscribe"} · ${total}`}</Button></>
+    <>{errorBox}<Button variant="ghost" className="cbox-cta" disabled={busy} onClick={() => void payDodo()}>{busy ? <Loader2 className="cbox-spin" /> : `${gift ? "Buy gift card" : "Subscribe"} · ${total}`}</Button></>
   ) : method === "card" ? (
     <form onSubmit={(e) => { e.preventDefault(); void payCard(); }} className="cbox-form">
       <Field label={ar ? "رقم البطاقة" : "Card number"}><input required inputMode="numeric" autoComplete="cc-number" dir="ltr" value={card.number.replace(/(.{4})/g, "$1 ").trim()} onChange={(e) => setCard({ ...card, number: digits(e.target.value, 19) })} placeholder="1234 5678 9012 3456" /></Field>
@@ -346,14 +406,13 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
         <Field label="CVV"><input required type="password" inputMode="numeric" autoComplete="cc-csc" value={card.cvv} onChange={(e) => setCard({ ...card, cvv: digits(e.target.value, 4) })} placeholder="•••" /></Field>
       </div>
       {egpChargeNote}
-      {noDiscountNote}
       {errorBox}<Button variant="ghost" type="submit" disabled={busy} className="cbox-cta">{busy ? <Loader2 className="cbox-spin" /> : `${gift ? "Buy gift card" : "Subscribe"} · ${total}`}</Button>
       <p className="cbox-security"><ShieldCheck /> Secure payment by Kashier</p>
     </form>
   ) : (
     <form onSubmit={(e) => { e.preventDefault(); void payWallet(); }} className="cbox-form">
       <Field label={ar ? "رقم المحفظة" : "Wallet number"}><input required inputMode="tel" autoComplete="tel-national" aria-label="Vodafone Cash wallet number" value={phone} onChange={(e) => setPhone(digits(e.target.value, 13))} placeholder="01x xxxx xxxx" /></Field>
-      {noDiscountNote}<p className="cbox-note">Approve the payment request on your phone.</p>{errorBox}
+      <p className="cbox-note">Approve the payment request on your phone.</p>{errorBox}
       <Button variant="ghost" type="submit" disabled={busy} className="cbox-cta">{busy ? <Loader2 className="cbox-spin" /> : `${gift ? "Buy gift card" : "Subscribe"} · ${total}`}</Button>
     </form>
   );
@@ -367,15 +426,14 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
   // Android shows only Google Play's own sheet while paying; success above is Ceyo's page.
   if (androidBilling) return null;
   return createPortal(
-    <section className="cbox-screen" dir={ar ? "rtl" : "ltr"} role="dialog" aria-modal="true" aria-label="Checkout" tabIndex={-1} onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
+    <section className="cbox-screen" dir={ar ? "rtl" : "ltr"} role="dialog" aria-modal="true" aria-label="Checkout" tabIndex={-1} onClick={(event) => { if (event.target === event.currentTarget && state !== "loading") onClose(); }}>
       <div className="cbox-wrap">
-        <Button variant="ghost" type="button" className="cbox-close" aria-label="Close" title="Close" disabled={busy} onClick={requestClose}><X /></Button>
-        {((!quote && error) || quoteMismatch) && state === "idle" && <div className="cbox" role="alert"><p className="cbox-error">{quoteMismatch ? COUNTRY_UNCONFIRMED : userErrorText(error)}</p><Button variant="ghost" type="button" className="cbox-cta" onClick={() => { setError(""); setQuote(null); setQuoteAttempt((v) => v + 1); }}>Try again</Button></div>}
+        <Button variant="ghost" type="button" className="cbox-close" aria-label="Close" title="Close" disabled={state === "loading"} onClick={onClose}><X /></Button>
+        {!quote && error && state === "idle" && <div className="cbox" role="alert"><p className="cbox-error">{userErrorText(error)}</p><Button variant="ghost" type="button" className="cbox-cta" onClick={() => { setError(""); setQuoteAttempt((v) => v + 1); }}>Try again</Button></div>}
         <CheckoutBox name={`Ceyo ${name}`} subtitle={gift ? `One-time gift card · ${interval === "yearly" ? "1 year" : "1 month"}` : interval === "yearly" ? "Yearly subscription" : "Monthly subscription"} total={total}
-          kashier={androidBilling ? false : quote && !quoteMismatch ? kashier : null} wallet={quote?.country === "EG"} busy={busy} error={quoteMismatch ? COUNTRY_UNCONFIRMED : error} heading={heading}
+          kashier={androidBilling ? false : quote && !quoteMismatch ? kashier : null} wallet={quote?.methods?.includes("Vodafone Cash") === true} note={ladderNote} busy={busy} error={quoteMismatch ? COUNTRY_UNCONFIRMED : error} heading={heading}
           onBack={state === "paid" || state === "waiting" || state === "loading" || androidBilling ? undefined : reset}
-          note={state === "idle" || state === "loading" ? disclosureNote : undefined}
-          onPay={(m) => { if (quoteMismatch) { setError(COUNTRY_UNCONFIRMED); return; } setError(""); setChosen(true); if (m === "google_pay" || !kashier) void payDodo(); else setMethod(m === "wallet" ? "wallet" : "card"); }}>
+          onPay={(m) => { setError(""); setChosen(true); if (m === "google_pay" || !kashier) void payDodo(); else setMethod(m === "wallet" ? "wallet" : "card"); }}>
           {chosen || androidBilling || state === "paid" ? content : undefined}
         </CheckoutBox>
       </div>

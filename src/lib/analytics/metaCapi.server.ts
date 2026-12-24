@@ -19,10 +19,14 @@
  *                               1474535754148962 (same id as the browser
  *                               pixel in src/routes/__root.tsx).
  *   META_CAPI_TEST_EVENT_CODE — optional, Events Manager "Test events"
- *                               tab code. While set, events land in the
- *                               test tab only; REMOVE it before real ad
- *                               spend or production conversions are hidden
- *                               from optimisation.
+ *                               tab code. Honoured ONLY together with
+ *   META_CAPI_TEST_EVENT_UNTIL — ISO timestamp, in the future and at most
+ *                               4h ahead. A code without a valid, unexpired
+ *                               UNTIL is ignored (event sent as production,
+ *                               warned once): a forgotten test code can never
+ *                               silently hide real conversions from
+ *                               optimisation. Still delete BOTH env vars
+ *                               after the test window and redeploy.
  *
  * Privacy/consent: callers must only send when tracking consent is on
  * record for the order/user (see metaIdsFromAttribution — the stored
@@ -109,7 +113,12 @@ export function metaIdsFromAttribution(raw: unknown): MetaIdsFromAttribution {
   const touch = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
   const last = touch(r.last);
   const first = touch(r.first);
-  const consent = r.consent === true || Boolean(first || last);
+  // Explicit withdrawal/false always wins over stored touches: a record
+  // written before consent was withdrawn must not keep firing CAPI.
+  if (r.consent === false) return empty;
+  const realTouch = (t: Record<string, unknown> | null) =>
+    Boolean(t && Object.values(t).some((v) => typeof v === "string" && v));
+  const consent = r.consent === true || realTouch(first) || realTouch(last);
   if (!consent) return empty;
   const pick = (key: string) => {
     for (const t of [last, first]) {
@@ -180,6 +189,32 @@ export function buildCapiPayload(event: MetaCapiEvent, testEventCode?: string) {
 }
 
 let warnedNoToken = false;
+let warnedTestCode = false;
+let warnedDataset = false;
+
+/** Test code is honoured only inside a short, explicit window so it
+ * cannot leak into production by being forgotten in Vercel env. */
+export function resolveTestEventCode(
+  env: Record<string, string | undefined>,
+  nowMs: number = Date.now(),
+): string | undefined {
+  const code = env.META_CAPI_TEST_EVENT_CODE?.trim();
+  if (!code) return undefined;
+  const untilMs = env.META_CAPI_TEST_EVENT_UNTIL ? Date.parse(env.META_CAPI_TEST_EVENT_UNTIL) : NaN;
+  const valid =
+    /^TEST[A-Za-z0-9]{4,32}$/.test(code) &&
+    Number.isFinite(untilMs) &&
+    untilMs > nowMs &&
+    untilMs <= nowMs + 4 * 60 * 60 * 1000;
+  if (!valid) {
+    if (!warnedTestCode) {
+      warnedTestCode = true;
+      console.warn("[meta-capi] META_CAPI_TEST_EVENT_CODE ignored: missing/expired/too-far META_CAPI_TEST_EVENT_UNTIL (max 4h) or malformed code; sending as production. Delete both env vars.");
+    }
+    return undefined;
+  }
+  return code;
+}
 
 /**
  * Fire-and-forget; never throws, never blocks payment settlement.
@@ -216,18 +251,30 @@ export async function sendMetaCapiEvent(
     console.error("[meta-capi] META_CAPI_DATASET_ID is not numeric; event skipped");
     return { sent: false, reason: "invalid_dataset_id" };
   }
+  // A mistyped dataset id would silently send every conversion to the
+  // wrong dataset. Pin to the documented Ceyo dataset unless an operator
+  // explicitly opts into a migration.
+  if (datasetId !== DEFAULT_DATASET_ID && env.META_CAPI_ALLOW_DATASET_OVERRIDE !== "1") {
+    if (!warnedDataset) {
+      warnedDataset = true;
+      console.error("[meta-capi] META_CAPI_DATASET_ID differs from the documented Ceyo dataset; event skipped (set META_CAPI_ALLOW_DATASET_OVERRIDE=1 only for a deliberate dataset migration)");
+    }
+    return { sent: false, reason: "dataset_mismatch" };
+  }
+  if (!event.eventId?.trim()) return { sent: false, reason: "invalid_event_id" };
+  const testEventCode = resolveTestEventCode(env);
   try {
     const res = await fetchImpl(
-      `https://graph.facebook.com/${GRAPH_VERSION}/${datasetId}/events?access_token=${encodeURIComponent(token)}`,
+      `https://graph.facebook.com/${GRAPH_VERSION}/${datasetId}/events`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(buildCapiPayload(event, env.META_CAPI_TEST_EVENT_CODE?.trim() || undefined)),
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify(buildCapiPayload(event, testEventCode)),
         signal: AbortSignal.timeout(5000),
       },
     );
     if (res.ok) {
-      console.info(`[meta-capi] ${event.eventName} ${event.eventId} accepted${env.META_CAPI_TEST_EVENT_CODE ? " (test event)" : ""}`);
+      console.info(`[meta-capi] ${event.eventName} ${event.eventId} accepted${testEventCode ? " (test event)" : ""}`);
       return { sent: true };
     }
     // Meta error body carries code/subcode/message only — safe to log a

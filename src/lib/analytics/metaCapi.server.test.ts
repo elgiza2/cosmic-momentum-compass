@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { buildCapiPayload, metaIdsFromAttribution, sanitizeMetaBrowserIds, sendMetaCapiEvent } from "./metaCapi.server";
+import { buildCapiPayload, metaIdsFromAttribution, resolveTestEventCode, sanitizeMetaBrowserIds, sendMetaCapiEvent } from "./metaCapi.server";
 
 const sha = (v: string) => createHash("sha256").update(v.trim().toLowerCase()).digest("hex");
 type Payload = { data: Array<Record<string, any>>; test_event_code?: string };
@@ -68,6 +68,10 @@ describe("metaIdsFromAttribution (consent gate)", () => {
     expect(ids.fbclid).toBe("FirstClick");
     expect(ids.fbclidAt).toBe("2026-12-01T00:00:00.000Z");
   });
+  it("explicit consent:false wins over stored touches; empty touch is not consent", () => {
+    expect(metaIdsFromAttribution({ consent: false, first: { fbclid: "X", at: "2026-12-01T00:00:00.000Z" } }).consent).toBe(false);
+    expect(metaIdsFromAttribution({ first: {}, last: {} }).consent).toBe(false);
+  });
   it("sanitizeMetaBrowserIds rejects oversized/junk values", () => {
     expect(sanitizeMetaBrowserIds({ fbp: `fb.1.1766000000000.${"9".repeat(40)}`, fbc: 42 })).toEqual({ fbp: null, fbc: null });
   });
@@ -89,16 +93,42 @@ describe("sendMetaCapiEvent", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("sends to the dataset endpoint with test code from env only", async () => {
+  it("sends to the dataset endpoint with test code only inside its window; token in header, never URL/body", async () => {
     const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
     const r = await sendMetaCapiEvent(purchase, fetchImpl as never, {
-      META_CAPI_ACCESS_TOKEN: "tok", META_CAPI_TEST_EVENT_CODE: "TEST42",
+      META_CAPI_ACCESS_TOKEN: "tok", META_CAPI_TEST_EVENT_CODE: "TEST12345",
+      META_CAPI_TEST_EVENT_UNTIL: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
     });
     expect(r.sent).toBe(true);
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, { body: string }];
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, { body: string; headers: Record<string,string> }];
     expect(url).toContain("/1474535754148962/events");
-    expect(JSON.parse(init.body).test_event_code).toBe("TEST42");
+    expect(url).not.toContain("tok");
+    expect(init.headers.authorization).toBe("Bearer tok");
+    expect(JSON.parse(init.body).test_event_code).toBe("TEST12345");
     expect(init.body).not.toContain("tok");
+  });
+
+  it("forgotten/expired test code cannot leak into production: sent as production, no test_event_code", async () => {
+    for (const env of [
+      { META_CAPI_TEST_EVENT_CODE: "TEST12345" },
+      { META_CAPI_TEST_EVENT_CODE: "TEST12345", META_CAPI_TEST_EVENT_UNTIL: new Date(Date.now() - 1000).toISOString() },
+      { META_CAPI_TEST_EVENT_CODE: "TEST12345", META_CAPI_TEST_EVENT_UNTIL: new Date(Date.now() + 24 * 3600 * 1000).toISOString() },
+      { META_CAPI_TEST_EVENT_CODE: "junk", META_CAPI_TEST_EVENT_UNTIL: new Date(Date.now() + 60000).toISOString() },
+    ]) {
+      expect(resolveTestEventCode(env)).toBeUndefined();
+      const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+      const r = await sendMetaCapiEvent(purchase, fetchImpl as never, { META_CAPI_ACCESS_TOKEN: "tok", ...env });
+      expect(r.sent).toBe(true);
+      const [, init] = fetchImpl.mock.calls[0] as unknown as [string, { body: string }];
+      expect(JSON.parse(init.body).test_event_code).toBeUndefined();
+    }
+  });
+
+  it("wrong dataset id is refused, not silently sent elsewhere", async () => {
+    const fetchImpl = vi.fn();
+    const r = await sendMetaCapiEvent(purchase, fetchImpl as never, { META_CAPI_ACCESS_TOKEN: "t", META_CAPI_DATASET_ID: "999999999999999" });
+    expect(r).toEqual({ sent: false, reason: "dataset_mismatch" });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("Meta rejection returns http_<status> for the caller alert hook", async () => {
