@@ -1,12 +1,8 @@
 name: ceyo-unified-merge
 on:
-  workflow_dispatch:
-    inputs:
-      mode:
-        required: true
-        default: inspect
-        type: choice
-        options: [inspect, apply]
+  push:
+    branches: [ceyo-unified-dec24]
+    paths: ['.github/workflows/ceyo-unified-merge.yml']
 permissions:
   contents: write
 jobs:
@@ -27,12 +23,12 @@ jobs:
           (cd /tmp/pkg-a && find . -type f | sort)
           echo '=== trust-surfaces files ==='
           (cd /tmp/pkg-b && find . -type f | sort)
-          echo '=== token grep (filenames only) ==='
+          echo '=== token grep filenames only ==='
           grep -RIlE '(sk-[A-Za-z0-9_-]{20,}|re_[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|EAA[A-Za-z0-9]{30,}|eyJ[A-Za-z0-9_-]{40,}\.[A-Za-z0-9_-]{20,})' /tmp/pkg-a /tmp/pkg-b || echo 'TOKEN_GREP_ZERO'
           echo '=== package docs ==='
           find /tmp/pkg-a /tmp/pkg-b -maxdepth 3 -type f \( -iname '*.md' -o -iname '*.txt' \) | sort | while read f; do echo "--- $f"; head -n 200 "$f"; done
       - name: Apply overlay to branch only
-        if: inputs.mode == 'apply'
+        if: ${{ false }}
         shell: bash
         run: |
           set -e
@@ -54,5 +50,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git diff --cached --stat
-          git commit -m 'Manual unified merge: badge-mobile + trust-surfaces' || echo 'nothing to commit'
+          git commit -m 'Manual unified merge badge-mobile trust-surfaces' || echo 'nothing to commit'
           git push origin HEAD:ceyo-unified-dec24
