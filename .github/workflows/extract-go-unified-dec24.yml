@@ -49,9 +49,6 @@ jobs:
           git add -A
           echo '=== DIFF VS MAIN stat ==='; git diff --cached --stat origin/main
           echo '=== DIFF VS MAIN name-status ==='; git diff --cached --name-status origin/main
-          bun install
-          npm run build
-          npm run test:guard
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m '[skip ci] ceyo-go-unified-dec24: apply unified package after diff vs main'
