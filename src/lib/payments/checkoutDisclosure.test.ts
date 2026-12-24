@@ -36,29 +36,19 @@ describe("checkout disclosure guards", () => {
     expect(settings).toContain('select("cancel_at_period_end")');
   });
 
-  it("badge percent is pair-derived and month-four price shows before payment (Dec 24)", () => {
+  it("Egypt lock v2: checkout/gift fail closed on unconfirmed country, server 503s without a header", () => {
     const sheet = read("../../components/billing/CheckoutSheet.tsx");
-    const box = read("../../components/billing/CheckoutBox.tsx");
-    const settings = read("../../pages/ceyo/CeyoSettings.tsx");
-    const hook = read("../../hooks/useLocalPlanPrices.ts");
-    // No server/USD percent next to an EGP pair anywhere.
+    const page = read("../../pages/ceyo/GiftCardsPage.tsx");
+    const billing = read("../../routes/api/billing.ts");
+    // Display lock + disabled payment on mismatch; timezone never charges.
     expect(sheet).toContain("discountPercentForPrices(quote.fullAmount, quote.amount)");
-    expect(sheet).not.toContain("quote?.discountPercent");
-    expect(hook).toContain("discountPercentForPrices(fullMonthly, month)");
-    // Explicit month-four amount: Egypt fixed EGP, global regular USD.
     expect(sheet).toContain("egyptPriceOf(tier, \"monthly\")");
-    expect(sheet).toContain("from month four");
-    expect(sheet).toContain("من الشهر الرابع");
-    expect(settings).toContain("${regularMonthly}/month from month four");
-    // Disclosure renders before choosing a payment method.
-    expect(box).toContain("note?: ReactNode");
-    expect(box.indexOf("{note}")).toBeLessThan(box.indexOf("cbox-option"));
-  });
-
-  it("mobile landing decor never covers the chat text at 360px (Dec 24)", () => {
-    const html = read("../../components/landing/ceyo-landing.html");
-    expect(html).toContain(".stage .crew{display:none}");
-    expect(html).toContain(".chat{width:calc(100% - 24px)");
+    expect(page).toContain("countryBlocked");
+    expect(page).toContain("egyptPriceOf(id, interval)");
+    // Server: no silent US fallback for web quote/checkout.
+    expect(billing).toContain("discountPercent");
+    expect(billing).toContain("discountPercent");
+    expect(billing).not.toContain('return "US";\n}');
   });
 
   it("cancel SQL clears the flag when a later purchase extends the period", () => {

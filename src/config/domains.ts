@@ -64,10 +64,8 @@ export function isProductionHost(host: string): boolean {
 }
 
 /** True on a phone (Android app shell, mobile browser, or a small touch
- *  screen). Dec 24, 2026: a phone BROWSER on ceyo.si sees the landing
- *  home (the old phone-to-app redirect landed signed-out visitors on
- *  signup instead of the home page); only the Android app shell still
- *  opens the app directly. */
+ *  screen). Hamza's rule (Dec 15, 2026): the landing page is desktop-only;
+ *  phones open the app itself directly. */
 export function isPhoneDevice(): boolean {
   if (typeof window === "undefined") return false;
   if (isAndroidShell()) return true;
@@ -75,20 +73,16 @@ export function isPhoneDevice(): boolean {
   return window.matchMedia?.("(pointer: coarse)").matches === true && window.innerWidth <= 820;
 }
 
-/** Whether "/" should show the landing page: every browser on a landing
- *  host, phone included — never bounce the mobile home to signup. The
- *  Android app shell is the one exception. Previews opt in with
- *  ?landing=1. `phone` is kept for call-site compatibility. */
+/** Whether "/" should show the landing page. Desktop only — phones go
+ *  straight to the app. Previews can opt in with ?landing=1. */
 export function showsLanding(host: string, search = "", phone = isPhoneDevice()): boolean {
-  void phone;
-  if (isAndroidShell()) return false;
+  void phone; if (isAndroidShell()) return false;
   if (surfaceFor(host) === "landing") return true;
   return !isProductionHost(host) && new URLSearchParams(search).get("landing") === "1";
 }
 
 /** On a landing domain only "/" and public pages stay; app paths move to the web app with the same path. */
 export function landingRedirect(host: string, path: string, search = "", phone = isPhoneDevice()): string | null {
-  void phone; // Dec 24: the mobile home stays on the landing host.
   // api/startups are full separate sites with their own registration:
   // never send their users to ceyo.si or web.ceyo.si.
   if (surfaceFor(host) === "api") {
@@ -107,8 +101,8 @@ export function landingRedirect(host: string, path: string, search = "", phone =
     return `https://${DOMAINS.startups}/`;
   }
   if (surfaceFor(host) !== "landing") return null;
-  // "/" stays home on every device (phone browsers included); only app
-  // paths move to the web app.
+  // Phones never see the landing page: "/" on a landing host opens the app.
+  void phone;
   if (path === "/" || PUBLIC_PATHS.test(path)) return null;
   return withRef(host, `https://${DOMAINS.web}${path}${search}`);
 }
@@ -138,6 +132,23 @@ export function canonicalOrigin(host: string, requestOrigin: string): string {
 /** True for paths that belong to the public website (crawlable on every host). */
 export function isPublicPath(path: string): boolean {
   return path === "/" || PUBLIC_PATHS.test(path);
+}
+
+/** App screens that legitimately exist behind the SPA catch-all
+ *  (src/routes-app/AppRoutes.tsx). Anything else on a landing host is a
+ *  real 404 — without this, /this-page-should-404-xyz returned HTTP 200
+ *  with an empty app shell (soft 404, Dec 24 2026 audit). Keep in sync
+ *  with AppRoutes.tsx when adding a top-level app route. Union of the
+ *  QA fixes-main list and the SEO hostRouting inline list (merge Dec 24). */
+const APP_PATHS = /^\/(index|computer|welcome|landing|onboarding|auth|login|signin|sign-in|signup|sign-up|register|oauth|reset-password|invite|settings|agents|agent|bots|groups|people|wallet|referrals|referral|appsumo|redeem|link|chat|library|g|preview|document|documents|slides|research\/preview|billing|contest|v1|profile|search|notifications|routines|tasks|voice|call|gift-cards|developers|startups|api)(\/|$)/;
+
+export function isKnownAppPath(path: string): boolean {
+  return APP_PATHS.test(path);
+}
+
+/** Public page or known app screen. Unknown paths must 404, not shell. */
+export function isKnownPath(path: string): boolean {
+  return isPublicPath(path) || isKnownAppPath(path);
 }
 
 /** Canonical Vercel production alias. The Cloudflare Worker proxy in front of
