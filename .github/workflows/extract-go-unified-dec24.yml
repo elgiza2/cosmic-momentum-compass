@@ -49,7 +49,7 @@ jobs:
           git add -A
           echo '=== DIFF VS MAIN stat ==='; git diff --cached --stat origin/main
           echo '=== DIFF VS MAIN name-status ==='; git diff --cached --name-status origin/main
-          bun install --frozen-lockfile
+          bun install
           bun run build
           bun run test
           git config user.name 'github-actions[bot]'
