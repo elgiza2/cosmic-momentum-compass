@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ceyo-go-unified-dec24]
-    paths: [ceyo-go-unified-dec24-src.zip]
+
 permissions:
   contents: write
 jobs:
