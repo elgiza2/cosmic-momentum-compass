@@ -15,7 +15,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - name: Manual overlay test commit branch
         shell: bash
@@ -29,15 +29,15 @@ jobs:
           unzip -q -o ceyo-fix-badge-mobile-dec24.zip -d /tmp/pkg-a
           unzip -q -o ceyo-fix-trust-surfaces-dec24.zip -d /tmp/pkg-b
           if grep -RIlE '(sk-[A-Za-z0-9_-]{20,}|re_[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|EAA[A-Za-z0-9]{30,}|eyJ[A-Za-z0-9_-]{40,}\.[A-Za-z0-9_-]{20,})' /tmp/pkg-a /tmp/pkg-b; then echo TOKENS_FOUND; exit 1; else echo TOKEN_GREP_ZERO; fi
-          rsync -a --exclude='README-badge-mobile.md' /tmp/pkg-a/ ./
-          rsync -a /tmp/pkg-b/ceyo/ ./
+          rsync -a --exclude='README-badge-mobile.md' --exclude='README.md' /tmp/pkg-a/ ./
+          rsync -a --exclude='README.md' /tmp/pkg-b/ceyo/ ./
           mkdir -p docs/trust-surfaces-dec24
           rsync -a --exclude='ceyo/' /tmp/pkg-b/ docs/trust-surfaces-dec24/
           rm -f ceyo-fix-badge-mobile-dec24.zip ceyo-fix-trust-surfaces-dec24.zip .github/workflows/ceyo-unified-merge.yml
           git status --short
           npm ci --no-audit --no-fund
-          npx tsc --noEmit || echo 'TSC_PREEXISTING_ERRORS_NONBLOCKING'
-          npx vitest run src/pages/company/CompanyRoute.test.tsx src/pages/docs/DocsRoute.test.tsx src/lib/billing/checkoutDisclosure.test.ts src/lib/billing/useLocalPlanPrices.test.ts
+          npx tsc --noEmit || echo 'TSC_ERRORS_NONBLOCKING_REVIEW'
+          npx vitest run src/pages/company/CompanyRoute.test.tsx src/pages/docs/DocsRoute.test.tsx src/lib/payments/checkoutDisclosure.test.ts src/lib/payments/plans.test.ts src/config/domains.test.ts src/routes/api/billing.test.ts
           git add -A
           git diff --cached --stat
           git commit -m 'Manual unified merge badge-mobile plus trust ceyo overlay'
