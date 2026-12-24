@@ -6,6 +6,7 @@ import about from "@/content/about.md?raw";
 import contact from "@/content/contact.md?raw";
 import cookies from "@/content/cookies.md?raw";
 import security from "@/content/security.md?raw";
+import refund from "@/content/refund-policy.md?raw";
 
 export const LEGAL_DOCS = {
   about: { title: "About Ceyo", description: "Learn about Ceyo by Megsy, the personal AI agent workspace owned and operated by Megsy LLC.", source: about },
@@ -15,6 +16,7 @@ export const LEGAL_DOCS = {
   "subscription-terms": { title: "Subscription Terms", description: "Purchase disclosures, payment verification, renewals, cancellations and consumer rights for Ceyo plans.", source: subscriptions },
   cookies: { title: "Cookies & Local Storage", description: "Browser sessions, preferences, local Vault labels and device-cached recordings used by Ceyo.", source: cookies },
   security: { title: "Security", description: "Ceyo account access, encryption boundaries and reporting security concerns to Megsy LLC.", source: security },
+  refund: { title: "Refund Policy", description: "How Ceyo refunds work with Megsy LLC: manual review by email, mistaken charges, store purchases and your statutory rights.", source: refund },
 };
 export type LegalSlug = keyof typeof LEGAL_DOCS;
 export const documentHead = (slug: LegalSlug) => {

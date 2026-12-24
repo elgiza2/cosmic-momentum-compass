@@ -10,11 +10,13 @@ describe("domain split", () => {
   it("the landing page shows on ceyo.app", () => expect(showsLanding("ceyo.app")).toBe(true));
   it("the landing page never shows in the Android app", () => expect(showsLanding("app.ceyo.si", "?landing=1")).toBe(false));
   it("the landing page never shows in the web app", () => expect(showsLanding("web.ceyo.si", "?landing=1")).toBe(false));
-  it("the landing page never shows on a phone", () => {
+  it("the mobile home stays on the landing, never bounces to signup (Dec 24)", () => {
     expect(showsLanding("ceyo.si", "", true)).toBe(true);
     expect(showsLanding("ceyo.app", "?landing=1", true)).toBe(true);
     expect(landingRedirect("ceyo.si", "/", "", true)).toBeNull();
     expect(landingRedirect("ceyo.si", "/privacy", "", true)).toBeNull();
+    // App paths still move to the web app on a phone.
+    expect(landingRedirect("ceyo.si", "/settings", "", true)).toBe("https://web.ceyo.si/settings");
   });
   it("previews can open the landing page", () => expect(showsLanding("localhost:8080", "?landing=1")).toBe(true));
   it("the landing home stays on ceyo.si", () => expect(landingRedirect("ceyo.si", "/")).toBeNull());

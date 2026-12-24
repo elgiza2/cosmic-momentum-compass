@@ -120,9 +120,9 @@ describe("unknown paths 404 on every production/deployment host", () => {
 
 describe("known paths pass through on production/deployment hosts", () => {
   const known = [
-    "/", "/refund", "/terms", "/privacy", "/subscription-terms", "/cookies", "/security",
+    "/", "/terms", "/privacy", "/subscription-terms", "/cookies", "/security",
     "/about", "/contact", "/research", "/advisors", "/news", "/pricing", "/delete-account",
-    "/refund-policy", "/contest", "/docs", "/docs/get-started", "/compare", "/compare/chatgpt",
+    "/contest", "/docs", "/docs/get-started", "/compare", "/compare/chatgpt",
     "/countries", "/countries/egypt", "/guides", "/guides/some-guide", "/en", "/en/egypt", "/ar",
     "/chat", "/settings", "/settings/plans", "/settings/apps/category/ai", "/auth", "/auth/mfa",
     "/auth/callback/google", "/auth/native-return", "/login", "/signup", "/welcome", "/onboarding",
@@ -142,7 +142,7 @@ describe("known paths pass through on production/deployment hosts", () => {
     },
   );
   it("leaves known public/asset/API paths alone on the landing host", async () => {
-    for (const path of ["/refund", "/terms", "/pricing", "/docs/get-started", "/en/egypt", "/api/ceyo-chat", "/assets/app.js", "/sitemap.xml", "/robots.txt"]) {
+    for (const path of ["/terms", "/pricing", "/docs/get-started", "/en/egypt", "/api/ceyo-chat", "/assets/app.js", "/sitemap.xml", "/robots.txt"]) {
       expect(await landingHostResponse(new Request(`https://ceyo.si${path}`)), path).toBeNull();
     }
   });

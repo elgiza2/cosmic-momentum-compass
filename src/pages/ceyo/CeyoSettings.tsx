@@ -562,7 +562,7 @@ function Plans({ nav }: { nav: Nav }) {
         >
           <div className="paywall-card-body" key={p.id} data-slide={slide}>
           <div className="paywall-card-head">
-            <p className="paywall-price paywall-price-stacked" dir="auto">{introStep && localPrices.discountPercent > 0 && <span className="paywall-price-was"><s aria-label={ar ? `السعر قبل الخصم ${regularMonthly}` : `Regular price ${regularMonthly}`}>{regularMonthly}</s><em className="paywall-discount" dir="ltr">-{localPrices.discountPercent}%</em></span>}<span className="paywall-price-main"><strong>{shownPrice}</strong><span className="paywall-price-per">{per}</span></span></p>
+            <p className="paywall-price paywall-price-stacked" dir="auto">{introStep && regularMonthly !== shownPrice && <span className="paywall-price-was"><s aria-label={ar ? `السعر قبل الخصم ${regularMonthly}` : `Regular price ${regularMonthly}`}>{regularMonthly}</s>{localPrices.discountPercent > 0 && <em className="paywall-discount" dir="ltr">-{localPrices.discountPercent}%</em>}</span>}<span className="paywall-price-main"><strong>{shownPrice}</strong><span className="paywall-price-per">{per}</span></span></p>
             <span className="paywall-usage" aria-label={PLAN_USAGE[p.id] === 1 ? (ar ? "الاستخدام الأساسي" : "Standard usage") : (ar ? `استخدام ${PLAN_USAGE[p.id]} أضعاف Plus` : `${PLAN_USAGE[p.id]} times the usage of Plus`)}>
               <PhLightning weight="fill" aria-hidden className="paywall-usage-bolt" />
               <span className="paywall-usage-x" dir="ltr">x{PLAN_USAGE[p.id]}</span>

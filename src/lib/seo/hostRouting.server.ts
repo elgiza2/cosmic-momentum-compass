@@ -13,6 +13,7 @@
  *   web-app screens stay out of search results).
  */
 import { bare, DEPLOYMENT_HOSTS, isProductionHost, isPublicPath, landingRedirect, requestHostOrigin, robotsTagFor, surfaceFor } from "@/config/domains";
+import { refundPageResponse } from "./refundPage.server";
 
 /** Asset/API/platform paths: never pages, never 404'd or redirected here.
  *  A trailing extension only counts when it is a real asset type — an
@@ -53,6 +54,13 @@ export async function landingHostResponse(request: Request): Promise<Response | 
   const { url, host } = requestHostOrigin(request);
   const path = url.pathname;
   const surface = surfaceFor(host);
+  // /refund is served from a zero-import static page before any router:
+  // it must render even if the SPA route tree / legal registry is broken
+  // (Dec 24: "Something went wrong", then HTTP 500, on ceyo.si/refund).
+  if (isProductionHost(host) || (DEPLOYMENT_HOSTS as readonly string[]).includes(bare(host))) {
+    const refund = refundPageResponse(path, url.search);
+    if (refund) return refund;
+  }
   // App hosts must not serve the marketing robots.txt/sitemap (web.ceyo.si
   // previously returned byte-identical copies, inviting duplicate indexing).
   if (surface !== "landing" && isProductionHost(host)) {

@@ -35,8 +35,9 @@ vi.mock("@/lib/payments/plans", () => ({
   INTRO_LADDER_USD: [1, 2, 6],
   introStepUsd: (step: number | null) => (step === 1 || step === 2 || step === 3 ? [1, 2, 6][step - 1] : null),
   introLadderPriceUsd: (full: number, step: number | null) => (step ? Math.min([1, 2, 6][step - 1], full) : full),
-  introStepDiscountPercent: (full: number, step: number | null) =>
-    (step && full > [1, 2, 6][step - 1] ? Math.min(99, Math.round((1 - [1, 2, 6][step - 1] / full) * 100)) : 0),
+  discountPercentForPrices: (full: number | null | undefined, amount: number | null | undefined) =>
+    (typeof full === "number" && typeof amount === "number" && full > 0 && amount >= 0 && amount < full
+      ? Math.min(99, Math.round((1 - amount / full) * 100)) : 0),
 }));
 vi.mock("@/lib/payments/kashier.server", () => mockKashier);
 vi.mock("@/lib/payments/dodo.server", () => mockDodo);
@@ -204,6 +205,8 @@ describe("POST /api/billing — quote", () => {
     expect(body.fullAmount).toBe(1050);
     // Step 1 charges the EGP equivalent of $1 (fixture rate 48).
     expect(body.amount).toBe(48);
+    // Badge percent from the EGP pair (48 vs 1,050), not a USD percent.
+    expect(body.discountPercent).toBe(95);
     expect(mockKashier.usdToEgpCached).toHaveBeenCalledWith(1);
     expect(mockKashier.usdToEgpCached).not.toHaveBeenCalledWith(15);
   });
