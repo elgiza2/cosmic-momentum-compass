@@ -1,0 +1,35 @@
+name: Extract ceyo-review-1506-dec24
+on:
+  push:
+    branches: [ceyo-review-1506-dec24]
+    paths: [ceyo-review-1506-dec24-src.zip]
+permissions:
+  contents: write
+jobs:
+  extract:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ceyo-review-1506-dec24
+      - name: Validate and extract
+        run: |
+          set -euo pipefail
+          unzip -l ceyo-review-1506-dec24-src.zip
+          unzip -Z1 ceyo-review-1506-dec24-src.zip > /tmp/files.txt
+          cat /tmp/files.txt >> "$GITHUB_STEP_SUMMARY"
+          if grep -Eq '(^/|(^|/)\.\.(/|$))' /tmp/files.txt; then exit 1; fi
+          unzip -o ceyo-review-1506-dec24-src.zip
+          rm ceyo-review-1506-dec24-src.zip
+          git add -A
+          git diff --cached --stat
+          git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit extracted
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m 'ceyo-review-1506-dec24: extract src [skip ci]'
+          git push origin HEAD:ceyo-review-1506-dec24
