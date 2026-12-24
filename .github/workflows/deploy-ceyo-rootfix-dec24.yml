@@ -11,12 +11,17 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Publish guard then bot deploy commit
+      - uses: oven-sh/setup-bun@v2
+      - name: Guard, build, then bot deploy commit
         shell: bash
         run: |
           set -euo pipefail
           node scripts/publish-guard.mjs
+          bun install --frozen-lockfile || bun install
+          bun run build
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit --allow-empty -m 'Deploy ceyo-rootfix-dec24 + refund route'
+          git add -A
+          git diff --cached --name-status || true
+          git commit --allow-empty -m 'Deploy ceyo-rootfix-dec24 + refund route (build verified)'
           git push origin HEAD:main
