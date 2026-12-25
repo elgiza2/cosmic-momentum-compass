@@ -34,7 +34,6 @@ jobs:
             echo "copied $f"
           done
           git checkout HEAD -- src/pages/auth/AuthPage.tsx || true
-          
           rm -f ceyo-full-preview-exact-dec25.zip .github/workflows/extract-ceyo-full-preview-exact-dec25.yml
           echo "--- status ---"
           git status --porcelain
@@ -42,12 +41,12 @@ jobs:
           if git status --porcelain | grep -qiE 'FILE-LIST|MANIFEST'; then echo 'manifest must not be committed'; exit 1; fi
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
-      - name: Build check
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - name: Build check (bun, as Vercel/bun.lock)
         run: |
-          npm ci
-          npm run build
+          bun install --frozen-lockfile
+          bun run build
       - name: Commit extracted files to branch
         run: |
           set -euo pipefail
