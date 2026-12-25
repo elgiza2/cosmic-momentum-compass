@@ -19,7 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { AgentInfo } from "@/lib/agentsky/client";
 import { peopleApi, personLabel, myUserId, USERNAME_RE, normalizeUsername, cachedThreadSummary, threadTitle, type PersonInfo, type PeopleMessage, type ThreadSummary, type ThreadBot, type PeopleReaction, type PeopleThread } from "@/lib/people/peopleApi";
 import { getAuthState } from "@/lib/authStore";
-import { BotAvatar, GroupRowAvatar, type HubLang } from "../HubParts";
+import { BotAvatar, GroupRowAvatar, groupDisplayName, type HubLang } from "../HubParts";
 import { AttachMenu } from "../AttachMenu";
 import { HoldToRecord } from "../HoldToRecord";
 import { transcribeRecording } from "@/lib/audio/voiceClient";
@@ -132,55 +132,57 @@ function PeoplePicker({ lang, picked, onPick }: { lang: HubLang; picked: PersonI
 
 export function NewPeopleChat({ lang, mode, agents, onCancel, onOpened }: { lang: HubLang; mode: "dm" | "group"; agents: AgentInfo[]; onCancel: () => void; onOpened: (id: string) => void }) {
   const ar = false;
+  void lang;
   const [picked, setPicked] = useState<PersonInfo[]>([]);
   const [bots, setBots] = useState<string[]>([]);
-  const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [stage, setStage] = useState(0);
   const toggle = (p: PersonInfo) => setPicked((cur) => cur.some((x) => x.id === p.id) ? cur.filter((x) => x.id !== p.id) : mode === "dm" ? [p] : [...cur, p]);
+  const isGroup = mode === "group";
+  const memberNames = [...picked.map((p) => p.displayName || p.username || ""), ...bots.map((id) => agents.find((a) => a.id === id)?.name || "")];
+  const ready = mode === "dm" ? picked.length === 1 : picked.length + bots.length >= 2;
   const submit = async () => {
+    if (!ready || busy) return;
     setBusy(true); setError("");
     try {
-      const id = mode === "dm" ? await peopleApi.openDirect(picked[0].username || "") : await peopleApi.createGroup(name, picked.map((p) => p.username || ""), bots);
+      const id = mode === "dm" ? await peopleApi.openDirect(picked[0].username || "") : await peopleApi.createGroup(groupDisplayName(memberNames, "Group chat"), picked.map((p) => p.username || ""), bots);
       window.dispatchEvent(new Event("ceyo-people-changed"));
       onOpened(id);
     } catch (e) { setError(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); }
   };
-  const ready = mode === "dm" ? picked.length === 1 : name.trim().length > 0 && picked.length + bots.length > 0;
-  const isGroup = mode === "group";
-  const naming = isGroup && stage === 1;
-  const back = () => naming ? setStage(0) : onCancel();
-  return <section className="pp-panel pp-new">
-    <header className="pp-panel-head"><button type="button" className="pp-icon" aria-label="Back" onClick={back}><ChevronLeft size={20} /></button>
-      <h2>{!isGroup ? "New message" : naming ? "New group" : "Add members"}{isGroup && !naming && <small className="pp-new-count">{picked.length + bots.length} selected</small>}</h2></header>
+  if (!isGroup) return <section className="pp-panel pp-new">
+    <header className="pp-panel-head"><button type="button" className="pp-icon" aria-label="Back" onClick={onCancel}><ChevronLeft size={20} /></button><h2>New message</h2></header>
     <UsernameGate lang={lang}>
-      {(picked.length > 0 || bots.length > 0) && <div className="pp-new-chosen">
-        {picked.map((p) => <button type="button" key={p.id} onClick={() => !naming && toggle(p)}><span className="pp-new-av"><PersonAvatar person={p} size={46} />{!naming && <i><X size={11} /></i>}</span><small>{p.displayName || p.username}</small></button>)}
-        {bots.map((id) => { const a = agents.find((x) => x.id === id); return a ? <button type="button" key={id} onClick={() => !naming && setBots((c) => c.filter((x) => x !== id))}><span className="pp-new-av"><BotAvatar agent={a} size={46} />{!naming && <i><X size={11} /></i>}</span><small>{a.name}</small></button> : null; })}
+      {picked.length > 0 && <div className="pp-new-chosen">{picked.map((p) => <button type="button" key={p.id} onClick={() => toggle(p)}><span className="pp-new-av"><PersonAvatar person={p} size={46} /><i><X size={11} /></i></span><small>{p.displayName || p.username}</small></button>)}</div>}
+      <PeoplePicker lang={lang} picked={picked} onPick={toggle} />
+      {error && <p className="pp-error" role="alert">{userErrorText(error)}</p>}
+      <button type="button" className="pp-primary" disabled={!ready || busy} onClick={() => void submit()}>Start chat</button>
+    </UsernameGate>
+  </section>;
+  return <section className="pp-panel pp-new pp-new-group">
+    <header className="pp-panel-head">
+      <button type="button" className="pp-icon" aria-label="Close" onClick={onCancel}><X size={20} /></button>
+      <h2>New group chat</h2>
+      <button type="button" className="gx-done" disabled={!ready || busy} onClick={() => void submit()}>{busy ? "…" : "Done"}</button>
+    </header>
+    <UsernameGate lang={lang}>
+      {(picked.length > 0 || bots.length > 0) && <div className="gx-to-field pp-to-field">
+        <span className="gx-to-label">To:</span>
+        {picked.map((p) => <span className="gx-chip" key={p.id}><PersonAvatar person={p} size={22} /><span dir="auto">{p.displayName || p.username}</span><button type="button" aria-label={`Remove ${p.displayName || p.username}`} onClick={() => toggle(p)}><X size={13} /></button></span>)}
+        {bots.map((id) => { const a = agents.find((x) => x.id === id); return a ? <span className="gx-chip" key={id}><BotAvatar agent={a} size={22} /><span dir="auto">{a.name}</span><button type="button" aria-label={`Remove ${a.name}`} onClick={() => setBots((c) => c.filter((x) => x !== id))}><X size={13} /></button></span> : null; })}
       </div>}
-      {naming ? <>
-        <label className="pp-field pp-new-name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Group name" maxLength={80} /><small>{80 - name.length}</small></label>
-        <p className="pp-muted">Members: {picked.length + bots.length}</p>
-      </> : <>
-        <PeoplePicker lang={lang} picked={picked} onPick={toggle} />
-        {isGroup && agents.length > 0 && <>
-          <h3 className="pp-sub">Bots</h3>
-          <div className="pp-results">{agents.map((a) => {
-            const on = bots.includes(a.id);
-            return <button type="button" key={a.id} className="pp-result" data-on={on} onClick={() => setBots((cur) => on ? cur.filter((x) => x !== a.id) : [...cur, a.id])}><BotAvatar agent={a} size={32} /><span><strong>{a.name}</strong><small>{a.description}</small></span><span className="pp-check" data-on={on}>{on && <Check size={14} />}</span></button>;
-          })}</div>
-        </>}
+      <PeoplePicker lang={lang} picked={picked} onPick={toggle} />
+      {agents.length > 0 && <>
+        <h3 className="pp-sub">Bots</h3>
+        <div className="pp-results">{agents.filter((a) => !bots.includes(a.id)).map((a) => (
+          <button type="button" key={a.id} className="pp-result" onClick={() => setBots((cur) => [...cur, a.id])}><BotAvatar agent={a} size={40} /><span><strong dir="auto">{a.name}</strong></span></button>
+        ))}</div>
       </>}
       {error && <p className="pp-error" role="alert">{userErrorText(error)}</p>}
-      {isGroup && !naming
-        ? <button type="button" className="pp-fab" aria-label="Next" disabled={picked.length + bots.length === 0} onClick={() => setStage(1)}><ArrowUp size={22} style={{ transform: "rotate(90deg)" }} /></button>
-        : isGroup
-          ? <button type="button" className="pp-fab" aria-label="Create group" disabled={!ready || busy} onClick={() => void submit()}><Check size={24} /></button>
-          : <button type="button" className="pp-primary" disabled={!ready || busy} onClick={() => void submit()}>Start chat</button>}
     </UsernameGate>
   </section>;
 }
+
 
 // Owner-bound like the thread cache: a draft is private text and must not
 // surface in another account's list/composer on the same device.
@@ -520,11 +522,10 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
   }, [windowStart]);
   const canManageGroup = thread?.created_by === me || info.members.some((person) => person.id === me && person.role === "admin");
   const canAddToGroup = Boolean(thread && (!thread.add_members_locked || canManageGroup));
-  const extraBots = Math.max(0, botAgents.length - shownBots.length);
   const headAvatars = isGroup
     ? shownBots.length
-      ? <span className="cx-stack">{shownBots.map((a) => <BotAvatar key={a.id} agent={a} size={22} />)}{extraBots > 0 && <span className="cx-stack-more">+{extraBots}</span>}</span>
-      : <span className="cx-stack">{info.members.slice(0, 4).map((p) => <PersonAvatar key={p.id} person={p} size={24} />)}</span>
+      ? <GroupRowAvatar label={title} portraits={botAgents.slice(0, 3).map((a) => <BotAvatar key={a.id} agent={a} size={19} />)} />
+      : <GroupRowAvatar label={title} portraits={info.members.slice(0, 3).map((p) => <PersonAvatar key={p.id} person={p} size={19} />)} />
     : <PersonAvatar person={other} size={26} />;
 
   return <section className="cx-chat" aria-label={`${title} conversation`}>
@@ -532,7 +533,7 @@ export function PeopleChat({ lang, threadId, agents, onBack }: { lang: HubLang; 
       <button type="button" className="cx-circle cx-glass" aria-label={ar ? "رجوع" : "Back"} onClick={onBack}><ChevronLeft size={22} /></button>
       <button type="button" className="cx-title-pill cx-glass" disabled={!other && !isGroup} onClick={() => isGroup ? setGroupDetails(true) : other && setProfile(other)} aria-label={isGroup ? "Open group information" : other ? `Open ${title}'s profile` : undefined}>
         {isGroup && thread?.avatar_url ? <span className="pp-head-photo"><img src={thread.avatar_url} alt="" /></span> : headAvatars}
-        <span className="pp-head-copy"><strong dir="auto">{title}</strong>{isGroup && <small dir="auto">{[...info.bots.map((b) => b.name), ...info.members.filter((p) => p.id !== me).map(personLabel), "You"].join(", ")}</small>}</span>
+        <span className="pp-head-copy"><strong dir="auto">{title}</strong>{isGroup && <small dir="auto">{groupDisplayName([...info.bots.map((b) => b.name), ...info.members.filter((p) => p.id !== me).map(personLabel), "You"])}</small>}</span>
       </button>
       <div className="cx-head-actions">
         <Button type="button" variant="ghost" size="icon" className="cx-circle cx-head-menu" aria-label="Menu" title="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><MoreHorizontal size={20} /></Button>
