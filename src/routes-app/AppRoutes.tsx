@@ -36,6 +36,13 @@ const CeyoSettings = lazy(() => import("@/pages/ceyo/CeyoSettings"));
 const GiftCardsPage = lazy(() => import("@/pages/ceyo/GiftCardsPage"));
 const AppSumoRedeemPage = lazy(() => import("@/pages/ceyo/AppSumoRedeemPage"));
 const ComputerPage = lazy(() => import("@/pages/ceyo/ComputerPage"));
+// Hamza Dec 25: his full-preview file itself is the app UI (all pages
+// except signup/AuthPage). ?real=1 reaches the previous real pages for
+// flows the file only simulates (checkout, gift redeem, connect).
+const PreviewShellPage = lazy(() => import("@/pages/preview-shell/PreviewShellPage"));
+const realPage = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("real");
+const shell = (screen: string, legacy: React.ReactNode) =>
+  guard(<OnboardingGate>{realPage() ? legacy : <PreviewShellPage initialScreen={screen} />}</OnboardingGate>, "/auth?mode=signup");
 
 const guard = (el: React.ReactNode, guest?: string) => <ProtectedRoute guestEntry={guest}>{el}</ProtectedRoute>;
 const home = <Navigate to="/" replace />;
@@ -59,10 +66,10 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
   <>
     {/* computer.ceyo.si is the dedicated Agent Computer / pairing surface;
         /computer serves the same page on every host. */}
-    <Route path="/" element={isComputerHost() ? <ComputerPage /> : guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
+    <Route path="/" element={isComputerHost() ? <ComputerPage /> : shell("home", <AgentHubPage />)} />
     <Route path="/computer" element={<ComputerPage />} />
-    <Route path="/index" element={guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
-    <Route path="/g/:username" element={guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
+    <Route path="/index" element={shell("home", <AgentHubPage />)} />
+    <Route path="/g/:username" element={shell("home", <AgentHubPage />)} />
     <Route path="/welcome" element={<FirstOpenGate />} />
     <Route path="/landing" element={<Navigate to="/auth?mode=signup" replace />} />
     <Route path="/onboarding" element={guard(<OnboardingPage />)} />
@@ -84,7 +91,7 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
       <Route path="/settings/delete-account" element={guard(<DeleteAccountPage />)} />
     </Route>
 
-    <Route path="/settings/apps" element={guard(<CeyoAppsSettings />)} />
+    <Route path="/settings/apps" element={shell("connect", <CeyoAppsSettings />)} />
     <Route path="/settings/apps/category/:slug" element={guard(<CeyoAppsSettings />)} />
     <Route path="/settings/apps/:appId" element={guard(<CeyoAppsSettings />)} />
     <Route path="/settings/apps/:appId/permissions" element={guard(<CeyoAppsSettings />)} />
@@ -92,13 +99,13 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
     <Route path="/wallet" element={<Navigate to="/settings/plans" replace />} />
     <Route path="/referrals" element={<Navigate to="/settings/referrals" replace />} />
     <Route path="/referral" element={<Navigate to="/settings/referrals" replace />} />
-    <Route path="/settings" element={guard(<CeyoSettings />)} />
-    <Route path="/settings/gift-cards" element={guard(<GiftCardsPage />)} />
+    <Route path="/settings" element={shell("home", <CeyoSettings />)} />
+    <Route path="/settings/gift-cards" element={shell("gift", <GiftCardsPage />)} />
     {/* Public: AppSumo buyers redeem before they have an account. */}
     <Route path="/appsumo" element={<AppSumoRedeemPage />} />
     <Route path="/redeem" element={<AppSumoRedeemPage />} />
-    <Route path="/settings/:section" element={guard(<CeyoSettings />)} />
-    <Route path="/settings/:section/:sub" element={guard(<CeyoSettings />)} />
+    <Route path="/settings/:section" element={shell("home", <CeyoSettings />)} />
+    <Route path="/settings/:section/:sub" element={shell("home", <CeyoSettings />)} />
 
     <Route path="/terms" element={<LegalDocPage slug="terms" />} />
     <Route path="/privacy" element={<LegalDocPage slug="privacy" />} />
@@ -119,7 +126,7 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
 
     <Route path="/link/whatsapp" element={guard(<WhatsAppLinkPage />)} />
     <Route path="/chat" element={<ChatRedirect />} />
-    <Route path="/library" element={guard(<LibraryPage />)} />
+    <Route path="/library" element={shell("library", <LibraryPage />)} />
     <Route path="/library/preview/:id" element={guard(<FilePreviewPage />)} />
     <Route path="*" element={home} />
   </>
