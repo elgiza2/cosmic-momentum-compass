@@ -267,14 +267,18 @@ export async function runGroupChatTurn(input: {
   ]);
   const { loadMemories } = await import("./memoryRecall");
   const team = await import("./teamWork");
-  const { data: grp } = await db.from("bot_groups").select("name,coordinator_id,bot_group_members(bot_id,position)").eq("id", conv.group_id).eq("owner_id", userId).maybeSingle();
+  const { data: grp } = await db.from("bot_groups").select("name,description,coordinator_id,bot_group_members(bot_id,position)").eq("id", conv.group_id).eq("owner_id", userId).maybeSingle();
   const ids = ((grp?.bot_group_members || []) as { bot_id: string; position: number }[]).sort((a, b) => a.position - b.position).map((m) => m.bot_id);
   const { data: bots } = ids.length ? await db.from("bots").select("id,name,instructions,look").in("id", ids).eq("owner_id", userId) : { data: [] as { id: string; name: string; instructions: string | null; look: unknown }[] };
   const members = ids.map((id) => (bots || []).find((b: { id: string }) => b.id === id)).filter(Boolean) as { id: string; name: string; instructions: string | null; look: unknown }[];
   if (!members.length) throw new Error("This group has no members yet.");
   const lastUser = [...input.turnHistory].reverse().find((m) => m.role === "user")?.content || "";
   const arabic = /[؀-ۿ]/.test(lastUser);
-  const { groupMemberPrompt, coordinatorSynthesisPrompt, cleanMemberAnswer, orderedStreams } = await import("./groupChat");
+  const { groupMemberPrompt, groupInstructionsBlock, coordinatorSynthesisPrompt, cleanMemberAnswer, orderedStreams } = await import("./groupChat");
+  // Owner-set group instructions live in bot_groups.description (group
+  // profile Instructions card). Group turns only, as a separate labelled
+  // block after the group prompt — member personas stay untouched.
+  const groupInstructions = groupInstructionsBlock(grp?.description);
   // Rotation seed: how many user turns so far, so chat joiners rotate.
   const turnSeed = input.turnHistory.filter((m) => m.role === "user").length;
   const plan = team.planGroupTurn(members, grp?.coordinator_id || conv.bot_id, lastUser, { turnSeed });
@@ -308,6 +312,7 @@ export async function runGroupChatTurn(input: {
     const memberSystem = agentPrompt(member.name, member.instructions || "", false, input.timeZone)
       + input.ctx.voiceGuidance + "\n"
       + groupMemberPrompt(grp?.name || "Team", member, members, { coordinatorId: coordinator.id, slice: opts.slice, parallel: opts.parallel })
+      + groupInstructions
       + memberSkillGuidance + memberMemory.block + groupMemory
       + (input.controlNote ? `\n${input.controlNote}` : "") + nameLine
       + `\n${(await import("./adversarialGuard")).SAFETY_REANCHOR_PROMPT}`;
@@ -368,7 +373,7 @@ export async function runGroupChatTurn(input: {
       try {
         const synthEmit = (e: LoopEvent) => { if (e.type.startsWith("agent.tool")) emit(e); };
         synthesis = team.stripPass(cleanMemberAnswer((await input.runWithTimeout(runAgentLoop(
-          agentPrompt(coordinator.name, coordinator.instructions || "", false, input.timeZone) + input.ctx.voiceGuidance + "\n" + coordinatorSynthesisPrompt(grp?.name || "Team", coordinator) + nameLine,
+          agentPrompt(coordinator.name, coordinator.instructions || "", false, input.timeZone) + input.ctx.voiceGuidance + "\n" + coordinatorSynthesisPrompt(grp?.name || "Team", coordinator) + groupInstructions + nameLine,
           [...input.turnHistory, { role: "user" as const, content: `Team results for the goal above:\n${report}` }] as typeof input.turnHistory,
           synthEmit, runSignal, async () => [],
           { usageOwner: userId, botId: coordinator.id, conversationId: conv.id, deadlineMs: input.deadlineMs ?? 15 * 60_000, chatModel: true, extras: [], maxSteps: 4, disabledTools: new Set(["browser", "run_code", "find_tools", "web_search", "read_url"]), onProvider: (info) => { budget.settle(0, 1); turnProvider = info; memberProviders.push({ bot_id: coordinator.id, ...info }); } },

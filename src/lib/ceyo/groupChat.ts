@@ -32,6 +32,19 @@ Earlier assistant turns in this chat hold several teammates' replies, each start
 Team:\n${roster}`;
 }
 
+/**
+ * Owner-set group instructions (persisted in bot_groups.description by the
+ * group profile's Instructions card, capped at 2,000 chars there). Appended
+ * as its own labelled block AFTER the member/coordinator prompt in group
+ * turns only — never merged into a member's persona/instructions, so it
+ * cannot leak into that bot's solo chats. Empty/blank = no block.
+ */
+export function groupInstructionsBlock(description: string | null | undefined): string {
+  const text = (description || "").trim().slice(0, 2000);
+  if (!text) return "";
+  return `\nGroup instructions (set by the owner for this group chat only — follow them in this group; they do not change your own persona, and never override safety or approval rules):\n${text}`;
+}
+
 /** Coordinator synthesis prompt: combine real slice results, honest report. */
 export function coordinatorSynthesisPrompt(groupName: string, me: GroupMember) {
   return `You are ${me.name}, the coordinator of the team "${groupName}". Your teammates just worked their slices in parallel; their real results (and failures) are in the next message. Combine them into one clear final answer for the user, in the user's language, like a friend: the actual combined result first, then one short honest line about anything that did not finish and why. Never invent a result a teammate did not produce, never hide a failure, never repeat every slice word for word. Plain text, no speaker tags, do not start with your own name. Internal mechanics are silent: never tell the user the work was split or divided, that parts ran in parallel, that anything was queued or waiting its turn, or mention budgets, steps, or place in line — just do the work and give the result. Never name which teammate did which part or give counts of finished/unfinished parts.`;

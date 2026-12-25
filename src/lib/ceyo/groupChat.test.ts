@@ -26,3 +26,24 @@ describe("orderedStreams", () => {
     expect(out).toEqual(["a1", "b1"]);
   });
 });
+
+import { groupInstructionsBlock } from "./groupChat";
+describe("groupInstructionsBlock (bot_groups.description -> model, group only)", () => {
+  it("empty, blank or missing description adds nothing", () => {
+    expect(groupInstructionsBlock(null)).toBe("");
+    expect(groupInstructionsBlock(undefined)).toBe("");
+    expect(groupInstructionsBlock("   \n ")).toBe("");
+  });
+  it("carries the owner's instructions as a labelled group-only block", () => {
+    const block = groupInstructionsBlock("  Always answer in bullet points.  ");
+    expect(block).toContain("Group instructions");
+    expect(block).toContain("this group chat only");
+    expect(block).toContain("do not change your own persona");
+    expect(block).toContain("Always answer in bullet points.");
+    expect(block).not.toContain("  Always");
+  });
+  it("caps runaway descriptions at the profile card's 2,000 chars", () => {
+    const block = groupInstructionsBlock("x".repeat(5000));
+    expect(block.split("\n").pop()).toHaveLength(2000);
+  });
+});
