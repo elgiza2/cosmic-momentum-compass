@@ -634,3 +634,12 @@ html:root body .agent-hub.ceyo-page .zu-upgrade-row{
 }
 html:root body .agent-hub.ceyo-page .zu-upgrade-row span{flex:1}
 html:root body .agent-hub.ceyo-page .zu-upgrade-rocket{color:#1484ff;flex:none}
+
+/* Full-preview exact (2026-12-25): home row metrics, primary, unhide. */
+.hub-home .hub-list-row-main{gap:12px;padding:10px 14px}
+.hub-home .hub-row-title strong{font-size:15.5px}
+.hub-home .hub-row-title time{font-size:13px}
+.hub-home .hub-row-preview{font-size:13.5px}
+.hub-home .hub-primary-character>i.hub-primary-star{width:20.5px;height:20.5px;background:#ff9500}
+.hub-home .hub-primary-copy strong{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:15px;font-weight:400;line-height:1.1;color:var(--gb-home-ink)}
+.hub-unhide-btn{flex:none;border:0;background:none;color:#1484ff;font-size:14px;font-weight:500;cursor:pointer;padding:8px}

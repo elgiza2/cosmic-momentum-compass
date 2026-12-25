@@ -13,21 +13,39 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AdvisorsRouteImport } from './routes/advisors'
+import { Route as AiAgentForAgenciesRouteImport } from './routes/ai-agent-for-agencies'
+import { Route as AiAgentForEcommerceRouteImport } from './routes/ai-agent-for-ecommerce'
+import { Route as AiAgentForMarketingRouteImport } from './routes/ai-agent-for-marketing'
+import { Route as AiAgentForSmallBusinessRouteImport } from './routes/ai-agent-for-small-business'
+import { Route as AiAgentTeamRouteImport } from './routes/ai-agent-team'
+import { Route as AiAssistantForContentCreatorsRouteImport } from './routes/ai-assistant-for-content-creators'
+import { Route as AiAssistantForFreelancersRouteImport } from './routes/ai-assistant-for-freelancers'
+import { Route as AiAssistantThatDoesTasksRouteImport } from './routes/ai-assistant-that-does-tasks'
+import { Route as AiTeamForSolopreneursRouteImport } from './routes/ai-team-for-solopreneurs'
+import { Route as AppsumoRouteImport } from './routes/appsumo'
+import { Route as CeyoVsChatgptRouteImport } from './routes/ceyo-vs-chatgpt'
 import { Route as ConnectedRouteImport } from './routes/connected'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as ControlRouteImport } from './routes/control'
 import { Route as CookiesRouteImport } from './routes/cookies'
 import { Route as DeleteAccountRouteImport } from './routes/delete-account'
 import { Route as DevelopersRouteImport } from './routes/developers'
+import { Route as FreeAiAgentRouteImport } from './routes/free-ai-agent'
+import { Route as LinkRouteImport } from './routes/link'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as RefundRouteImport } from './routes/refund'
+import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as ResearchRouteImport } from './routes/research'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartupsRouteImport } from './routes/startups'
 import { Route as SubscriptionTermsRouteImport } from './routes/subscription-terms'
 import { Route as TelegramPayRouteImport } from './routes/telegram-pay'
+import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as VoiceAiAssistantRouteImport } from './routes/voice-ai-assistant'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ApiAnythingRouteImport } from './routes/api/anything'
 import { Route as ApiAtomTraceRouteImport } from './routes/api/atom-trace'
@@ -49,11 +67,13 @@ import { Route as ApiManusAdminRouteImport } from './routes/api/manus-admin'
 import { Route as ApiMarketNewsRouteImport } from './routes/api/market-news'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiMorningRecordAudioRouteImport } from './routes/api/morning-record-audio'
+import { Route as ApiParseDocumentRouteImport } from './routes/api/parse-document'
 import { Route as ApiPeopleBotRouteImport } from './routes/api/people-bot'
 import { Route as ApiPhoneRouteImport } from './routes/api/phone'
 import { Route as ApiQuickToolRouteImport } from './routes/api/quick-tool'
 import { Route as ApiReadUrlRouteImport } from './routes/api/read-url'
 import { Route as ApiRenderPdfRouteImport } from './routes/api/render-pdf'
+import { Route as ApiTradeableAssetsRouteImport } from './routes/api/tradeable-assets'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiVideoCallRouteImport } from './routes/api/video-call'
 import { Route as ApiVoiceRouteImport } from './routes/api/voice'
@@ -62,7 +82,14 @@ import { Route as ApiVoiceTurnRouteImport } from './routes/api/voice-turn'
 import { Route as ApiWebSearchRouteImport } from './routes/api/web-search'
 import { Route as ArIndexRouteImport } from './routes/ar.index'
 import { Route as ArCountryRouteImport } from './routes/ar.$country'
+import { Route as ArAiAgentForAgenciesRouteImport } from './routes/ar.ai-agent-for-agencies'
+import { Route as ArAiAgentForEcommerceRouteImport } from './routes/ar.ai-agent-for-ecommerce'
+import { Route as ArAiAgentForSmallBusinessRouteImport } from './routes/ar.ai-agent-for-small-business'
+import { Route as ArAiAgentTeamRouteImport } from './routes/ar.ai-agent-team'
+import { Route as ArAiAssistantForContentCreatorsRouteImport } from './routes/ar.ai-assistant-for-content-creators'
+import { Route as ArFreeAiAgentRouteImport } from './routes/ar.free-ai-agent'
 import { Route as AuthNativeReturnRouteImport } from './routes/auth.native-return'
+import { Route as AuthShodiRouteImport } from './routes/auth.shodi'
 import { Route as CompareIndexRouteImport } from './routes/compare.index'
 import { Route as CompareToolRouteImport } from './routes/compare.$tool'
 import { Route as CountriesIndexRouteImport } from './routes/countries.index'
@@ -90,6 +117,16 @@ import { Route as V1SplatRouteImport } from './routes/v1.$'
 import { Route as ZhIndexRouteImport } from './routes/zh.index'
 import { Route as ZhCountryRouteImport } from './routes/zh.$country'
 import { Route as ApiAgentSplatRouteImport } from './routes/api/agent.$'
+import { Route as ApiContestStateRouteImport } from './routes/api/contest/state'
+import { Route as ApiControlApproveRouteImport } from './routes/api/control/approve'
+import { Route as ApiControlCommandsRouteImport } from './routes/api/control/commands'
+import { Route as ApiControlMeRouteImport } from './routes/api/control.me'
+import { Route as ApiControlPairRouteImport } from './routes/api/control/pair'
+import { Route as ApiControlStreamRouteImport } from './routes/api/control/stream'
+import { Route as ApiCrossDeviceSessionRouteImport } from './routes/api/cross/device-session'
+import { Route as ApiCrossEntitlementRouteImport } from './routes/api/cross/entitlement'
+import { Route as ApiCrossMasterRouteImport } from './routes/api/cross/master'
+import { Route as ApiCrossShodiPurchaseRouteImport } from './routes/api/cross/shodi-purchase'
 import { Route as ApiDesktopCommandsRouteImport } from './routes/api/desktop/commands'
 import { Route as ApiDesktopPairRouteImport } from './routes/api/desktop/pair'
 import { Route as ApiDesktopResultsRouteImport } from './routes/api/desktop/results'
@@ -100,6 +137,7 @@ import { Route as ApiPublicCeyoRoutinesRouteImport } from './routes/api/public/c
 import { Route as ApiPublicConfigStatusRouteImport } from './routes/api/public/config-status'
 import { Route as ApiPublicFxRouteImport } from './routes/api/public/fx'
 import { Route as ApiPublicGeoRouteImport } from './routes/api/public/geo'
+import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicKashierWebhookRouteImport } from './routes/api/public/kashier-webhook'
 import { Route as ApiPublicRefVisitRouteImport } from './routes/api/public/ref-visit'
 import { Route as ApiPublicRemindersTickRouteImport } from './routes/api/public/reminders-tick'
@@ -144,6 +182,64 @@ const AdvisorsRoute = AdvisorsRouteImport.update({
   path: '/advisors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AiAgentForAgenciesRoute = AiAgentForAgenciesRouteImport.update({
+  id: '/ai-agent-for-agencies',
+  path: '/ai-agent-for-agencies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiAgentForEcommerceRoute = AiAgentForEcommerceRouteImport.update({
+  id: '/ai-agent-for-ecommerce',
+  path: '/ai-agent-for-ecommerce',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiAgentForMarketingRoute = AiAgentForMarketingRouteImport.update({
+  id: '/ai-agent-for-marketing',
+  path: '/ai-agent-for-marketing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiAgentForSmallBusinessRoute = AiAgentForSmallBusinessRouteImport.update({
+  id: '/ai-agent-for-small-business',
+  path: '/ai-agent-for-small-business',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiAgentTeamRoute = AiAgentTeamRouteImport.update({
+  id: '/ai-agent-team',
+  path: '/ai-agent-team',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiAssistantForContentCreatorsRoute =
+  AiAssistantForContentCreatorsRouteImport.update({
+    id: '/ai-assistant-for-content-creators',
+    path: '/ai-assistant-for-content-creators',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AiAssistantForFreelancersRoute =
+  AiAssistantForFreelancersRouteImport.update({
+    id: '/ai-assistant-for-freelancers',
+    path: '/ai-assistant-for-freelancers',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AiAssistantThatDoesTasksRoute =
+  AiAssistantThatDoesTasksRouteImport.update({
+    id: '/ai-assistant-that-does-tasks',
+    path: '/ai-assistant-that-does-tasks',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AiTeamForSolopreneursRoute = AiTeamForSolopreneursRouteImport.update({
+  id: '/ai-team-for-solopreneurs',
+  path: '/ai-team-for-solopreneurs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppsumoRoute = AppsumoRouteImport.update({
+  id: '/appsumo',
+  path: '/appsumo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CeyoVsChatgptRoute = CeyoVsChatgptRouteImport.update({
+  id: '/ceyo-vs-chatgpt',
+  path: '/ceyo-vs-chatgpt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConnectedRoute = ConnectedRouteImport.update({
   id: '/connected',
   path: '/connected',
@@ -152,6 +248,11 @@ const ConnectedRoute = ConnectedRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ControlRoute = ControlRouteImport.update({
+  id: '/control',
+  path: '/control',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CookiesRoute = CookiesRouteImport.update({
@@ -169,6 +270,16 @@ const DevelopersRoute = DevelopersRouteImport.update({
   path: '/developers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FreeAiAgentRoute = FreeAiAgentRouteImport.update({
+  id: '/free-ai-agent',
+  path: '/free-ai-agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LinkRoute = LinkRouteImport.update({
+  id: '/link',
+  path: '/link',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NewsRoute = NewsRouteImport.update({
   id: '/news',
   path: '/news',
@@ -182,6 +293,16 @@ const PricingRoute = PricingRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundRoute = RefundRouteImport.update({
+  id: '/refund',
+  path: '/refund',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundPolicyRoute = RefundPolicyRouteImport.update({
+  id: '/refund-policy',
+  path: '/refund-policy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResearchRoute = ResearchRouteImport.update({
@@ -214,9 +335,19 @@ const TelegramPayRoute = TelegramPayRouteImport.update({
   path: '/telegram-pay',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TemplatesRoute = TemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VoiceAiAssistantRoute = VoiceAiAssistantRouteImport.update({
+  id: '/voice-ai-assistant',
+  path: '/voice-ai-assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WelcomeRoute = WelcomeRouteImport.update({
@@ -324,6 +455,11 @@ const ApiMorningRecordAudioRoute = ApiMorningRecordAudioRouteImport.update({
   path: '/api/morning-record-audio',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiParseDocumentRoute = ApiParseDocumentRouteImport.update({
+  id: '/api/parse-document',
+  path: '/api/parse-document',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPeopleBotRoute = ApiPeopleBotRouteImport.update({
   id: '/api/people-bot',
   path: '/api/people-bot',
@@ -347,6 +483,11 @@ const ApiReadUrlRoute = ApiReadUrlRouteImport.update({
 const ApiRenderPdfRoute = ApiRenderPdfRouteImport.update({
   id: '/api/render-pdf',
   path: '/api/render-pdf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTradeableAssetsRoute = ApiTradeableAssetsRouteImport.update({
+  id: '/api/tradeable-assets',
+  path: '/api/tradeable-assets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
@@ -389,9 +530,46 @@ const ArCountryRoute = ArCountryRouteImport.update({
   path: '/ar/$country',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ArAiAgentForAgenciesRoute = ArAiAgentForAgenciesRouteImport.update({
+  id: '/ar/ai-agent-for-agencies',
+  path: '/ar/ai-agent-for-agencies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArAiAgentForEcommerceRoute = ArAiAgentForEcommerceRouteImport.update({
+  id: '/ar/ai-agent-for-ecommerce',
+  path: '/ar/ai-agent-for-ecommerce',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArAiAgentForSmallBusinessRoute =
+  ArAiAgentForSmallBusinessRouteImport.update({
+    id: '/ar/ai-agent-for-small-business',
+    path: '/ar/ai-agent-for-small-business',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ArAiAgentTeamRoute = ArAiAgentTeamRouteImport.update({
+  id: '/ar/ai-agent-team',
+  path: '/ar/ai-agent-team',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArAiAssistantForContentCreatorsRoute =
+  ArAiAssistantForContentCreatorsRouteImport.update({
+    id: '/ar/ai-assistant-for-content-creators',
+    path: '/ar/ai-assistant-for-content-creators',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ArFreeAiAgentRoute = ArFreeAiAgentRouteImport.update({
+  id: '/ar/free-ai-agent',
+  path: '/ar/free-ai-agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthNativeReturnRoute = AuthNativeReturnRouteImport.update({
   id: '/auth/native-return',
   path: '/auth/native-return',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthShodiRoute = AuthShodiRouteImport.update({
+  id: '/auth/shodi',
+  path: '/auth/shodi',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompareIndexRoute = CompareIndexRouteImport.update({
@@ -529,6 +707,56 @@ const ApiAgentSplatRoute = ApiAgentSplatRouteImport.update({
   path: '/api/agent/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiContestStateRoute = ApiContestStateRouteImport.update({
+  id: '/api/contest/state',
+  path: '/api/contest/state',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiControlApproveRoute = ApiControlApproveRouteImport.update({
+  id: '/api/control/approve',
+  path: '/api/control/approve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiControlCommandsRoute = ApiControlCommandsRouteImport.update({
+  id: '/api/control/commands',
+  path: '/api/control/commands',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiControlMeRoute = ApiControlMeRouteImport.update({
+  id: '/api/control/me',
+  path: '/api/control/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiControlPairRoute = ApiControlPairRouteImport.update({
+  id: '/api/control/pair',
+  path: '/api/control/pair',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiControlStreamRoute = ApiControlStreamRouteImport.update({
+  id: '/api/control/stream',
+  path: '/api/control/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCrossDeviceSessionRoute = ApiCrossDeviceSessionRouteImport.update({
+  id: '/api/cross/device-session',
+  path: '/api/cross/device-session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCrossEntitlementRoute = ApiCrossEntitlementRouteImport.update({
+  id: '/api/cross/entitlement',
+  path: '/api/cross/entitlement',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCrossMasterRoute = ApiCrossMasterRouteImport.update({
+  id: '/api/cross/master',
+  path: '/api/cross/master',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCrossShodiPurchaseRoute = ApiCrossShodiPurchaseRouteImport.update({
+  id: '/api/cross/shodi-purchase',
+  path: '/api/cross/shodi-purchase',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiDesktopCommandsRoute = ApiDesktopCommandsRouteImport.update({
   id: '/api/desktop/commands',
   path: '/api/desktop/commands',
@@ -577,6 +805,11 @@ const ApiPublicFxRoute = ApiPublicFxRouteImport.update({
 const ApiPublicGeoRoute = ApiPublicGeoRouteImport.update({
   id: '/api/public/geo',
   path: '/api/public/geo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
+  id: '/api/public/health',
+  path: '/api/public/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicKashierWebhookRoute = ApiPublicKashierWebhookRouteImport.update({
@@ -708,21 +941,39 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/advisors': typeof AdvisorsRoute
+  '/ai-agent-for-agencies': typeof AiAgentForAgenciesRoute
+  '/ai-agent-for-ecommerce': typeof AiAgentForEcommerceRoute
+  '/ai-agent-for-marketing': typeof AiAgentForMarketingRoute
+  '/ai-agent-for-small-business': typeof AiAgentForSmallBusinessRoute
+  '/ai-agent-team': typeof AiAgentTeamRoute
+  '/ai-assistant-for-content-creators': typeof AiAssistantForContentCreatorsRoute
+  '/ai-assistant-for-freelancers': typeof AiAssistantForFreelancersRoute
+  '/ai-assistant-that-does-tasks': typeof AiAssistantThatDoesTasksRoute
+  '/ai-team-for-solopreneurs': typeof AiTeamForSolopreneursRoute
+  '/appsumo': typeof AppsumoRoute
+  '/ceyo-vs-chatgpt': typeof CeyoVsChatgptRoute
   '/connected': typeof ConnectedRoute
   '/contact': typeof ContactRoute
+  '/control': typeof ControlRoute
   '/cookies': typeof CookiesRoute
   '/delete-account': typeof DeleteAccountRoute
   '/developers': typeof DevelopersRoute
+  '/free-ai-agent': typeof FreeAiAgentRoute
+  '/link': typeof LinkRoute
   '/news': typeof NewsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
+  '/refund-policy': typeof RefundPolicyRoute
   '/research': typeof ResearchRoute
   '/security': typeof SecurityRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/startups': typeof StartupsRoute
   '/subscription-terms': typeof SubscriptionTermsRoute
   '/telegram-pay': typeof TelegramPayRoute
+  '/templates': typeof TemplatesRoute
   '/terms': typeof TermsRoute
+  '/voice-ai-assistant': typeof VoiceAiAssistantRoute
   '/welcome': typeof WelcomeRoute
   '/api/anything': typeof ApiAnythingRoute
   '/api/atom-trace': typeof ApiAtomTraceRoute
@@ -744,11 +995,13 @@ export interface FileRoutesByFullPath {
   '/api/market-news': typeof ApiMarketNewsRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/morning-record-audio': typeof ApiMorningRecordAudioRoute
+  '/api/parse-document': typeof ApiParseDocumentRoute
   '/api/people-bot': typeof ApiPeopleBotRoute
   '/api/phone': typeof ApiPhoneRoute
   '/api/quick-tool': typeof ApiQuickToolRoute
   '/api/read-url': typeof ApiReadUrlRoute
   '/api/render-pdf': typeof ApiRenderPdfRoute
+  '/api/tradeable-assets': typeof ApiTradeableAssetsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/video-call': typeof ApiVideoCallRoute
   '/api/voice': typeof ApiVoiceRoute
@@ -756,7 +1009,14 @@ export interface FileRoutesByFullPath {
   '/api/voice-turn': typeof ApiVoiceTurnRoute
   '/api/web-search': typeof ApiWebSearchRoute
   '/ar/$country': typeof ArCountryRoute
+  '/ar/ai-agent-for-agencies': typeof ArAiAgentForAgenciesRoute
+  '/ar/ai-agent-for-ecommerce': typeof ArAiAgentForEcommerceRoute
+  '/ar/ai-agent-for-small-business': typeof ArAiAgentForSmallBusinessRoute
+  '/ar/ai-agent-team': typeof ArAiAgentTeamRoute
+  '/ar/ai-assistant-for-content-creators': typeof ArAiAssistantForContentCreatorsRoute
+  '/ar/free-ai-agent': typeof ArFreeAiAgentRoute
   '/auth/native-return': typeof AuthNativeReturnRoute
+  '/auth/shodi': typeof AuthShodiRoute
   '/compare/$tool': typeof CompareToolRoute
   '/countries/$slug': typeof CountriesSlugRoute
   '/de/$country': typeof DeCountryRoute
@@ -785,6 +1045,16 @@ export interface FileRoutesByFullPath {
   '/tr/': typeof TrIndexRoute
   '/zh/': typeof ZhIndexRoute
   '/api/agent/$': typeof ApiAgentSplatRoute
+  '/api/contest/state': typeof ApiContestStateRoute
+  '/api/control/approve': typeof ApiControlApproveRoute
+  '/api/control/commands': typeof ApiControlCommandsRoute
+  '/api/control/me': typeof ApiControlMeRoute
+  '/api/control/pair': typeof ApiControlPairRoute
+  '/api/control/stream': typeof ApiControlStreamRoute
+  '/api/cross/device-session': typeof ApiCrossDeviceSessionRoute
+  '/api/cross/entitlement': typeof ApiCrossEntitlementRoute
+  '/api/cross/master': typeof ApiCrossMasterRoute
+  '/api/cross/shodi-purchase': typeof ApiCrossShodiPurchaseRoute
   '/api/desktop/commands': typeof ApiDesktopCommandsRoute
   '/api/desktop/pair': typeof ApiDesktopPairRoute
   '/api/desktop/results': typeof ApiDesktopResultsRoute
@@ -795,6 +1065,7 @@ export interface FileRoutesByFullPath {
   '/api/public/config-status': typeof ApiPublicConfigStatusRoute
   '/api/public/fx': typeof ApiPublicFxRoute
   '/api/public/geo': typeof ApiPublicGeoRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/kashier-webhook': typeof ApiPublicKashierWebhookRoute
   '/api/public/ref-visit': typeof ApiPublicRefVisitRoute
   '/api/public/reminders-tick': typeof ApiPublicRemindersTickRoute
@@ -824,21 +1095,39 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/advisors': typeof AdvisorsRoute
+  '/ai-agent-for-agencies': typeof AiAgentForAgenciesRoute
+  '/ai-agent-for-ecommerce': typeof AiAgentForEcommerceRoute
+  '/ai-agent-for-marketing': typeof AiAgentForMarketingRoute
+  '/ai-agent-for-small-business': typeof AiAgentForSmallBusinessRoute
+  '/ai-agent-team': typeof AiAgentTeamRoute
+  '/ai-assistant-for-content-creators': typeof AiAssistantForContentCreatorsRoute
+  '/ai-assistant-for-freelancers': typeof AiAssistantForFreelancersRoute
+  '/ai-assistant-that-does-tasks': typeof AiAssistantThatDoesTasksRoute
+  '/ai-team-for-solopreneurs': typeof AiTeamForSolopreneursRoute
+  '/appsumo': typeof AppsumoRoute
+  '/ceyo-vs-chatgpt': typeof CeyoVsChatgptRoute
   '/connected': typeof ConnectedRoute
   '/contact': typeof ContactRoute
+  '/control': typeof ControlRoute
   '/cookies': typeof CookiesRoute
   '/delete-account': typeof DeleteAccountRoute
   '/developers': typeof DevelopersRoute
+  '/free-ai-agent': typeof FreeAiAgentRoute
+  '/link': typeof LinkRoute
   '/news': typeof NewsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
+  '/refund-policy': typeof RefundPolicyRoute
   '/research': typeof ResearchRoute
   '/security': typeof SecurityRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/startups': typeof StartupsRoute
   '/subscription-terms': typeof SubscriptionTermsRoute
   '/telegram-pay': typeof TelegramPayRoute
+  '/templates': typeof TemplatesRoute
   '/terms': typeof TermsRoute
+  '/voice-ai-assistant': typeof VoiceAiAssistantRoute
   '/welcome': typeof WelcomeRoute
   '/api/anything': typeof ApiAnythingRoute
   '/api/atom-trace': typeof ApiAtomTraceRoute
@@ -860,11 +1149,13 @@ export interface FileRoutesByTo {
   '/api/market-news': typeof ApiMarketNewsRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/morning-record-audio': typeof ApiMorningRecordAudioRoute
+  '/api/parse-document': typeof ApiParseDocumentRoute
   '/api/people-bot': typeof ApiPeopleBotRoute
   '/api/phone': typeof ApiPhoneRoute
   '/api/quick-tool': typeof ApiQuickToolRoute
   '/api/read-url': typeof ApiReadUrlRoute
   '/api/render-pdf': typeof ApiRenderPdfRoute
+  '/api/tradeable-assets': typeof ApiTradeableAssetsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/video-call': typeof ApiVideoCallRoute
   '/api/voice': typeof ApiVoiceRoute
@@ -872,7 +1163,14 @@ export interface FileRoutesByTo {
   '/api/voice-turn': typeof ApiVoiceTurnRoute
   '/api/web-search': typeof ApiWebSearchRoute
   '/ar/$country': typeof ArCountryRoute
+  '/ar/ai-agent-for-agencies': typeof ArAiAgentForAgenciesRoute
+  '/ar/ai-agent-for-ecommerce': typeof ArAiAgentForEcommerceRoute
+  '/ar/ai-agent-for-small-business': typeof ArAiAgentForSmallBusinessRoute
+  '/ar/ai-agent-team': typeof ArAiAgentTeamRoute
+  '/ar/ai-assistant-for-content-creators': typeof ArAiAssistantForContentCreatorsRoute
+  '/ar/free-ai-agent': typeof ArFreeAiAgentRoute
   '/auth/native-return': typeof AuthNativeReturnRoute
+  '/auth/shodi': typeof AuthShodiRoute
   '/compare/$tool': typeof CompareToolRoute
   '/countries/$slug': typeof CountriesSlugRoute
   '/de/$country': typeof DeCountryRoute
@@ -901,6 +1199,16 @@ export interface FileRoutesByTo {
   '/tr': typeof TrIndexRoute
   '/zh': typeof ZhIndexRoute
   '/api/agent/$': typeof ApiAgentSplatRoute
+  '/api/contest/state': typeof ApiContestStateRoute
+  '/api/control/approve': typeof ApiControlApproveRoute
+  '/api/control/commands': typeof ApiControlCommandsRoute
+  '/api/control/me': typeof ApiControlMeRoute
+  '/api/control/pair': typeof ApiControlPairRoute
+  '/api/control/stream': typeof ApiControlStreamRoute
+  '/api/cross/device-session': typeof ApiCrossDeviceSessionRoute
+  '/api/cross/entitlement': typeof ApiCrossEntitlementRoute
+  '/api/cross/master': typeof ApiCrossMasterRoute
+  '/api/cross/shodi-purchase': typeof ApiCrossShodiPurchaseRoute
   '/api/desktop/commands': typeof ApiDesktopCommandsRoute
   '/api/desktop/pair': typeof ApiDesktopPairRoute
   '/api/desktop/results': typeof ApiDesktopResultsRoute
@@ -911,6 +1219,7 @@ export interface FileRoutesByTo {
   '/api/public/config-status': typeof ApiPublicConfigStatusRoute
   '/api/public/fx': typeof ApiPublicFxRoute
   '/api/public/geo': typeof ApiPublicGeoRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/kashier-webhook': typeof ApiPublicKashierWebhookRoute
   '/api/public/ref-visit': typeof ApiPublicRefVisitRoute
   '/api/public/reminders-tick': typeof ApiPublicRemindersTickRoute
@@ -941,21 +1250,39 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
   '/advisors': typeof AdvisorsRoute
+  '/ai-agent-for-agencies': typeof AiAgentForAgenciesRoute
+  '/ai-agent-for-ecommerce': typeof AiAgentForEcommerceRoute
+  '/ai-agent-for-marketing': typeof AiAgentForMarketingRoute
+  '/ai-agent-for-small-business': typeof AiAgentForSmallBusinessRoute
+  '/ai-agent-team': typeof AiAgentTeamRoute
+  '/ai-assistant-for-content-creators': typeof AiAssistantForContentCreatorsRoute
+  '/ai-assistant-for-freelancers': typeof AiAssistantForFreelancersRoute
+  '/ai-assistant-that-does-tasks': typeof AiAssistantThatDoesTasksRoute
+  '/ai-team-for-solopreneurs': typeof AiTeamForSolopreneursRoute
+  '/appsumo': typeof AppsumoRoute
+  '/ceyo-vs-chatgpt': typeof CeyoVsChatgptRoute
   '/connected': typeof ConnectedRoute
   '/contact': typeof ContactRoute
+  '/control': typeof ControlRoute
   '/cookies': typeof CookiesRoute
   '/delete-account': typeof DeleteAccountRoute
   '/developers': typeof DevelopersRoute
+  '/free-ai-agent': typeof FreeAiAgentRoute
+  '/link': typeof LinkRoute
   '/news': typeof NewsRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
+  '/refund-policy': typeof RefundPolicyRoute
   '/research': typeof ResearchRoute
   '/security': typeof SecurityRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/startups': typeof StartupsRoute
   '/subscription-terms': typeof SubscriptionTermsRoute
   '/telegram-pay': typeof TelegramPayRoute
+  '/templates': typeof TemplatesRoute
   '/terms': typeof TermsRoute
+  '/voice-ai-assistant': typeof VoiceAiAssistantRoute
   '/welcome': typeof WelcomeRoute
   '/api/anything': typeof ApiAnythingRoute
   '/api/atom-trace': typeof ApiAtomTraceRoute
@@ -977,11 +1304,13 @@ export interface FileRoutesById {
   '/api/market-news': typeof ApiMarketNewsRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/morning-record-audio': typeof ApiMorningRecordAudioRoute
+  '/api/parse-document': typeof ApiParseDocumentRoute
   '/api/people-bot': typeof ApiPeopleBotRoute
   '/api/phone': typeof ApiPhoneRoute
   '/api/quick-tool': typeof ApiQuickToolRoute
   '/api/read-url': typeof ApiReadUrlRoute
   '/api/render-pdf': typeof ApiRenderPdfRoute
+  '/api/tradeable-assets': typeof ApiTradeableAssetsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/video-call': typeof ApiVideoCallRoute
   '/api/voice': typeof ApiVoiceRoute
@@ -989,7 +1318,14 @@ export interface FileRoutesById {
   '/api/voice-turn': typeof ApiVoiceTurnRoute
   '/api/web-search': typeof ApiWebSearchRoute
   '/ar/$country': typeof ArCountryRoute
+  '/ar/ai-agent-for-agencies': typeof ArAiAgentForAgenciesRoute
+  '/ar/ai-agent-for-ecommerce': typeof ArAiAgentForEcommerceRoute
+  '/ar/ai-agent-for-small-business': typeof ArAiAgentForSmallBusinessRoute
+  '/ar/ai-agent-team': typeof ArAiAgentTeamRoute
+  '/ar/ai-assistant-for-content-creators': typeof ArAiAssistantForContentCreatorsRoute
+  '/ar/free-ai-agent': typeof ArFreeAiAgentRoute
   '/auth/native-return': typeof AuthNativeReturnRoute
+  '/auth/shodi': typeof AuthShodiRoute
   '/compare/$tool': typeof CompareToolRoute
   '/countries/$slug': typeof CountriesSlugRoute
   '/de/$country': typeof DeCountryRoute
@@ -1018,6 +1354,16 @@ export interface FileRoutesById {
   '/tr/': typeof TrIndexRoute
   '/zh/': typeof ZhIndexRoute
   '/api/agent/$': typeof ApiAgentSplatRoute
+  '/api/contest/state': typeof ApiContestStateRoute
+  '/api/control/approve': typeof ApiControlApproveRoute
+  '/api/control/commands': typeof ApiControlCommandsRoute
+  '/api/control/me': typeof ApiControlMeRoute
+  '/api/control/pair': typeof ApiControlPairRoute
+  '/api/control/stream': typeof ApiControlStreamRoute
+  '/api/cross/device-session': typeof ApiCrossDeviceSessionRoute
+  '/api/cross/entitlement': typeof ApiCrossEntitlementRoute
+  '/api/cross/master': typeof ApiCrossMasterRoute
+  '/api/cross/shodi-purchase': typeof ApiCrossShodiPurchaseRoute
   '/api/desktop/commands': typeof ApiDesktopCommandsRoute
   '/api/desktop/pair': typeof ApiDesktopPairRoute
   '/api/desktop/results': typeof ApiDesktopResultsRoute
@@ -1028,6 +1374,7 @@ export interface FileRoutesById {
   '/api/public/config-status': typeof ApiPublicConfigStatusRoute
   '/api/public/fx': typeof ApiPublicFxRoute
   '/api/public/geo': typeof ApiPublicGeoRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/kashier-webhook': typeof ApiPublicKashierWebhookRoute
   '/api/public/ref-visit': typeof ApiPublicRefVisitRoute
   '/api/public/reminders-tick': typeof ApiPublicRemindersTickRoute
@@ -1059,21 +1406,39 @@ export interface FileRouteTypes {
     | '/$'
     | '/about'
     | '/advisors'
+    | '/ai-agent-for-agencies'
+    | '/ai-agent-for-ecommerce'
+    | '/ai-agent-for-marketing'
+    | '/ai-agent-for-small-business'
+    | '/ai-agent-team'
+    | '/ai-assistant-for-content-creators'
+    | '/ai-assistant-for-freelancers'
+    | '/ai-assistant-that-does-tasks'
+    | '/ai-team-for-solopreneurs'
+    | '/appsumo'
+    | '/ceyo-vs-chatgpt'
     | '/connected'
     | '/contact'
+    | '/control'
     | '/cookies'
     | '/delete-account'
     | '/developers'
+    | '/free-ai-agent'
+    | '/link'
     | '/news'
     | '/pricing'
     | '/privacy'
+    | '/refund'
+    | '/refund-policy'
     | '/research'
     | '/security'
     | '/sitemap.xml'
     | '/startups'
     | '/subscription-terms'
     | '/telegram-pay'
+    | '/templates'
     | '/terms'
+    | '/voice-ai-assistant'
     | '/welcome'
     | '/api/anything'
     | '/api/atom-trace'
@@ -1095,11 +1460,13 @@ export interface FileRouteTypes {
     | '/api/market-news'
     | '/api/mcp'
     | '/api/morning-record-audio'
+    | '/api/parse-document'
     | '/api/people-bot'
     | '/api/phone'
     | '/api/quick-tool'
     | '/api/read-url'
     | '/api/render-pdf'
+    | '/api/tradeable-assets'
     | '/api/transcribe'
     | '/api/video-call'
     | '/api/voice'
@@ -1107,7 +1474,14 @@ export interface FileRouteTypes {
     | '/api/voice-turn'
     | '/api/web-search'
     | '/ar/$country'
+    | '/ar/ai-agent-for-agencies'
+    | '/ar/ai-agent-for-ecommerce'
+    | '/ar/ai-agent-for-small-business'
+    | '/ar/ai-agent-team'
+    | '/ar/ai-assistant-for-content-creators'
+    | '/ar/free-ai-agent'
     | '/auth/native-return'
+    | '/auth/shodi'
     | '/compare/$tool'
     | '/countries/$slug'
     | '/de/$country'
@@ -1136,6 +1510,16 @@ export interface FileRouteTypes {
     | '/tr/'
     | '/zh/'
     | '/api/agent/$'
+    | '/api/contest/state'
+    | '/api/control/approve'
+    | '/api/control/commands'
+    | '/api/control/me'
+    | '/api/control/pair'
+    | '/api/control/stream'
+    | '/api/cross/device-session'
+    | '/api/cross/entitlement'
+    | '/api/cross/master'
+    | '/api/cross/shodi-purchase'
     | '/api/desktop/commands'
     | '/api/desktop/pair'
     | '/api/desktop/results'
@@ -1146,6 +1530,7 @@ export interface FileRouteTypes {
     | '/api/public/config-status'
     | '/api/public/fx'
     | '/api/public/geo'
+    | '/api/public/health'
     | '/api/public/kashier-webhook'
     | '/api/public/ref-visit'
     | '/api/public/reminders-tick'
@@ -1175,21 +1560,39 @@ export interface FileRouteTypes {
     | '/$'
     | '/about'
     | '/advisors'
+    | '/ai-agent-for-agencies'
+    | '/ai-agent-for-ecommerce'
+    | '/ai-agent-for-marketing'
+    | '/ai-agent-for-small-business'
+    | '/ai-agent-team'
+    | '/ai-assistant-for-content-creators'
+    | '/ai-assistant-for-freelancers'
+    | '/ai-assistant-that-does-tasks'
+    | '/ai-team-for-solopreneurs'
+    | '/appsumo'
+    | '/ceyo-vs-chatgpt'
     | '/connected'
     | '/contact'
+    | '/control'
     | '/cookies'
     | '/delete-account'
     | '/developers'
+    | '/free-ai-agent'
+    | '/link'
     | '/news'
     | '/pricing'
     | '/privacy'
+    | '/refund'
+    | '/refund-policy'
     | '/research'
     | '/security'
     | '/sitemap.xml'
     | '/startups'
     | '/subscription-terms'
     | '/telegram-pay'
+    | '/templates'
     | '/terms'
+    | '/voice-ai-assistant'
     | '/welcome'
     | '/api/anything'
     | '/api/atom-trace'
@@ -1211,11 +1614,13 @@ export interface FileRouteTypes {
     | '/api/market-news'
     | '/api/mcp'
     | '/api/morning-record-audio'
+    | '/api/parse-document'
     | '/api/people-bot'
     | '/api/phone'
     | '/api/quick-tool'
     | '/api/read-url'
     | '/api/render-pdf'
+    | '/api/tradeable-assets'
     | '/api/transcribe'
     | '/api/video-call'
     | '/api/voice'
@@ -1223,7 +1628,14 @@ export interface FileRouteTypes {
     | '/api/voice-turn'
     | '/api/web-search'
     | '/ar/$country'
+    | '/ar/ai-agent-for-agencies'
+    | '/ar/ai-agent-for-ecommerce'
+    | '/ar/ai-agent-for-small-business'
+    | '/ar/ai-agent-team'
+    | '/ar/ai-assistant-for-content-creators'
+    | '/ar/free-ai-agent'
     | '/auth/native-return'
+    | '/auth/shodi'
     | '/compare/$tool'
     | '/countries/$slug'
     | '/de/$country'
@@ -1252,6 +1664,16 @@ export interface FileRouteTypes {
     | '/tr'
     | '/zh'
     | '/api/agent/$'
+    | '/api/contest/state'
+    | '/api/control/approve'
+    | '/api/control/commands'
+    | '/api/control/me'
+    | '/api/control/pair'
+    | '/api/control/stream'
+    | '/api/cross/device-session'
+    | '/api/cross/entitlement'
+    | '/api/cross/master'
+    | '/api/cross/shodi-purchase'
     | '/api/desktop/commands'
     | '/api/desktop/pair'
     | '/api/desktop/results'
@@ -1262,6 +1684,7 @@ export interface FileRouteTypes {
     | '/api/public/config-status'
     | '/api/public/fx'
     | '/api/public/geo'
+    | '/api/public/health'
     | '/api/public/kashier-webhook'
     | '/api/public/ref-visit'
     | '/api/public/reminders-tick'
@@ -1291,21 +1714,39 @@ export interface FileRouteTypes {
     | '/$'
     | '/about'
     | '/advisors'
+    | '/ai-agent-for-agencies'
+    | '/ai-agent-for-ecommerce'
+    | '/ai-agent-for-marketing'
+    | '/ai-agent-for-small-business'
+    | '/ai-agent-team'
+    | '/ai-assistant-for-content-creators'
+    | '/ai-assistant-for-freelancers'
+    | '/ai-assistant-that-does-tasks'
+    | '/ai-team-for-solopreneurs'
+    | '/appsumo'
+    | '/ceyo-vs-chatgpt'
     | '/connected'
     | '/contact'
+    | '/control'
     | '/cookies'
     | '/delete-account'
     | '/developers'
+    | '/free-ai-agent'
+    | '/link'
     | '/news'
     | '/pricing'
     | '/privacy'
+    | '/refund'
+    | '/refund-policy'
     | '/research'
     | '/security'
     | '/sitemap.xml'
     | '/startups'
     | '/subscription-terms'
     | '/telegram-pay'
+    | '/templates'
     | '/terms'
+    | '/voice-ai-assistant'
     | '/welcome'
     | '/api/anything'
     | '/api/atom-trace'
@@ -1327,11 +1768,13 @@ export interface FileRouteTypes {
     | '/api/market-news'
     | '/api/mcp'
     | '/api/morning-record-audio'
+    | '/api/parse-document'
     | '/api/people-bot'
     | '/api/phone'
     | '/api/quick-tool'
     | '/api/read-url'
     | '/api/render-pdf'
+    | '/api/tradeable-assets'
     | '/api/transcribe'
     | '/api/video-call'
     | '/api/voice'
@@ -1339,7 +1782,14 @@ export interface FileRouteTypes {
     | '/api/voice-turn'
     | '/api/web-search'
     | '/ar/$country'
+    | '/ar/ai-agent-for-agencies'
+    | '/ar/ai-agent-for-ecommerce'
+    | '/ar/ai-agent-for-small-business'
+    | '/ar/ai-agent-team'
+    | '/ar/ai-assistant-for-content-creators'
+    | '/ar/free-ai-agent'
     | '/auth/native-return'
+    | '/auth/shodi'
     | '/compare/$tool'
     | '/countries/$slug'
     | '/de/$country'
@@ -1368,6 +1818,16 @@ export interface FileRouteTypes {
     | '/tr/'
     | '/zh/'
     | '/api/agent/$'
+    | '/api/contest/state'
+    | '/api/control/approve'
+    | '/api/control/commands'
+    | '/api/control/me'
+    | '/api/control/pair'
+    | '/api/control/stream'
+    | '/api/cross/device-session'
+    | '/api/cross/entitlement'
+    | '/api/cross/master'
+    | '/api/cross/shodi-purchase'
     | '/api/desktop/commands'
     | '/api/desktop/pair'
     | '/api/desktop/results'
@@ -1378,6 +1838,7 @@ export interface FileRouteTypes {
     | '/api/public/config-status'
     | '/api/public/fx'
     | '/api/public/geo'
+    | '/api/public/health'
     | '/api/public/kashier-webhook'
     | '/api/public/ref-visit'
     | '/api/public/reminders-tick'
@@ -1408,21 +1869,39 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   AboutRoute: typeof AboutRoute
   AdvisorsRoute: typeof AdvisorsRoute
+  AiAgentForAgenciesRoute: typeof AiAgentForAgenciesRoute
+  AiAgentForEcommerceRoute: typeof AiAgentForEcommerceRoute
+  AiAgentForMarketingRoute: typeof AiAgentForMarketingRoute
+  AiAgentForSmallBusinessRoute: typeof AiAgentForSmallBusinessRoute
+  AiAgentTeamRoute: typeof AiAgentTeamRoute
+  AiAssistantForContentCreatorsRoute: typeof AiAssistantForContentCreatorsRoute
+  AiAssistantForFreelancersRoute: typeof AiAssistantForFreelancersRoute
+  AiAssistantThatDoesTasksRoute: typeof AiAssistantThatDoesTasksRoute
+  AiTeamForSolopreneursRoute: typeof AiTeamForSolopreneursRoute
+  AppsumoRoute: typeof AppsumoRoute
+  CeyoVsChatgptRoute: typeof CeyoVsChatgptRoute
   ConnectedRoute: typeof ConnectedRoute
   ContactRoute: typeof ContactRoute
+  ControlRoute: typeof ControlRoute
   CookiesRoute: typeof CookiesRoute
   DeleteAccountRoute: typeof DeleteAccountRoute
   DevelopersRoute: typeof DevelopersRoute
+  FreeAiAgentRoute: typeof FreeAiAgentRoute
+  LinkRoute: typeof LinkRoute
   NewsRoute: typeof NewsRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
+  RefundRoute: typeof RefundRoute
+  RefundPolicyRoute: typeof RefundPolicyRoute
   ResearchRoute: typeof ResearchRoute
   SecurityRoute: typeof SecurityRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartupsRoute: typeof StartupsRoute
   SubscriptionTermsRoute: typeof SubscriptionTermsRoute
   TelegramPayRoute: typeof TelegramPayRoute
+  TemplatesRoute: typeof TemplatesRoute
   TermsRoute: typeof TermsRoute
+  VoiceAiAssistantRoute: typeof VoiceAiAssistantRoute
   WelcomeRoute: typeof WelcomeRoute
   ApiAnythingRoute: typeof ApiAnythingRoute
   ApiAtomTraceRoute: typeof ApiAtomTraceRoute
@@ -1444,11 +1923,13 @@ export interface RootRouteChildren {
   ApiMarketNewsRoute: typeof ApiMarketNewsRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiMorningRecordAudioRoute: typeof ApiMorningRecordAudioRoute
+  ApiParseDocumentRoute: typeof ApiParseDocumentRoute
   ApiPeopleBotRoute: typeof ApiPeopleBotRoute
   ApiPhoneRoute: typeof ApiPhoneRoute
   ApiQuickToolRoute: typeof ApiQuickToolRoute
   ApiReadUrlRoute: typeof ApiReadUrlRoute
   ApiRenderPdfRoute: typeof ApiRenderPdfRoute
+  ApiTradeableAssetsRoute: typeof ApiTradeableAssetsRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiVideoCallRoute: typeof ApiVideoCallRoute
   ApiVoiceRoute: typeof ApiVoiceRoute
@@ -1456,7 +1937,14 @@ export interface RootRouteChildren {
   ApiVoiceTurnRoute: typeof ApiVoiceTurnRoute
   ApiWebSearchRoute: typeof ApiWebSearchRoute
   ArCountryRoute: typeof ArCountryRoute
+  ArAiAgentForAgenciesRoute: typeof ArAiAgentForAgenciesRoute
+  ArAiAgentForEcommerceRoute: typeof ArAiAgentForEcommerceRoute
+  ArAiAgentForSmallBusinessRoute: typeof ArAiAgentForSmallBusinessRoute
+  ArAiAgentTeamRoute: typeof ArAiAgentTeamRoute
+  ArAiAssistantForContentCreatorsRoute: typeof ArAiAssistantForContentCreatorsRoute
+  ArFreeAiAgentRoute: typeof ArFreeAiAgentRoute
   AuthNativeReturnRoute: typeof AuthNativeReturnRoute
+  AuthShodiRoute: typeof AuthShodiRoute
   CompareToolRoute: typeof CompareToolRoute
   CountriesSlugRoute: typeof CountriesSlugRoute
   DeCountryRoute: typeof DeCountryRoute
@@ -1485,6 +1973,16 @@ export interface RootRouteChildren {
   TrIndexRoute: typeof TrIndexRoute
   ZhIndexRoute: typeof ZhIndexRoute
   ApiAgentSplatRoute: typeof ApiAgentSplatRoute
+  ApiContestStateRoute: typeof ApiContestStateRoute
+  ApiControlApproveRoute: typeof ApiControlApproveRoute
+  ApiControlCommandsRoute: typeof ApiControlCommandsRoute
+  ApiControlMeRoute: typeof ApiControlMeRoute
+  ApiControlPairRoute: typeof ApiControlPairRoute
+  ApiControlStreamRoute: typeof ApiControlStreamRoute
+  ApiCrossDeviceSessionRoute: typeof ApiCrossDeviceSessionRoute
+  ApiCrossEntitlementRoute: typeof ApiCrossEntitlementRoute
+  ApiCrossMasterRoute: typeof ApiCrossMasterRoute
+  ApiCrossShodiPurchaseRoute: typeof ApiCrossShodiPurchaseRoute
   ApiDesktopCommandsRoute: typeof ApiDesktopCommandsRoute
   ApiDesktopPairRoute: typeof ApiDesktopPairRoute
   ApiDesktopResultsRoute: typeof ApiDesktopResultsRoute
@@ -1495,6 +1993,7 @@ export interface RootRouteChildren {
   ApiPublicConfigStatusRoute: typeof ApiPublicConfigStatusRoute
   ApiPublicFxRoute: typeof ApiPublicFxRoute
   ApiPublicGeoRoute: typeof ApiPublicGeoRoute
+  ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicKashierWebhookRoute: typeof ApiPublicKashierWebhookRoute
   ApiPublicRefVisitRoute: typeof ApiPublicRefVisitRoute
   ApiPublicRemindersTickRoute: typeof ApiPublicRemindersTickRoute
@@ -1549,6 +2048,83 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdvisorsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ai-agent-for-agencies': {
+      id: '/ai-agent-for-agencies'
+      path: '/ai-agent-for-agencies'
+      fullPath: '/ai-agent-for-agencies'
+      preLoaderRoute: typeof AiAgentForAgenciesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-agent-for-ecommerce': {
+      id: '/ai-agent-for-ecommerce'
+      path: '/ai-agent-for-ecommerce'
+      fullPath: '/ai-agent-for-ecommerce'
+      preLoaderRoute: typeof AiAgentForEcommerceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-agent-for-marketing': {
+      id: '/ai-agent-for-marketing'
+      path: '/ai-agent-for-marketing'
+      fullPath: '/ai-agent-for-marketing'
+      preLoaderRoute: typeof AiAgentForMarketingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-agent-for-small-business': {
+      id: '/ai-agent-for-small-business'
+      path: '/ai-agent-for-small-business'
+      fullPath: '/ai-agent-for-small-business'
+      preLoaderRoute: typeof AiAgentForSmallBusinessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-agent-team': {
+      id: '/ai-agent-team'
+      path: '/ai-agent-team'
+      fullPath: '/ai-agent-team'
+      preLoaderRoute: typeof AiAgentTeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-assistant-for-content-creators': {
+      id: '/ai-assistant-for-content-creators'
+      path: '/ai-assistant-for-content-creators'
+      fullPath: '/ai-assistant-for-content-creators'
+      preLoaderRoute: typeof AiAssistantForContentCreatorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-assistant-for-freelancers': {
+      id: '/ai-assistant-for-freelancers'
+      path: '/ai-assistant-for-freelancers'
+      fullPath: '/ai-assistant-for-freelancers'
+      preLoaderRoute: typeof AiAssistantForFreelancersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-assistant-that-does-tasks': {
+      id: '/ai-assistant-that-does-tasks'
+      path: '/ai-assistant-that-does-tasks'
+      fullPath: '/ai-assistant-that-does-tasks'
+      preLoaderRoute: typeof AiAssistantThatDoesTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-team-for-solopreneurs': {
+      id: '/ai-team-for-solopreneurs'
+      path: '/ai-team-for-solopreneurs'
+      fullPath: '/ai-team-for-solopreneurs'
+      preLoaderRoute: typeof AiTeamForSolopreneursRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/appsumo': {
+      id: '/appsumo'
+      path: '/appsumo'
+      fullPath: '/appsumo'
+      preLoaderRoute: typeof AppsumoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ceyo-vs-chatgpt': {
+      id: '/ceyo-vs-chatgpt'
+      path: '/ceyo-vs-chatgpt'
+      fullPath: '/ceyo-vs-chatgpt'
+      preLoaderRoute: typeof CeyoVsChatgptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/connected': {
       id: '/connected'
       path: '/connected'
@@ -1561,6 +2137,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/control': {
+      id: '/control'
+      path: '/control'
+      fullPath: '/control'
+      preLoaderRoute: typeof ControlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cookies': {
@@ -1584,6 +2167,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevelopersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/free-ai-agent': {
+      id: '/free-ai-agent'
+      path: '/free-ai-agent'
+      fullPath: '/free-ai-agent'
+      preLoaderRoute: typeof FreeAiAgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/link': {
+      id: '/link'
+      path: '/link'
+      fullPath: '/link'
+      preLoaderRoute: typeof LinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/news': {
       id: '/news'
       path: '/news'
@@ -1603,6 +2200,20 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refund': {
+      id: '/refund'
+      path: '/refund'
+      fullPath: '/refund'
+      preLoaderRoute: typeof RefundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refund-policy': {
+      id: '/refund-policy'
+      path: '/refund-policy'
+      fullPath: '/refund-policy'
+      preLoaderRoute: typeof RefundPolicyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/research': {
@@ -1647,11 +2258,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TelegramPayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/templates': {
+      id: '/templates'
+      path: '/templates'
+      fullPath: '/templates'
+      preLoaderRoute: typeof TemplatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/terms': {
       id: '/terms'
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/voice-ai-assistant': {
+      id: '/voice-ai-assistant'
+      path: '/voice-ai-assistant'
+      fullPath: '/voice-ai-assistant'
+      preLoaderRoute: typeof VoiceAiAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/welcome': {
@@ -1801,6 +2426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMorningRecordAudioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/parse-document': {
+      id: '/api/parse-document'
+      path: '/api/parse-document'
+      fullPath: '/api/parse-document'
+      preLoaderRoute: typeof ApiParseDocumentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/people-bot': {
       id: '/api/people-bot'
       path: '/api/people-bot'
@@ -1834,6 +2466,13 @@ declare module '@tanstack/react-router' {
       path: '/api/render-pdf'
       fullPath: '/api/render-pdf'
       preLoaderRoute: typeof ApiRenderPdfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/tradeable-assets': {
+      id: '/api/tradeable-assets'
+      path: '/api/tradeable-assets'
+      fullPath: '/api/tradeable-assets'
+      preLoaderRoute: typeof ApiTradeableAssetsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/transcribe': {
@@ -1892,11 +2531,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ArCountryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ar/ai-agent-for-agencies': {
+      id: '/ar/ai-agent-for-agencies'
+      path: '/ar/ai-agent-for-agencies'
+      fullPath: '/ar/ai-agent-for-agencies'
+      preLoaderRoute: typeof ArAiAgentForAgenciesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ar/ai-agent-for-ecommerce': {
+      id: '/ar/ai-agent-for-ecommerce'
+      path: '/ar/ai-agent-for-ecommerce'
+      fullPath: '/ar/ai-agent-for-ecommerce'
+      preLoaderRoute: typeof ArAiAgentForEcommerceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ar/ai-agent-for-small-business': {
+      id: '/ar/ai-agent-for-small-business'
+      path: '/ar/ai-agent-for-small-business'
+      fullPath: '/ar/ai-agent-for-small-business'
+      preLoaderRoute: typeof ArAiAgentForSmallBusinessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ar/ai-agent-team': {
+      id: '/ar/ai-agent-team'
+      path: '/ar/ai-agent-team'
+      fullPath: '/ar/ai-agent-team'
+      preLoaderRoute: typeof ArAiAgentTeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ar/ai-assistant-for-content-creators': {
+      id: '/ar/ai-assistant-for-content-creators'
+      path: '/ar/ai-assistant-for-content-creators'
+      fullPath: '/ar/ai-assistant-for-content-creators'
+      preLoaderRoute: typeof ArAiAssistantForContentCreatorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ar/free-ai-agent': {
+      id: '/ar/free-ai-agent'
+      path: '/ar/free-ai-agent'
+      fullPath: '/ar/free-ai-agent'
+      preLoaderRoute: typeof ArFreeAiAgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/native-return': {
       id: '/auth/native-return'
       path: '/auth/native-return'
       fullPath: '/auth/native-return'
       preLoaderRoute: typeof AuthNativeReturnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/shodi': {
+      id: '/auth/shodi'
+      path: '/auth/shodi'
+      fullPath: '/auth/shodi'
+      preLoaderRoute: typeof AuthShodiRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/compare/': {
@@ -2088,6 +2776,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/contest/state': {
+      id: '/api/contest/state'
+      path: '/api/contest/state'
+      fullPath: '/api/contest/state'
+      preLoaderRoute: typeof ApiContestStateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/control/approve': {
+      id: '/api/control/approve'
+      path: '/api/control/approve'
+      fullPath: '/api/control/approve'
+      preLoaderRoute: typeof ApiControlApproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/control/commands': {
+      id: '/api/control/commands'
+      path: '/api/control/commands'
+      fullPath: '/api/control/commands'
+      preLoaderRoute: typeof ApiControlCommandsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/control/me': {
+      id: '/api/control/me'
+      path: '/api/control/me'
+      fullPath: '/api/control/me'
+      preLoaderRoute: typeof ApiControlMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/control/pair': {
+      id: '/api/control/pair'
+      path: '/api/control/pair'
+      fullPath: '/api/control/pair'
+      preLoaderRoute: typeof ApiControlPairRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/control/stream': {
+      id: '/api/control/stream'
+      path: '/api/control/stream'
+      fullPath: '/api/control/stream'
+      preLoaderRoute: typeof ApiControlStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cross/device-session': {
+      id: '/api/cross/device-session'
+      path: '/api/cross/device-session'
+      fullPath: '/api/cross/device-session'
+      preLoaderRoute: typeof ApiCrossDeviceSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cross/entitlement': {
+      id: '/api/cross/entitlement'
+      path: '/api/cross/entitlement'
+      fullPath: '/api/cross/entitlement'
+      preLoaderRoute: typeof ApiCrossEntitlementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cross/master': {
+      id: '/api/cross/master'
+      path: '/api/cross/master'
+      fullPath: '/api/cross/master'
+      preLoaderRoute: typeof ApiCrossMasterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cross/shodi-purchase': {
+      id: '/api/cross/shodi-purchase'
+      path: '/api/cross/shodi-purchase'
+      fullPath: '/api/cross/shodi-purchase'
+      preLoaderRoute: typeof ApiCrossShodiPurchaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/desktop/commands': {
       id: '/api/desktop/commands'
       path: '/api/desktop/commands'
@@ -2156,6 +2914,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/geo'
       fullPath: '/api/public/geo'
       preLoaderRoute: typeof ApiPublicGeoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/health': {
+      id: '/api/public/health'
+      path: '/api/public/health'
+      fullPath: '/api/public/health'
+      preLoaderRoute: typeof ApiPublicHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/kashier-webhook': {
@@ -2340,21 +3105,39 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   AboutRoute: AboutRoute,
   AdvisorsRoute: AdvisorsRoute,
+  AiAgentForAgenciesRoute: AiAgentForAgenciesRoute,
+  AiAgentForEcommerceRoute: AiAgentForEcommerceRoute,
+  AiAgentForMarketingRoute: AiAgentForMarketingRoute,
+  AiAgentForSmallBusinessRoute: AiAgentForSmallBusinessRoute,
+  AiAgentTeamRoute: AiAgentTeamRoute,
+  AiAssistantForContentCreatorsRoute: AiAssistantForContentCreatorsRoute,
+  AiAssistantForFreelancersRoute: AiAssistantForFreelancersRoute,
+  AiAssistantThatDoesTasksRoute: AiAssistantThatDoesTasksRoute,
+  AiTeamForSolopreneursRoute: AiTeamForSolopreneursRoute,
+  AppsumoRoute: AppsumoRoute,
+  CeyoVsChatgptRoute: CeyoVsChatgptRoute,
   ConnectedRoute: ConnectedRoute,
   ContactRoute: ContactRoute,
+  ControlRoute: ControlRoute,
   CookiesRoute: CookiesRoute,
   DeleteAccountRoute: DeleteAccountRoute,
   DevelopersRoute: DevelopersRoute,
+  FreeAiAgentRoute: FreeAiAgentRoute,
+  LinkRoute: LinkRoute,
   NewsRoute: NewsRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
+  RefundRoute: RefundRoute,
+  RefundPolicyRoute: RefundPolicyRoute,
   ResearchRoute: ResearchRoute,
   SecurityRoute: SecurityRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartupsRoute: StartupsRoute,
   SubscriptionTermsRoute: SubscriptionTermsRoute,
   TelegramPayRoute: TelegramPayRoute,
+  TemplatesRoute: TemplatesRoute,
   TermsRoute: TermsRoute,
+  VoiceAiAssistantRoute: VoiceAiAssistantRoute,
   WelcomeRoute: WelcomeRoute,
   ApiAnythingRoute: ApiAnythingRoute,
   ApiAtomTraceRoute: ApiAtomTraceRoute,
@@ -2376,11 +3159,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMarketNewsRoute: ApiMarketNewsRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiMorningRecordAudioRoute: ApiMorningRecordAudioRoute,
+  ApiParseDocumentRoute: ApiParseDocumentRoute,
   ApiPeopleBotRoute: ApiPeopleBotRoute,
   ApiPhoneRoute: ApiPhoneRoute,
   ApiQuickToolRoute: ApiQuickToolRoute,
   ApiReadUrlRoute: ApiReadUrlRoute,
   ApiRenderPdfRoute: ApiRenderPdfRoute,
+  ApiTradeableAssetsRoute: ApiTradeableAssetsRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiVideoCallRoute: ApiVideoCallRoute,
   ApiVoiceRoute: ApiVoiceRoute,
@@ -2388,7 +3173,14 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVoiceTurnRoute: ApiVoiceTurnRoute,
   ApiWebSearchRoute: ApiWebSearchRoute,
   ArCountryRoute: ArCountryRoute,
+  ArAiAgentForAgenciesRoute: ArAiAgentForAgenciesRoute,
+  ArAiAgentForEcommerceRoute: ArAiAgentForEcommerceRoute,
+  ArAiAgentForSmallBusinessRoute: ArAiAgentForSmallBusinessRoute,
+  ArAiAgentTeamRoute: ArAiAgentTeamRoute,
+  ArAiAssistantForContentCreatorsRoute: ArAiAssistantForContentCreatorsRoute,
+  ArFreeAiAgentRoute: ArFreeAiAgentRoute,
   AuthNativeReturnRoute: AuthNativeReturnRoute,
+  AuthShodiRoute: AuthShodiRoute,
   CompareToolRoute: CompareToolRoute,
   CountriesSlugRoute: CountriesSlugRoute,
   DeCountryRoute: DeCountryRoute,
@@ -2417,6 +3209,16 @@ const rootRouteChildren: RootRouteChildren = {
   TrIndexRoute: TrIndexRoute,
   ZhIndexRoute: ZhIndexRoute,
   ApiAgentSplatRoute: ApiAgentSplatRoute,
+  ApiContestStateRoute: ApiContestStateRoute,
+  ApiControlApproveRoute: ApiControlApproveRoute,
+  ApiControlCommandsRoute: ApiControlCommandsRoute,
+  ApiControlMeRoute: ApiControlMeRoute,
+  ApiControlPairRoute: ApiControlPairRoute,
+  ApiControlStreamRoute: ApiControlStreamRoute,
+  ApiCrossDeviceSessionRoute: ApiCrossDeviceSessionRoute,
+  ApiCrossEntitlementRoute: ApiCrossEntitlementRoute,
+  ApiCrossMasterRoute: ApiCrossMasterRoute,
+  ApiCrossShodiPurchaseRoute: ApiCrossShodiPurchaseRoute,
   ApiDesktopCommandsRoute: ApiDesktopCommandsRoute,
   ApiDesktopPairRoute: ApiDesktopPairRoute,
   ApiDesktopResultsRoute: ApiDesktopResultsRoute,
@@ -2427,6 +3229,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicConfigStatusRoute: ApiPublicConfigStatusRoute,
   ApiPublicFxRoute: ApiPublicFxRoute,
   ApiPublicGeoRoute: ApiPublicGeoRoute,
+  ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicKashierWebhookRoute: ApiPublicKashierWebhookRoute,
   ApiPublicRefVisitRoute: ApiPublicRefVisitRoute,
   ApiPublicRemindersTickRoute: ApiPublicRemindersTickRoute,

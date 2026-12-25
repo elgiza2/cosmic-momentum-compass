@@ -886,7 +886,7 @@ export function HubChat({
     setSheet(null);
   };
 
-  const placeholder = group ? `${ar ? "اسأل" : "Ask"} ${groupMembers.slice(0, 2).map((m) => m.name).join(", ")}${groupMembers.length > 2 ? ",..." : ""}` : ar ? `رسالة لـ ${title}` : `Message ${title}`;
+  const placeholder = group ? `${ar ? "اسأل" : "Ask"} ${groupMembers.slice(0, 2).map((m) => m.name).join(", ")}${groupMembers.length > 2 ? ", …" : ""}` : ar ? `اسأل ${title}` : `Ask ${title}`;
   const empty = bubbles.length === 0;
   const suggestions = group
     ? (ar ? ["جهزوا خطة الأسبوع مع بعض", "قسموا المهمة دي بينكم", "راجعوا شغلي وقولوا رأيكم", "لخصوا أهم حاجة النهارده"] : ["Plan this week together", "Split this task between you", "Review my work and tell me what you think", "Summarize what matters today"])

@@ -217,7 +217,7 @@ export default function OnboardingPage() {
             const { data: existing } = await supabase.from("messages").select("id")
               .eq("conversation_id", sessionId).contains("metadata", { onboarding_welcome: true } as never).limit(1);
             if (!existing?.length) {
-              const apps = integrations.filter((item) => picked.has(item.app));
+              const apps = [...picked].map((slug) => integrations.find((item) => item.app === slug)).filter((item): item is (typeof integrations)[number] => !!item);
               const welcome = buildWelcomeMessage(name, bot, apps);
               await supabase.from("messages").insert({
                 conversation_id: sessionId, user_id: uid, role: "assistant",

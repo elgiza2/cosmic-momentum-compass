@@ -43,7 +43,7 @@ const __firstVisitWelcome = (() => {
       localStorage.setItem("megsy_seen_welcome_v3", "1");
       return false;
     }
-    window.history.replaceState(window.history.state, "", "/welcome");
+    window.history.replaceState(window.history.state, "", "/welcome" + window.location.search + window.location.hash);
     return true;
   } catch {
     return false;

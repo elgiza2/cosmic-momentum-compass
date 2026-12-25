@@ -28,6 +28,7 @@ export function ConnectAppsCard({ apps, title, ar, onAuthorize }: { apps: Connec
   return (
     <div className="cx-card">
       {title && <div className="cx-card-title" dir="auto">{title}</div>}
+      {title === "Connect your apps" && <div className="cx-card-sub">{ar ? "اربط التطبيقات اللي اخترتها وأقدر أشتغل جواها ليك." : "Link the apps you picked and I can work inside them for you."}</div>}
       {apps.map((a, i) => {
         const item = findIntegration(a);
         return (
@@ -38,13 +39,14 @@ export function ConnectAppsCard({ apps, title, ar, onAuthorize }: { apps: Connec
               <small dir="auto">{a.description || (item as any).description || (ar ? "اربطه علشان البوت يقدر يستخدمه" : "Connect so your bot can use it")}</small>
             </span>
             {a.connected ? (
-              <span className="cx-app-done"><Check size={15} />{ar ? "متصل" : "Connected"}</span>
+              <span className="cx-app-done"><Check size={15} />{ar ? "متصل ✓" : "Connected ✓"}</span>
             ) : (
               <button type="button" className="cx-pill-btn" onClick={() => onAuthorize(a)}>{ar ? "ربط" : "Connect"}</button>
             )}
           </div>
         );
       })}
+      {apps.some((a) => !a.connected) && <button type="button" className="cx-connect-all" onClick={() => apps.filter((a) => !a.connected).forEach((a) => onAuthorize(a))}>{ar ? `ربط ${apps.filter((a) => !a.connected).length} تطبيق` : `Connect ${apps.filter((a) => !a.connected).length} apps`}</button>}
     </div>
   );
 }

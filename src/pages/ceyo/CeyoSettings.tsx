@@ -233,7 +233,7 @@ function Main({ nav }: { nav: Nav }) {
       <Group><Row label="Connect apps" sub="Search plugins" onClick={() => nav("/settings/apps")} /></Group>
       <Group title="Agent">
         <Row label={ar ? "صلاحيات الذكاء الاصطناعي" : "AI Permissions"} sub={ar ? "الإشعارات، جهات الاتصال، الموقع وصلاحيات الهاتف" : "Notifications, contacts, location & device access"} onClick={() => nav("/settings/permissions")} />
-        <Row label="Time Zone" value={tzOverride || tz} sub={tzOverride ? undefined : "Automatic — follows this device"} onClick={() => nav("/settings/timezone")} />
+        <Row label="Time zone" value={tzOverride || tz} sub={tzOverride ? undefined : "Automatic — follows this device"} onClick={() => nav("/settings/timezone")} />
         <Row label="Agent Computer" onClick={() => nav("/settings/computer")} />
         <Row label="Manage your devices" onClick={() => nav("/settings/devices")} />
         <Row label="Import Memory" onClick={() => nav("/settings/memory")} />
@@ -1302,7 +1302,7 @@ function Timezone({ nav }: { nav: Nav }) {
     toast.success(zone ? "Time zone saved" : "Time zone set to automatic");
   };
   return (
-    <Shell title="Time Zone" className="ceyo-timezone-screen" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
+    <Shell title="Time zone" className="ceyo-timezone-screen" back={() => backToPrevious(() => nav("/settings", { replace: true }))}>
       <div className="ceyo-bottom-search"><Search size={20} /><input aria-label="Search time zones" placeholder="Search time zones" value={filter} onChange={(event) => setFilter(event.target.value)} /></div>
       <Group>
         <Row label="Automatic" sub={deviceTz ? `Follows this device (${deviceTz})` : "Follows this device"} onClick={() => choose("")} right={selected === "" ? <Check size={18} /> : <span />} />
@@ -1377,7 +1377,7 @@ function Subscription({ nav }: { nav: Nav }) {
   };
   const cancelled = cancelState === "cancelled_at_period_end" || cancelState === "auto_charge_cancelled_unrecorded";
   return (
-    <Shell title="Subscription" back={() => backToPrevious(() => nav("/settings", { replace: true }))} className="ceyo-subscription-settings">
+    <Shell title="Manage subscription" back={() => backToPrevious(() => nav("/settings", { replace: true }))} className="ceyo-subscription-settings">
       <section className="ceyo-subscription-overview">
         <span className="ceyo-subscription-label">Current plan</span>
         {usage.isPending ? <p role="status">Loading your plan…</p> : usage.isError ? <p role="alert">Could not load your current plan.</p> : <><h2>{plan === "free" ? "Free" : `Ceyo ${plan.charAt(0).toUpperCase() + plan.slice(1)}`}</h2><span className="ceyo-subscription-status">{data?.isPaid ? (cancelled ? (ar ? `ملغي — شغال لحد ${periodEnd ?? "نهاية الفترة"}` : `Cancelled — active until ${periodEnd ?? "period end"}`) : "Active subscription") : "Free plan"}{data?.isPaid && periodEnd && !cancelled ? ` · ${ar ? "الفترة الحالية بتخلص" : "current period ends"} ${periodEnd}` : ""}</span></>}

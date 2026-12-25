@@ -81,6 +81,7 @@
     "@tanstack/router-plugin": "1.168.43",
     "@ton/crypto": "^3.3.0",
     "@ton/ton": "^16.3.0",
+    "@tonconnect/ui": "^6.2.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

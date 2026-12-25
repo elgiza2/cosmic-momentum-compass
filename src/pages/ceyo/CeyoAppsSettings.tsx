@@ -367,7 +367,7 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
 
   const searching = !!q || tab === "connected";
   return <div className="cn-page">
-    {head("Connectors", () => backToPrevious(() => nav("/settings", { replace: true })))}
+    {head("Connect apps", () => backToPrevious(() => nav("/settings", { replace: true })))}
     <div className="cn-scroll" ref={scrollRef} onScroll={(e) => { homeScrollRef.current = e.currentTarget.scrollTop; }}>
       {searchBox}
       <div className="cn-segment" role="tablist" aria-label="Connector filter">
