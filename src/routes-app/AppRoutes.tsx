@@ -24,7 +24,13 @@ import {
 } from "./lazyPages";
 
 const OnboardingPage = lazy(() => import("@/pages/onboarding/OnboardingPage"));
-const WelcomeGate = lazy(() => import("@/pages/agent/hub/WelcomeGate").then((m) => ({ default: m.WelcomeGate })));
+// In-SPA /welcome is the same approved first-open gate as the TanStack
+// /welcome route (src/routes/welcome.tsx) — one shared component, so a
+// signed-in user goes home/to their plan, a returning guest (v3 seen)
+// goes to /auth?mode=signup with plan/interval/ref preserved, and a
+// first-visit guest sees the first-open slides. The old WelcomeGate /
+// WelcomeTour are no longer routed here.
+const FirstOpenGate = lazy(() => import("@/pages/welcome/FirstOpenGate").then((m) => ({ default: m.FirstOpenGate })));
 const CeyoAppsSettings = lazy(() => import("@/pages/ceyo/CeyoAppsSettings"));
 const CeyoSettings = lazy(() => import("@/pages/ceyo/CeyoSettings"));
 const GiftCardsPage = lazy(() => import("@/pages/ceyo/GiftCardsPage"));
@@ -57,7 +63,7 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
     <Route path="/computer" element={<ComputerPage />} />
     <Route path="/index" element={guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
     <Route path="/g/:username" element={guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
-    <Route path="/welcome" element={<WelcomeGate />} />
+    <Route path="/welcome" element={<FirstOpenGate />} />
     <Route path="/landing" element={<Navigate to="/auth?mode=signup" replace />} />
     <Route path="/onboarding" element={guard(<OnboardingPage />)} />
 
