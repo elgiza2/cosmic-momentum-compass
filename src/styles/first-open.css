@@ -1,0 +1,212 @@
+/* First-open onboarding (approved preview 2026-12-25) — signed-out only.
+   Ported 1:1 from the approved HTML preview; classes are fo- prefixed so
+   nothing leaks into the rest of the app. No three-dot menu anywhere. */
+
+.fo-root {
+  --fo-bg: #fcfcfc;
+  --fo-ink: #111;
+  --fo-muted: #85858b;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  background: var(--fo-bg);
+  color: var(--fo-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  overflow: hidden;
+  transition: background-color 0.55s ease, color 0.55s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Last slide: full-screen saturated background follows the bot. */
+.fo-root[data-theme="t0"] { background: #ff5a1f; color: #fff; }
+.fo-root[data-theme="t1"] { background: #ffd60a; color: #141414; }
+.fo-root[data-theme="t2"] { background: #5b21b6; color: #fff; }
+
+.fo-phone {
+  position: relative;
+  width: min(480px, 100vw);
+  height: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.fo-phone *, .fo-phone *::before, .fo-phone *::after { box-sizing: border-box; }
+.fo-phone button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+
+.fo-screen {
+  position: absolute;
+  inset: 0;
+  padding: calc(18px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(34px);
+  transition: opacity 0.42s, transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fo-screen.active { opacity: 1; pointer-events: auto; transform: none; }
+.fo-screen.before { transform: translateX(-34px); }
+
+.fo-top { height: 52px; display: flex; align-items: flex-start; justify-content: space-between; position: relative; z-index: 5; }
+.fo-circle {
+  width: 46px; height: 46px; border-radius: 50%; background: #fff;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.09);
+  display: grid; place-items: center; font-size: 25px; line-height: 1;
+  transition: transform 0.18s, opacity 0.2s;
+}
+.fo-circle:active { transform: scale(0.93); }
+.fo-circle.hidden { opacity: 0; pointer-events: none; }
+.fo-screen-last .fo-circle { box-shadow: none; color: #141414; }
+
+.fo-h1 { font-size: 31px; line-height: 1.16; letter-spacing: -0.035em; font-weight: 650; text-align: center; margin: 28px 8px 0; }
+
+.fo-cta {
+  width: 100%; height: 58px; border-radius: 999px; background: #191919; color: #fff;
+  font-size: 17px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
+  transition: opacity 0.25s, transform 0.25s, background-color 0.55s ease, color 0.55s ease;
+  position: relative; z-index: 2; flex: none;
+}
+.fo-cta:active { transform: scale(0.985); }
+.fo-screen-last .fo-cta { background: #fff; color: #141414; box-shadow: none; }
+.fo-root[data-theme="t1"] .fo-screen-last .fo-cta { background: #141414; color: #fff; }
+.fo-meet-continue { opacity: 0; transform: translateY(14px); pointer-events: none; }
+.fo-meet-continue.show { opacity: 1; transform: none; pointer-events: auto; }
+
+.fo-dots { display: flex; justify-content: center; gap: 7px; margin: 0 0 22px; position: relative; z-index: 2; flex: none; }
+.fo-dots i { width: 7px; height: 7px; border-radius: 50%; background: #d8d8d8; transition: 0.3s; }
+.fo-dots i.on { background: #222; transform: scale(1.15); }
+.fo-screen-last .fo-dots i { background: rgba(255, 255, 255, 0.45); }
+.fo-screen-last .fo-dots i.on { background: #fff; }
+.fo-root[data-theme="t1"] .fo-screen-last .fo-dots i { background: rgba(0, 0, 0, 0.22); }
+.fo-root[data-theme="t1"] .fo-screen-last .fo-dots i.on { background: #141414; }
+
+/* Character (Ceyo blob / drop / oval) */
+.fo-character {
+  width: 190px; height: 170px; margin: auto; position: relative;
+  animation: fo-bob 3.4s ease-in-out infinite; transform-origin: 50% 88%;
+}
+.fo-character svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.13)); display: block; }
+.fo-eye { transform-origin: center; animation: fo-blink 4.6s infinite; }
+.fo-eye-r { animation-delay: 0.04s; }
+.fo-mouth { transform-origin: center; animation: fo-smile 4.6s ease-in-out infinite; }
+@keyframes fo-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  35% { transform: translateY(-8px) scale(0.99, 1.025); }
+  58% { transform: translateY(2px) scale(1.025, 0.975); }
+}
+@keyframes fo-blink {
+  0%, 43%, 49%, 100% { transform: scaleY(1); }
+  46% { transform: scaleY(0.12); }
+  72% { transform: scaleY(0.72); }
+  76% { transform: scaleY(1); }
+}
+@keyframes fo-smile {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(1px) scale(1.08); }
+}
+
+.fo-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 8px; min-height: 0; }
+
+/* Slide 1 — typing composer demo */
+.fo-composer {
+  height: 58px; border: 1px solid #e5e5e5; background: #fff; border-radius: 999px;
+  display: flex; align-items: center; gap: 10px; padding: 6px 7px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.07); margin: 8px 0 34px; flex: none;
+}
+.fo-plus {
+  width: 42px; height: 42px; border-radius: 50%; background: #f1f1f1;
+  display: grid; place-items: center; font-size: 25px; font-weight: 300; flex: none; color: #111;
+}
+.fo-typed { font-size: 14.8px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; flex: 1; min-width: 0; color: #111; }
+.fo-cursor { display: inline-block; width: 2px; height: 20px; background: #222; vertical-align: -4px; margin-left: 2px; animation: fo-cursor 0.8s steps(1) infinite; }
+@keyframes fo-cursor { 50% { opacity: 0; } }
+.fo-send {
+  width: 44px; height: 44px; border-radius: 50%; background: #111; color: #fff;
+  display: grid; place-items: center; font-size: 21px; flex: none;
+  transform: scale(0.75); opacity: 0.35; transition: 0.35s;
+}
+.fo-send.ready { transform: scale(1); opacity: 1; }
+
+/* Slide 2 — its own computer */
+.fo-computer { position: relative; height: 310px; margin: auto 0; width: 100%; flex: none; }
+.fo-laptop {
+  position: absolute; left: 2%; right: 2%; top: 28px; height: 235px; border-radius: 18px;
+  background: linear-gradient(145deg, #d7d7d7, #a9a9a9 55%, #c9c9c9);
+  box-shadow: 0 28px 50px rgba(0, 0, 0, 0.18); overflow: hidden;
+}
+.fo-laptop::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.34) 48%, transparent 68%);
+  animation: fo-shine 4s ease-in-out infinite;
+}
+@keyframes fo-shine { 0%, 100% { transform: translateX(-55%); } 50% { transform: translateX(55%); } }
+.fo-window { position: absolute; background: #f7f7f7; border-radius: 9px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); padding: 28px 16px 16px; }
+.fo-window::before {
+  content: "● ● ●"; position: absolute; top: 7px; left: 11px; font-size: 10px;
+  letter-spacing: 3px; color: #ff5f57; text-shadow: 14px 0 #febc2e, 28px 0 #28c840;
+}
+.fo-win-a { left: 28px; top: 48px; width: 245px; height: 150px; animation: fo-win-float 5s ease-in-out infinite; }
+.fo-win-b { left: 98px; top: 88px; width: 262px; height: 155px; animation: fo-win-float 5s 0.7s ease-in-out infinite; }
+@keyframes fo-win-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.fo-skeleton { height: 13px; border-radius: 4px; background: #e2e2e2; margin: 0 0 11px; }
+.fo-skeleton.short { width: 58%; }
+.fo-skeleton.block { height: 42px; background: #dedede; margin-top: 16px; }
+.fo-cursor-bot {
+  position: absolute; right: 18px; top: 150px; width: 76px; height: 68px; z-index: 3;
+  animation: fo-cursor-move 4.8s ease-in-out infinite; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.18));
+}
+.fo-cursor-bot svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.fo-pointer {
+  position: absolute; right: 82px; top: 142px; width: 0; height: 0;
+  border-left: 15px solid #00a99a; border-top: 8px solid transparent; border-bottom: 8px solid transparent;
+  transform: rotate(38deg); z-index: 4; animation: fo-cursor-move 4.8s ease-in-out infinite;
+}
+@keyframes fo-cursor-move {
+  0%, 100% { transform: translate(0, 0) rotate(-3deg); }
+  35% { transform: translate(-42px, -28px) rotate(3deg); }
+  65% { transform: translate(-8px, 18px) rotate(-2deg); }
+}
+
+/* Slide 3 — bots change shape, background follows, 3 texts */
+.fo-last-title, .fo-last-sub { position: relative; z-index: 2; transition: opacity 0.3s ease, transform 0.3s ease; }
+.fo-last-title { font-size: 33px; margin-top: 34px; }
+.fo-last-title.swap, .fo-last-sub.swap { opacity: 0; transform: translateY(12px); }
+.fo-last-sub { text-align: center; color: inherit; opacity: 0.85; font-size: 16.5px; line-height: 1.5; margin: 14px 26px 0; min-height: 50px; }
+.fo-last-stage { align-items: center; background: none; }
+.fo-last-bot {
+  width: 232px; height: 204px; margin: 0; z-index: 2; background: none;
+  animation: fo-last-bob 3.2s ease-in-out infinite;
+}
+/* Bot sits directly on the saturated background: no backdrop, halo or shadow. */
+.fo-last-bot svg { filter: none; background: none; }
+.fo-last-bot.leaving { animation: fo-last-leave 0.34s cubic-bezier(0.55, 0, 0.85, 0.36) forwards; }
+.fo-last-bot.entering { animation: fo-last-enter 0.62s cubic-bezier(0.22, 1.35, 0.36, 1) forwards; }
+@keyframes fo-last-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  38% { transform: translateY(-10px) scale(0.99, 1.025); }
+  62% { transform: translateY(2px) scale(1.025, 0.975); }
+}
+@keyframes fo-last-leave {
+  0% { transform: translateY(0) scale(1, 1) rotate(0); opacity: 1; }
+  55% { transform: translateY(8px) scale(1.08, 0.86) rotate(-2deg); opacity: 1; }
+  100% { transform: translateY(-16px) scale(0.55, 1.12) rotate(4deg); opacity: 0; }
+}
+@keyframes fo-last-enter {
+  0% { transform: translateY(-26px) scale(0.55, 1.14) rotate(-4deg); opacity: 0; }
+  55% { transform: translateY(6px) scale(1.07, 0.9) rotate(1deg); opacity: 1; }
+  78% { transform: translateY(-4px) scale(0.98, 1.03); }
+  100% { transform: translateY(0) scale(1, 1); opacity: 1; }
+}
+
+@media (max-height: 740px) {
+  .fo-h1 { font-size: 27px; margin-top: 16px; }
+  .fo-character { width: 150px; height: 134px; }
+  .fo-computer { height: 250px; }
+  .fo-laptop { height: 190px; }
+  .fo-last-bot { width: 190px; height: 168px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fo-root *, .fo-root *::before, .fo-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

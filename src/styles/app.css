@@ -37,3 +37,9 @@
 
 @import "./smooth.css";
 @import "./a11y-ux-fixes.css";
+
+/* Grok Bot home/create/profile layer (approved v29, 2026-12-25) — last so it
+   wins over the legacy hub sheets above. Scoped to .hub-home/.gx-create/
+   .pp-new-group/.cx-sub; bottom bar, subscription star, three-dots menu and
+   delete dialogs are explicitly excluded inside the sheet. */
+@import "./grok-bot.css";
