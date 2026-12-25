@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { askConfirm } from "@/components/common/CeyoConfirm";
 import {
   ArrowUpRight, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleHelp, Contrast, Copy, CreditCard,
-  Gift, KeyRound, Lightbulb, Link2, Moon, Bot, Monitor, Share2, Globe, Plug, CalendarClock, Phone as PhoneIcon, PhoneIncoming, PhoneOutgoing, Plus, Search, Smartphone, Star, Sun, Trash2, User, Vault, WalletCards, X,
+  Gift, KeyRound, Rocket, Lightbulb, Link2, Moon, Bot, Monitor, Share2, Globe, Plug, CalendarClock, Phone as PhoneIcon, PhoneIncoming, PhoneOutgoing, Plus, Search, Smartphone, Star, Sun, Trash2, User, Vault, WalletCards, X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/legacyClient";
 import { useUsage } from "@/hooks/useUsage";
@@ -37,7 +37,7 @@ import { blockedMessage, usageMessageText } from "@/lib/ceyo/usage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isPlayApp } from "@/lib/native/playBilling";
 import { formatLocalPrice } from "@/lib/payments/localPrices";
-import { BROWSER_MINUTE_LIMITS, dailyTokenLimitForPlan, INTRO_LADDER_USD, priceOf } from "@/lib/payments/plans";
+import { BROWSER_MINUTE_LIMITS, dailyTokenLimitForPlan, priceOf } from "@/lib/payments/plans";
 import "@/styles/gift-cards.css";
 import { Desktop as PhDesktop, UsersThree as PhUsersThree, Globe as PhGlobe, Plugs as PhPlugs, PhoneCall as PhPhoneCall, MoonStars as PhMoonStars, CaretLeft as PhCaretLeft, Lightning as PhLightning } from "@phosphor-icons/react";
 import { readSetting, saveSetting } from "./settingsStorage";
@@ -71,8 +71,10 @@ function Shell({ title, back, children, action, className = "" }: { title: strin
 // on the time-zone page) was pure main-thread cost on each navigation.
 const ROW_CLASS = buttonVariants({ variant: "ghost", className: "ceyo-row" });
 
-function Row({ icon, label, value, onClick, danger, right, sub, checked, disabled }: {
+function Row({ icon, iconTone, label, value, onClick, danger, right, sub, checked, disabled }: {
   icon?: ReactNode;
+  // v29: rows are text-only; only gift/trash/add/rocket keep a leading icon.
+  iconTone?: "gift" | "trash" | "add" | "rocket";
   label: string;
   value?: string;
   onClick?: () => void;
@@ -92,7 +94,7 @@ function Row({ icon, label, value, onClick, danger, right, sub, checked, disable
       aria-pressed={checked}
       tabIndex={onClick ? 0 : -1}
     >
-      {icon && <span className="ceyo-row-icon">{icon}</span>}
+      {icon && <span className="ceyo-row-icon" data-tone={iconTone}>{icon}</span>}
       <span className="ceyo-row-label"><strong>{label}</strong>{sub && <small>{sub}</small>}</span>
       {value && <span className="ceyo-row-value">{value}</span>}
       {right ?? (onClick && !danger ? <ChevronRight size={17} className="ceyo-row-chev" /> : null)}
@@ -224,6 +226,7 @@ function Main({ nav }: { nav: Nav }) {
         <Row label="Vault" sub="Saved labels and contact info on this device" onClick={() => nav("/settings/vault")} />
       </Group>
       <Group>
+        <Row icon={<Gift size={20} />} iconTone="gift" label="Gift cards" sub="Send Ceyo to a friend" onClick={() => nav("/settings/gift-cards")} />
         <Row label={ar ? "اربح" : "Earn"} sub={ar ? "اكسب 50٪ من اشتراكات أصحابك" : "Earn 50% of friends' subscriptions"} onClick={() => nav("/settings/referrals")} />
         <Row label={ar ? "احصل على اشتراك مجاني" : "Get a free subscription"} sub={ar ? "5 إحالات = شهر Plus مجانًا" : "5 referrals = a free Plus month"} onClick={() => nav("/settings/free-subscription")} />
       </Group>
@@ -328,10 +331,10 @@ function Account({ nav }: { nav: Nav }) {
       </Group>
       <Group title="Switch Account">
         <Row label={me.email || "—"} right={<Check size={18} />} />
-        <Row icon={<Plus size={20} />} label="Add Account" onClick={() => void addAccount()} right={<span />} />
+        <Row icon={<Plus size={20} />} iconTone="add" label="Add Account" onClick={() => void addAccount()} right={<span />} />
       </Group>
       <Group><Row label="Sign Out" danger onClick={() => void signOut(nav)} /></Group>
-      <Group><Row icon={<Trash2 size={19} />} label="Delete Account" danger onClick={() => nav("/settings/delete-account")} /></Group>
+      <Group><Row icon={<Trash2 size={19} />} iconTone="trash" label="Delete Account" danger onClick={() => nav("/settings/delete-account")} /></Group>
       <p className="ceyo-note">Permanently deletes your Ceyo account. This can't be undone.</p>
     </Shell>
   );
@@ -369,6 +372,7 @@ function Usage({ nav }: { nav: Nav }) {
       {paid ? (
         <button type="button" className="zu-manage" onClick={() => nav("/settings/subscription")}>{ar ? "إدارة الاشتراك" : "Manage subscription"}</button>
       ) : <>
+        <button type="button" className="zu-upgrade-row" onClick={() => nav("/settings/plans")}><Rocket size={20} className="zu-upgrade-rocket" /><span>Upgrade</span><ChevronRight size={17} className="ceyo-row-chev" /></button>
         <div className="zu-pitch"><h2>{ar ? "افتح أقوى ما في Ceyo" : "Unlock the best of Ceyo"}</h2><p>{ar ? "اشترك عشان تضيف بوتات أكتر" : "Subscribe to add more bots"}</p></div>
         <div className="zu-offer">
           <ul>{perks.map((f) => <li key={f.en}>{ar ? f.ar : f.en}</li>)}</ul>
@@ -513,7 +517,7 @@ function Plans({ nav }: { nav: Nav }) {
   // Monthly intro ladder ($1/$2/$6, then the regular price from month
   // four). The current step and its USD price come from the server quote
   // when available; otherwise the published ladder text is the fallback.
-  const ladderUsd = localPrices.ladderUsd?.length === 3 ? localPrices.ladderUsd : [...INTRO_LADDER_USD];
+  const ladderUsd = localPrices.ladderUsd?.length === 3 ? localPrices.ladderUsd : [1, 2, 6];
   const introStep = !yearly && localPrices.introEligible ? Math.min(3, Math.max(1, localPrices.introStep ?? 1)) : null;
   const introUsd = localPrices.introUsd ?? (introStep ? ladderUsd[introStep - 1] : null);
   const per = yearly ? (ar ? "/سنة" : "/yr") : (ar ? "/شهر" : "/mo");
@@ -562,7 +566,7 @@ function Plans({ nav }: { nav: Nav }) {
         >
           <div className="paywall-card-body" key={p.id} data-slide={slide}>
           <div className="paywall-card-head">
-            <p className="paywall-price paywall-price-stacked" dir="auto">{introStep && regularMonthly !== shownPrice && <span className="paywall-price-was"><s aria-label={ar ? `السعر قبل الخصم ${regularMonthly}` : `Regular price ${regularMonthly}`}>{regularMonthly}</s>{localPrices.discountPercent > 0 && <em className="paywall-discount" dir="ltr">-{localPrices.discountPercent}%</em>}</span>}<span className="paywall-price-main"><strong>{shownPrice}</strong><span className="paywall-price-per">{per}</span></span></p>
+            <p className="paywall-price paywall-price-stacked" dir="auto">{introStep && localPrices.discountPercent > 0 && <span className="paywall-price-was"><s aria-label={ar ? `السعر قبل الخصم ${regularMonthly}` : `Regular price ${regularMonthly}`}>{regularMonthly}</s><em className="paywall-discount" dir="ltr">-{localPrices.discountPercent}%</em></span>}<span className="paywall-price-main"><strong>{shownPrice}</strong><span className="paywall-price-per">{per}</span></span></p>
             <span className="paywall-usage" aria-label={PLAN_USAGE[p.id] === 1 ? (ar ? "الاستخدام الأساسي" : "Standard usage") : (ar ? `استخدام ${PLAN_USAGE[p.id]} أضعاف Plus` : `${PLAN_USAGE[p.id]} times the usage of Plus`)}>
               <PhLightning weight="fill" aria-hidden className="paywall-usage-bolt" />
               <span className="paywall-usage-x" dir="ltr">x{PLAN_USAGE[p.id]}</span>
@@ -582,9 +586,6 @@ function Plans({ nav }: { nav: Nav }) {
         </section>
         <footer className="paywall-foot">
           {localPrices.error && <button type="button" className="paywall-link" onClick={localPrices.retry}>{ar ? "تعذر تحميل السعر · إعادة المحاولة" : "Price unavailable · Retry"}</button>}
-          {!yearly && <p className="paywall-fine" dir="auto">{ar
-            ? `الباقات الشهرية تبدأ بـ${ladderUsd[0]} دولار في الشهر الأول، و${ladderUsd[1]} دولار في الثاني، و${ladderUsd[2]} دولار في الثالث، ومن الشهر الرابع ${regularMonthly}/شهر${localPrices.currency === "EGP" ? "؛ والدفع بما يعادل خطوة الشهر الحالي بالجنيه وبيظهر قبل الدفع" : ""}.`
-            : `Monthly plans start at $${ladderUsd[0]} for month one, $${ladderUsd[1]} for month two and $${ladderUsd[2]} for month three, then ${regularMonthly}/month from month four${localPrices.currency === "EGP" ? "; web checkout charges the EGP equivalent of the current step, shown before you pay" : ""}.`}{introStep && introUsd !== null ? (ar ? ` شهرك الحالي بـ${introUsd} دولار.` : ` Your current month is $${introUsd}.`) : ""}</p>}
           <p className="paywall-fine" dir="auto">
             {ar ? `${shownPrice}${per}. الغِ في أي وقت.` : `${shownPrice}${per}. Cancel anytime.`}
             {wantYearly && !hasYearly && (ar ? ` باقة ${p.name} شهري بس حاليًا.` : ` ${p.name} is monthly only for now.`)}
@@ -761,7 +762,7 @@ function Devices({ nav }: { nav: Nav }) {
             <div className="ceyo-device-copy"><strong>{deviceLabel(session.user_agent)}</strong><span>{session.is_current ? "This device" : "Signed in"}</span><small>{session.last_active_at ? <>Last refreshed <span dir="ltr">{new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(session.last_active_at))}</span></> : "Last refresh unavailable"}</small></div>
           </article>) : <p className="st-empty">No active sessions found.</p>}
         </Group>
-        <Group><Row icon={<ArrowUpRight size={22} />} label={busy ? "Signing out…" : "Sign out of other devices"} danger disabled={busy || !q.data.some((session) => !session.is_current)} onClick={() => void signOutOthers()} /></Group>
+        <Group><Row label={busy ? "Signing out…" : "Sign out of other devices"} danger disabled={busy || !q.data.some((session) => !session.is_current)} onClick={() => void signOutOthers()} /></Group>
         <details className="ceyo-device-security"><summary>Session security<ChevronDown size={16} /></summary><p>Your current device stays signed in. Other devices cannot renew their sessions; an existing access token may remain valid until it expires.</p></details>
       </>}
     </Shell>
@@ -1382,11 +1383,11 @@ function Subscription({ nav }: { nav: Nav }) {
         {usage.isPending ? <p role="status">Loading your plan…</p> : usage.isError ? <p role="alert">Could not load your current plan.</p> : <><h2>{plan === "free" ? "Free" : `Ceyo ${plan.charAt(0).toUpperCase() + plan.slice(1)}`}</h2><span className="ceyo-subscription-status">{data?.isPaid ? (cancelled ? (ar ? `ملغي — شغال لحد ${periodEnd ?? "نهاية الفترة"}` : `Cancelled — active until ${periodEnd ?? "period end"}`) : "Active subscription") : "Free plan"}{data?.isPaid && periodEnd && !cancelled ? ` · ${ar ? "الفترة الحالية بتخلص" : "current period ends"} ${periodEnd}` : ""}</span></>}
         <Button variant="secondary" className="ceyo-subscription-primary" onClick={() => nav("/settings/plans")}>{data?.isPaid ? "Manage plan" : "View plans"}<ChevronRight size={18} /></Button>
       </section>
-      {play ? <Group title="Billing"><Row icon={<CreditCard size={22} />} label="Manage in Google Play" sub="Payments and receipts" onClick={openBilling} right={<Ext />} /><Row icon={<X size={22} />} label="Cancel subscription" sub="Open Google Play" onClick={openBilling} right={<Ext />} /></Group>
+      {play ? <Group title="Billing"><Row label="Manage in Google Play" sub="Payments and receipts" onClick={openBilling} right={<Ext />} /><Row label="Cancel subscription" sub="Open Google Play" onClick={openBilling} right={<Ext />} /></Group>
         : data?.isPaid ? <Group title="Billing">
             {cancelled
-              ? <Row icon={<Check size={22} />} label={ar ? "الاشتراك ملغي" : "Subscription cancelled"} sub={periodEnd ? (ar ? `باقتك شغالة لحد ${periodEnd} ومش هيتجدد` : `Your plan stays active until ${periodEnd} and will not renew`) : (ar ? "مش هيتجدد الاشتراك" : "It will not renew")} right={<span />} />
-              : <Row icon={<X size={22} />} label={cancelBusy ? (ar ? "بنلغي…" : "Cancelling…") : (ar ? "إلغاء الاشتراك" : "Cancel subscription")} sub={ar ? "يوقف التجديد، والباقة تكمل لنهاية الفترة" : "Stops renewal; plan runs to the period end"} onClick={cancelBusy ? undefined : () => void cancelSubscription()} right={<ChevronRight size={18} />} />}
+              ? <Row label={ar ? "الاشتراك ملغي" : "Subscription cancelled"} sub={periodEnd ? (ar ? `باقتك شغالة لحد ${periodEnd} ومش هيتجدد` : `Your plan stays active until ${periodEnd} and will not renew`) : (ar ? "مش هيتجدد الاشتراك" : "It will not renew")} right={<span />} />
+              : <Row label={cancelBusy ? (ar ? "بنلغي…" : "Cancelling…") : (ar ? "إلغاء الاشتراك" : "Cancel subscription")} sub={ar ? "يوقف التجديد، والباقة تكمل لنهاية الفترة" : "Stops renewal; plan runs to the period end"} onClick={cancelBusy ? undefined : () => void cancelSubscription()} right={<ChevronRight size={18} />} />}
             {cancelState === "not_recorded" && <p className="ceyo-note" role="alert">{ar ? "معرفناش نسجل الإلغاء تلقائيًا دلوقتي. ابعتلنا على " : "We could not record the cancellation automatically just now. Email "}<a href="mailto:hello@ceyo.si?subject=Cancel%20my%20Ceyo%20subscription">hello@ceyo.si</a>{ar ? " وهنلغيه يدويًا — متدفعش تاني." : " and we will cancel it manually — do not pay again."}</p>}
           </Group>
         : null}
