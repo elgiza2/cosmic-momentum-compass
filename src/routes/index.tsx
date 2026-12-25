@@ -34,7 +34,7 @@ function Home() {
  */
 function StaticHomeSeo() {
   return (
-    <main style={{ minHeight: "100dvh", background: "#000000", color: "#fff", padding: "48px 24px", fontFamily: "system-ui, sans-serif" }}>
+    <main style={{ minHeight: "100dvh", background: "#fcfcfc", color: "#111111", padding: "48px 24px", fontFamily: "system-ui, sans-serif" }}>
       <h1>Ceyo — Personal AI Bots That Do Whole Projects</h1>
       <p>
         Ceyo gives you a team of personal AI bots working in a cloud workspace to research, code,
@@ -44,7 +44,7 @@ function StaticHomeSeo() {
       <p>
         Monthly plans are $1 for month one, $2 for month two and $6 for month three, then the
         regular price from month four: Plus $20, Pro $60, Ultra $120 a month. In Egypt, plans
-        are EGP 350/1,050/2,100 a month for Plus/Pro/Ultra from month four, with the intro months charged at the EGP equivalent. Cancel anytime.
+        start at EGP 350/month from month four. Cancel anytime.
       </p>
       <nav aria-label="Ceyo">
         <a href="/pricing">Pricing</a>{" · "}
@@ -66,15 +66,15 @@ function HomeRoute() {
 /** B5: a branded skeleton instead of a black screen while the app or landing chunk loads. */
 function BootSkeleton() {
   return (
-    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, padding: 24, background: "#000000", color: "#fff" }}>
+    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, padding: 24, background: "#fcfcfc", color: "#111111" }}>
       <style>{`@keyframes ceyo-boot-pulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }`}</style>
       <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: ".02em", animation: "ceyo-boot-pulse 1.6s ease-in-out infinite" }}>Ceyo</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "min(100%, 320px)" }}>
-        <div style={{ height: 14, borderRadius: 999, background: "#262626", animation: "ceyo-boot-pulse 1.6s ease-in-out infinite" }} />
-        <div style={{ height: 14, width: "72%", borderRadius: 999, background: "#262626", animation: "ceyo-boot-pulse 1.6s ease-in-out .2s infinite" }} />
-        <div style={{ height: 14, width: "88%", borderRadius: 999, background: "#262626", animation: "ceyo-boot-pulse 1.6s ease-in-out .4s infinite" }} />
+        <div style={{ height: 14, borderRadius: 999, background: "#e7e7e7", animation: "ceyo-boot-pulse 1.6s ease-in-out infinite" }} />
+        <div style={{ height: 14, width: "72%", borderRadius: 999, background: "#e7e7e7", animation: "ceyo-boot-pulse 1.6s ease-in-out .2s infinite" }} />
+        <div style={{ height: 14, width: "88%", borderRadius: 999, background: "#e7e7e7", animation: "ceyo-boot-pulse 1.6s ease-in-out .4s infinite" }} />
       </div>
-      <div style={{ fontSize: 13, color: "#a3a3a3" }}>One moment…</div>
+      <div style={{ fontSize: 13, color: "#85858b" }}>One moment…</div>
     </div>
   );
 }

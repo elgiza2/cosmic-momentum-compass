@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
-import { FirstOpenOnboarding } from "./FirstOpenOnboarding";
+// Hamza (Dec 25, 2026): full-preview.html is the ready file — put it
+// directly as-is. It is copied byte-for-byte to ceyo-full-preview.html and
+// rendered untouched; the only wiring added is the bridge below, which
+// sends its "Log in or sign up" step to our real signup page
+// (/auth?mode=signup, AuthPage untouched) instead of the preview's mock
+// signup/app screens, preserving plan/ref/UTM/fbclid.
+import fullPreviewHtml from "./ceyo-full-preview.html?raw";
 import { getAuthState, subscribeAuthState } from "@/lib/authStore";
-import { markWelcomeSeen, plansPathFromSearch, signupPathFromSearch } from "@/lib/welcomeGate";
+import { plansPathFromSearch, signupPathFromSearch } from "@/lib/welcomeGate";
 
 /** Seen flag for the approved 2026-12-25 first-open screen. spaBoot bumps
  *  first visits to /welcome until this is set; visitors who only saw the
@@ -81,13 +87,16 @@ export function FirstOpenGate() {
   }, []);
 
   if (!show) return null;
+  const signupPath = signupPathFromSearch(window.location.search);
+  const bridge = `<script>addEventListener("message",function(e){if(e.data!=="ceyo-signup")return;try{localStorage.setItem(${JSON.stringify(FIRST_OPEN_SEEN_KEY)},"1");localStorage.setItem("ceyo.welcome.v1","1");localStorage.setItem("megsy_seen_welcome_v2","1")}catch(err){}window.top.location.assign(${JSON.stringify(signupPath)});});</script>`;
+  const html = fullPreviewHtml.includes("</body>")
+    ? fullPreviewHtml.replace("</body>", `${bridge}</body>`)
+    : fullPreviewHtml + bridge;
   return (
-    <FirstOpenOnboarding
-      onLogin={() => {
-        try { localStorage.setItem(FIRST_OPEN_SEEN_KEY, "1"); } catch { /* private mode */ }
-        markWelcomeSeen();
-        window.location.assign(signupPathFromSearch(window.location.search));
-      }}
+    <iframe
+      title="Ceyo"
+      srcDoc={html}
+      style={{ display: "block", width: "100%", height: "100dvh", border: 0, background: "#fcfcfc" }}
     />
   );
 }
