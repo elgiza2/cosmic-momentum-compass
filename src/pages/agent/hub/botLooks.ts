@@ -103,10 +103,12 @@ export function normalizeBotHex(hex: string): string {
 function hash(value: string) { let h = 0; for (let i = 0; i < value.length; i++) h = (h * 31 + value.charCodeAt(i)) | 0; return Math.abs(h); }
 
 export function lookFor(agent: { id?: string; name: string; color?: AgentColor; isDefault?: boolean; look?: Partial<BotLook> | null }): BotLook {
-  if (agent.isDefault) return { shape: "landing-ceyo", hex: "#ffffff" };
+  // A look the user picked (signup slides / bot editor) wins even for the
+  // primary bot; the landing Ceyo robot is only the untouched default.
   const stored = agent.look?.shape ? agent.look : agent.id ? readAll()[agent.id] : undefined;
   if (stored?.shape && typeof stored.shape === "string")
     return { shape: normalizeBotShape(stored.shape), hex: typeof stored.hex === "string" && HEX.test(stored.hex) ? normalizeBotHex(stored.hex) : FALLBACK[agent.color || "mono"] };
+  if (agent.isDefault) return { shape: "landing-ceyo", hex: "#ffffff" };
   const seed = hash(agent.id || agent.name);
   // Distinct character + one of only six palette colours per bot.
   return { shape: BOT_SHAPES[seed % BOT_SHAPES.length].id, hex: BOT_COLORS[Math.floor(seed / BOT_SHAPES.length) % BOT_COLORS.length].hex };
@@ -114,7 +116,12 @@ export function lookFor(agent: { id?: string; name: string; color?: AgentColor; 
 
 export function shapeStyle(look: BotLook): Record<string, string> {
   const shape = BOT_SHAPES.find((s) => s.id === normalizeBotShape(look.shape)) || BOT_SHAPES[0];
-  return { "--look-fill": look.hex, "--look-clip": shape.clip || "none", "--look-radius": shape.radius || "0" };
+  // Our bot's face is white half-moon eyes on the body; keep them visible on
+  // dark fills (the default black bot) and dark on light fills (white bot).
+  // Inline, so it wins over the agent-hub.css --ag-eye defaults.
+  const rgb = rgbOf(look.hex);
+  const luminance = rgb ? (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 : 0;
+  return { "--look-fill": look.hex, "--look-clip": shape.clip || "none", "--look-radius": shape.radius || "0", "--ag-eye": luminance > 0.72 ? "#151515" : "#ffffff" };
 }
 
 export function agentColorFor(hex: string): AgentColor {

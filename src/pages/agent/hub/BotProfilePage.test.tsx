@@ -45,12 +45,13 @@ function renderPage(over: Record<string, unknown> = {}) {
 }
 
 describe("BotProfilePage phase 6", () => {
-  it("header: close left, share right, name once, derived working status", () => {
+  it("header: close left, no share button (v29), name once, derived working status", () => {
     const { container } = renderPage();
     const head = container.querySelector(".bp-head")!;
     expect(head.getAttribute("dir")).toBe("ltr");
     expect(within(head as HTMLElement).getByRole("button", { name: "Close" })).toBeTruthy();
-    expect(within(head as HTMLElement).getByRole("button", { name: "Share identity card" })).toBeTruthy();
+    expect(within(head as HTMLElement).queryByRole("button", { name: "Share identity card" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Share identity card" })).toBeNull();
     expect(screen.getAllByRole("heading", { name: "Layla" })).toHaveLength(1);
     expect(screen.getByRole("status").textContent).toContain("Working");
     expect(screen.getByText("Today")).toBeTruthy();
@@ -114,9 +115,8 @@ describe("BotProfilePage phase 6", () => {
     expect(screen.getByRole("switch", { name: "Automatic memory" }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("share card carries name + public description, never persona or memory", () => {
-    renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Share identity card" }));
+  it("share card (preview-opened; no share button in the header) carries name + public description, never persona or memory", () => {
+    renderPage({ initialShareOpen: true });
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Fitness coach")).toBeTruthy();
     expect(dialog.textContent).not.toContain("SECRET PERSONA");

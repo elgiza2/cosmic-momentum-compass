@@ -2,11 +2,18 @@ import { botTintTable, lookFor, normalizeBotShape, shapeImage, shapeLuminance, s
 import { memo, useEffect, useId, useState, type ReactNode } from "react";
 import { readGroupAvatar } from "./chatPrefs";
 import { Bot, Check, ChevronLeft, ChevronRight, Loader2, Mic, Plus, Search, Users, X } from "lucide-react";
-import { AgentOrb, type OrbState } from "@/components/agent/AgentOrb";
+import type { OrbState } from "@/components/agent/AgentOrb";
 import type { AgentColor, AgentInfo } from "@/lib/agentsky/client";
 import type { AgentGroup } from "./hubStorage";
 
 export type HubLang = "en" | "ar";
+
+/** Group title like Grok Bot (preview v27/v29): first 3 member names, then ", …". */
+export function groupDisplayName(names: string[], fallback = ""): string {
+  const clean = names.map((n) => n.trim()).filter(Boolean);
+  if (!clean.length) return fallback;
+  return clean.slice(0, 3).join(", ") + (clean.length > 3 ? ", …" : "");
+}
 
 export function useGroupAvatar(id: string) {
   const [v, setV] = useState<string | null>(null);
@@ -74,18 +81,25 @@ export function BotShapeSvg({ shape, hex, size }: { shape: string; hex: string; 
 export const BotAvatar = memo(function BotAvatar({
   agent,
   size = 46,
-  state = "idle",
   className = "",
   look,
 }: {
   agent: Pick<AgentInfo, "name" | "color" | "isDefault" | "look"> & { id?: string };
   size?: number;
+  /** Kept for call-site compatibility (call/chat states); the avatar
+   *  itself always renders the bot's look, never the default orb. */
   state?: OrbState;
   className?: string;
   look?: BotLook;
 }) {
   const [, force] = useState(0);
   useEffect(() => { const f = () => force((n) => n + 1); window.addEventListener("ceyo-bot-look", f); return () => window.removeEventListener("ceyo-bot-look", f); }, []);
+  // lookFor resolves every case: a look the user actually picked (explicit
+  // prop below, saved bot look, or the signup-slides device pick in
+  // botLooks' ceyo_bot_looks_v1 store) wins — including drawn non-image
+  // shapes for the primary bot — and an untouched primary bot falls back
+  // to the base default { landing-ceyo, #ffffff } (the landing Ceyo image,
+  // untinted), never the AgentOrb.
   const raw = look || lookFor(agent);
   const resolved = { ...raw, shape: normalizeBotShape(raw.shape) };
   const img = shapeImage(resolved.shape);
@@ -93,7 +107,7 @@ export const BotAvatar = memo(function BotAvatar({
   const tintId = `cc-tint-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
     <span
-      className={`hub-bot-avatar ${agent.isDefault && !look ? "hub-primary-orb" : ""} ${className}`}
+      className={`hub-bot-avatar ${className}`}
       data-agent-color={agent.color}
       data-look={resolved.shape}
       style={shapeStyle(resolved) as import("react").CSSProperties}
@@ -117,9 +131,7 @@ export const BotAvatar = memo(function BotAvatar({
             )}
             <img className="hub-bot-img" src={img} alt="" width={size} height={size} loading="lazy" decoding="async" draggable={false} data-tint={resolved.hex} style={tintTable ? { filter: `url(#${tintId})` } : undefined} />
           </>
-        : agent.isDefault && !look
-          ? <AgentOrb color={agent.color} size={size} state={state} />
-          : <BotShapeSvg shape={resolved.shape} hex={resolved.hex} size={size} />}
+        : <BotShapeSvg shape={resolved.shape} hex={resolved.hex} size={size} />}
     </span>
   );
 });
@@ -128,7 +140,6 @@ export const BotAvatar = memo(function BotAvatar({
 export function GroupRowAvatar({ label, portraits }: { label: string; portraits: ReactNode[] }) {
   return <span className="hub-row-avatars" aria-label={label}>
     {portraits.slice(0, 3).map((portrait, index) => <span className="hub-row-avatar-member" key={index}>{portrait}</span>)}
-    {portraits.length > 3 && <span className="hub-row-avatar-more">+{portraits.length - 3}</span>}
     {!portraits.length && <Users size={24} aria-hidden />}
   </span>;
 }
@@ -148,7 +159,6 @@ export function GroupAvatar({
     .map((id) => agents.find((agent) => agent.id === id))
     .filter((agent): agent is AgentInfo => !!agent)
     .slice(0, 3);
-  const remaining = Math.max(0, group.memberIds.length - members.length);
   const custom = useGroupAvatar(group.id);
   if (custom) return <img className={`hub-group-avatar-img ${className}`} src={custom} alt={group.name} width={size * 1.6} height={size * 1.6} loading="lazy" decoding="async" style={{ width: size * 1.6, height: size * 1.6 }} />;
   return (
@@ -158,7 +168,6 @@ export function GroupAvatar({
           <BotAvatar agent={agent} size={size} />
         </span>
       ))}
-      {remaining > 0 && <span className="hub-group-more">+{remaining}</span>}
       {!members.length && <Users size={size * 0.65} aria-hidden />}
     </span>
   );

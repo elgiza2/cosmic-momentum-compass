@@ -40,7 +40,7 @@ export function ConnectAppsCard({ apps, title, ar, onAuthorize }: { apps: Connec
             {a.connected ? (
               <span className="cx-app-done"><Check size={15} />{ar ? "متصل" : "Connected"}</span>
             ) : (
-              <button type="button" className="cx-pill-btn" onClick={() => onAuthorize(a)}>{ar ? "ربط" : "Authorize"}</button>
+              <button type="button" className="cx-pill-btn" onClick={() => onAuthorize(a)}>{ar ? "ربط" : "Connect"}</button>
             )}
           </div>
         );

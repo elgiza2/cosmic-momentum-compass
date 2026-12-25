@@ -1,7 +1,7 @@
 /**
  * Phase 6 — bot profile page.
  *
- * Clean sheet: close (top-left) / share identity card (top-right), big
+ * Clean sheet: close (top-left, no share button — v29), big
  * avatar with edit pencil, name, derived live status, capsule icon tabs
  * (Activity, Approvals, Browser, Scheduled, Identity). Every list is real
  * data for THIS bot only (botProfileLoader + server approvals projection);
@@ -369,10 +369,6 @@ export function BotProfilePage(props: BotProfilePageProps) {
       <header className="bp-head" dir="ltr">
         <button type="button" className="bp-round" aria-label={L("Close", "إغلاق")} onClick={onBack}>
           <X size={21} />
-        </button>
-        <button type="button" className="bp-round" aria-label={L("Share identity card", "مشاركة بطاقة التعريف")}
-          onClick={() => setShareOpen(true)}>
-          <Share2 size={19} />
         </button>
       </header>
 

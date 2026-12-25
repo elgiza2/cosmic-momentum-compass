@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOT_COLORS, BOT_SHAPES, botTintTable, lookFor, normalizeBotHex, tintShades } from "./botLooks";
+import { BOT_COLORS, BOT_SHAPES, botTintTable, lookFor, normalizeBotHex, setBotLook, shapeStyle, tintShades } from "./botLooks";
 describe("bot looks", () => {
   it("palette is exactly six distinct colours", () => {
     expect(BOT_COLORS.map((c) => c.hex)).toEqual(["#ffffff", "#ec4899", "#ff6a00", "#ffd60a", "#14c96b", "#151515"]);
@@ -43,5 +43,24 @@ describe("bot colour tinting", () => {
         expect([t.r, t.g, t.b].map((c) => c.split(" ").at(-1))).toEqual(["1.0000", "1.0000", "1.0000"]);
       }
     }
+  });
+});
+
+describe("signup chosen look", () => {
+  it("a picked look wins for the primary bot, landing robot only when untouched", () => {
+    localStorage.clear();
+    expect(lookFor({ id: "primary-1", name: "Ceyo", isDefault: true })).toEqual({ shape: "landing-ceyo", hex: "#ffffff" });
+    // Device-stored pick (signup slides call setBotLook), colour normalized
+    // to the six-colour palette (#15100e -> black).
+    setBotLook("primary-1", { shape: "landing-ceyo-black", hex: "#15100e" });
+    expect(lookFor({ id: "primary-1", name: "Ceyo", isDefault: true })).toEqual({ shape: "landing-ceyo-black", hex: "#151515" });
+    // Server look (bots.look) also wins over the primary default.
+    expect(lookFor({ id: "primary-2", name: "Ceyo", isDefault: true, look: { shape: "landing-aurora", hex: "#ec4899" } })).toEqual({ shape: "landing-aurora", hex: "#ec4899" });
+    localStorage.clear();
+  });
+  it("eyes stay visible: white on the black bot, dark on the white bot", () => {
+    expect(shapeStyle({ shape: "landing-ceyo-black", hex: "#151515" })["--ag-eye"]).toBe("#ffffff");
+    expect(shapeStyle({ shape: "landing-ceyo", hex: "#ffffff" })["--ag-eye"]).toBe("#151515");
+    expect(shapeStyle({ shape: "landing-lavender", hex: "#ffd60a" })["--ag-eye"]).toBe("#151515");
   });
 });

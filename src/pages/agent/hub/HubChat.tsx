@@ -58,7 +58,7 @@ import { groupTranscript, type AgentGroup } from "./hubStorage";
 import "@/styles/composer-sheet.css";
 import "@/styles/chat-comfort.css";
 import { hasFinePointer, isMultiline, isNearBottom, loadDraft, loadScroll, nextPinned, saveDraft, saveScroll, shouldSendOnEnter } from "./chatComfort";
-import { BotAvatar, HubSpinner, type HubLang } from "./HubParts";
+import { BotAvatar, GroupRowAvatar, HubSpinner, groupDisplayName, type HubLang } from "./HubParts";
 import { readReactions, writeReactions, REACTIONS } from "./chatPrefs";
 import { AttachMenu } from "./AttachMenu";
 import { IntegrationApprovalCard } from "@/components/agent/IntegrationApprovalCard";
@@ -379,7 +379,8 @@ export function HubChat({
   const s = useAgentSession(demo ? null : sessionId, lang, demo ? null : agent.id);
   const reportContent = useReportContent();
   const ar = lang === "ar";
-  const title = group?.name || agent.name;
+  const groupMembers = group ? group.memberIds.map((id) => agents.find((a) => a.id === id)).filter((a): a is AgentInfo => !!a) : [];
+  const title = group ? groupDisplayName(groupMembers.map((m) => m.name), group.name) : agent.name;
 
   useEffect(() => { setReactions(readReactions()); }, []);
   useEffect(() => {
@@ -885,7 +886,7 @@ export function HubChat({
     setSheet(null);
   };
 
-  const placeholder = group ? (ar ? "اسأل فريقك…" : "Ask your team…") : ar ? `رسالة لـ ${title}` : `Message ${title}`;
+  const placeholder = group ? `${ar ? "اسأل" : "Ask"} ${groupMembers.slice(0, 2).map((m) => m.name).join(", ")}${groupMembers.length > 2 ? ",..." : ""}` : ar ? `رسالة لـ ${title}` : `Message ${title}`;
   const empty = bubbles.length === 0;
   const suggestions = group
     ? (ar ? ["جهزوا خطة الأسبوع مع بعض", "قسموا المهمة دي بينكم", "راجعوا شغلي وقولوا رأيكم", "لخصوا أهم حاجة النهارده"] : ["Plan this week together", "Split this task between you", "Review my work and tell me what you think", "Summarize what matters today"])
@@ -932,14 +933,14 @@ export function HubChat({
       <div className="cx-head" aria-label={ar ? "إجراءات المحادثة" : "Conversation actions"}>
         <Button variant="ghost" size="icon" type="button" className="cx-circle cx-glass" aria-label={ar ? "رجوع" : "Back"} onClick={onBack}><ChevronLeft size={22} /></Button>
         <Button variant="ghost" type="button" className="cx-title-pill cx-glass" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile}>
-          {group ? <span className="cx-stack">{group.memberIds.slice(0, 6).flatMap((id) => { const member = agents.find((a) => a.id === id); return member ? [<BotAvatar key={member.id} agent={member} size={22} />] : []; })}{group.memberIds.length > 6 && <span className="cx-stack-more">+{group.memberIds.length - 6}</span>}</span> : <BotAvatar agent={agent} size={26} state="idle" />}
+          {group ? <GroupRowAvatar label={title} portraits={groupMembers.map((member) => <BotAvatar key={member.id} agent={member} size={19} />)} /> : <BotAvatar agent={agent} size={26} state="idle" />}
           <strong dir="auto">{title}</strong>
         </Button>
-        <div className="cx-head-actions">
+        {!group && <div className="cx-head-actions">
           <Button variant="ghost" size="icon" type="button" className="cx-circle cx-head-menu" aria-label="Menu" title={ar ? "المزيد" : "More"} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><MoreHorizontal size={20} /></Button>
-        </div>
-        {menuOpen && <div className="cx-scrim" data-testid="cx-menu-scrim" onClick={() => setMenuOpen(false)} />}
-        {menuOpen && (
+        </div>}
+        {!group && menuOpen && <div className="cx-scrim" data-testid="cx-menu-scrim" onClick={() => setMenuOpen(false)} />}
+        {!group && menuOpen && (
           <div className="cx-pop cx-pop-down" role="menu">
             <button type="button" onClick={() => { setMenuOpen(false); onProfile(); }}><UserRound size={19} />{ar ? "عرض البروفايل" : "View Profile"}</button>
             <button type="button" onClick={() => { setMenuOpen(false); setFindOpen(true); }}><Search size={19} />{ar ? "دوّر في الشات" : "Find in Chat"}</button>

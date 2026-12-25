@@ -8,11 +8,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadArtifact } from "@/lib/computer/artifactClient";
 import { toast } from "sonner";
 import { fileToAvatar, writeGroupAvatar } from "./chatPrefs";
-import { MemoryBank, SkillsList } from "./BotBrain";
+import { MemoryBank } from "./BotBrain";
 import {
   Bot,
   Camera,
-  Check,
   ChevronLeft,
   Copy,
   ImageIcon,
@@ -27,10 +26,8 @@ import {
   Play,
   RotateCcw,
   Search,
-  Users,
   X,
   Star,
-  Share2,
   Monitor,
   Bell,
   MoonStar,
@@ -50,6 +47,7 @@ import {
   GroupAvatar,
   HubIconButton,
   SelectionToggle,
+  groupDisplayName,
   type HubLang,
 } from "./HubParts";
 
@@ -153,42 +151,43 @@ export function GroupForm({
   onCancel: () => void;
 }) {
   void lang;
-  const [step, setStep] = useState<1 | 2>(1);
-  const [name, setName] = useState(initial?.name || "");
   const [members, setMembers] = useState<string[]>(initial?.memberIds || []);
   const [q, setQ] = useState("");
   const category = initial?.category || "Unassigned";
-  const toggle = (id: string) => setMembers((c) => c.includes(id) ? c.filter((x) => x !== id) : c.length >= 8 ? c : [...c, id]);
-  const shown = agents.filter((a) => !q || a.name.toLowerCase().includes(q.toLowerCase()));
   const chosen = members.map((id) => agents.find((a) => a.id === id)).filter((a): a is AgentInfo => !!a);
-  const finish = (skip: boolean) => {
-    const n = skip || !name.trim() ? chosen.map((a) => a.name).slice(0, 3).join(", ") : name.trim();
-    onSubmit({ name: n.slice(0, 60), memberIds: members, category });
+  const shown = agents.filter((a) => !members.includes(a.id) && (!q || a.name.toLowerCase().includes(q.toLowerCase())));
+  const ready = members.length >= 2 && !busy;
+  const finish = () => {
+    if (!ready) return;
+    onSubmit({ name: groupDisplayName(chosen.map((a) => a.name)).slice(0, 60), memberIds: members, category });
   };
-  if (step === 2) return (
-    <section className="gx-create">
-      <header className="gx-create-head"><button type="button" className="gx-round" aria-label="Back" onClick={() => setStep(1)}><ChevronRight size={22} style={{ transform: "rotate(180deg)" }} /></button><h1>New Group Chat</h1></header>
-      <div className="gx-create-body gx-center">
-        <div className="gx-group-preview">{chosen.slice(0, 3).map((a, i) => <span key={a.id} style={{ zIndex: 3 - i }}><BotAvatar agent={a} size={56} /></span>)}</div>
-        <input className="gx-name gx-name-soft" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: Project Falcon" />
-        {error && <p className="hub-error" role="alert">{userErrorText(error)}</p>}
-      </div>
-      <button type="button" className="gx-create-cta" data-variant={name.trim() ? "solid" : "outline"} disabled={busy} onClick={() => finish(!name.trim())}>{busy ? "…" : name.trim() ? "Create" : "Skip"}</button>
-    </section>
-  );
   return (
-    <section className="gx-create">
-      <header className="gx-create-head"><button type="button" className="gx-round" aria-label="Close" onClick={onCancel}><X size={22} /></button><h1>New Group Chat</h1><button type="button" className="gx-next" disabled={members.length < 2} onClick={() => setStep(2)}>Next</button></header>
-      <div className="gx-pick-list">
-        {members.length > 0 && <p className="gx-selected">{members.length} selected</p>}
+    <section className="gx-create gx-group-sheet">
+      <header className="gx-create-head">
+        <button type="button" className="gx-round" aria-label="Close" onClick={onCancel}><X size={20} /></button>
+        <h1>{initial ? "Edit members" : "New group chat"}</h1>
+        <button type="button" className="gx-done" disabled={!ready} onClick={finish}>{busy ? "…" : "Done"}</button>
+      </header>
+      <div className="gx-to-field">
+        <span className="gx-to-label">To:</span>
+        {chosen.map((a) => (
+          <span className="gx-chip" key={a.id}>
+            <BotAvatar agent={a} size={22} /><span dir="auto">{a.name}</span>
+            <button type="button" aria-label={`Remove ${a.name}`} onClick={() => setMembers((c) => c.filter((x) => x !== a.id))}><X size={13} /></button>
+          </span>
+        ))}
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={members.length ? "Add another" : "Search bots"} aria-label="Search bots" />
+      </div>
+      {error && <p className="gx-error" role="alert">{userErrorText(error)}</p>}
+      <div className="gx-pick-list gx-group-list">
         {shown.map((a) => (
-          <button type="button" key={a.id} className="gx-pick" onClick={() => toggle(a.id)}>
-            <BotAvatar agent={a} size={30} /><span>{a.name}</span>{members.includes(a.id) && <Check size={22} />}
+          <button type="button" key={a.id} className="gx-pick" disabled={members.length >= 8} onClick={() => { setMembers((c) => [...c, a.id]); setQ(""); }}>
+            <BotAvatar agent={a} size={40} /><span dir="auto">{a.name}</span>
           </button>
         ))}
         {agents.length < 2 && <p className="gx-selected">Create at least two bots first.</p>}
+        {agents.length >= 2 && !shown.length && !q && <p className="gx-selected">All your bots are in this group.</p>}
       </div>
-      <div className="gx-bottom-search gx-abs"><Search size={20} /><input placeholder={members.length ? "Add another" : "Search Bots"} value={q} onChange={(e) => setQ(e.target.value)} /></div>
     </section>
   );
 }
@@ -203,6 +202,9 @@ export function ProfilePanel({
   onEdit,
   onOpenChat,
   onRename,
+  onSaveInstructions,
+  onOpenMember,
+  onAddMember,
   onDelete,
   onMakePrimary,
   onComputer,
@@ -216,6 +218,9 @@ export function ProfilePanel({
   onEdit: () => void;
   onOpenChat: () => void;
   onRename?: (name: string) => void;
+  onSaveInstructions?: (instructions: string) => void;
+  onOpenMember?: (id: string) => void;
+  onAddMember?: () => void;
   onDelete?: () => void;
   onMakePrimary?: () => void;
   onComputer?: () => void;
@@ -223,13 +228,23 @@ export function ProfilePanel({
   void sessions; void onOpenChat;
   const [notify, setNotify] = useState(() => { try { return localStorage.getItem(`ceyo_bot_notify:${agent.id}`) !== "0"; } catch { return true; } });
   const ar = false;
-  const [view, setView] = useState<"main" | "routines" | "library" | "members" | "edit" | "avatar" | "memory" | "skills">("main");
+  const [view, setView] = useState<"main" | "routines" | "library" | "members" | "edit" | "avatar" | "memory">("main");
   const [menu, setMenu] = useState(false);
   const [copied, setCopied] = useState(false);
-  const title = group?.name || agent.name;
   const members = group?.memberIds.map((id) => agents.find((item) => item.id === id)).filter((item): item is AgentInfo => !!item) || [];
+  const title = group ? groupDisplayName(members.map((m) => m.name), group.name) : agent.name;
+  const [savedInstructions, setSavedInstructions] = useState(() => (agent.prompt || "").split("\n\nGroup instructions:\n")[1] || "");
+  const [instructions, setInstructions] = useState(savedInstructions);
+  const [editingInstructions, setEditingInstructions] = useState(false);
+  useEffect(() => {
+    if (!group || group.id.startsWith("group-")) return;
+    let alive = true;
+    void supabase.from("bot_groups").select("description").eq("id", group.id).maybeSingle()
+      .then(({ data }) => { if (alive && typeof data?.description === "string" && data.description) { setSavedInstructions(data.description); setInstructions(data.description); } }, () => {});
+    return () => { alive = false; };
+  }, [group?.id]);
   const id = group?.id || agent.id;
-  const big = group ? <GroupAvatar group={group} agents={agents} size={64} className="cx-profile-group" /> : <BotAvatar agent={agent} size={96} state="hello" />;
+  const big = group ? <GroupAvatar group={group} agents={agents} size={84} className="cx-profile-group" /> : <BotAvatar agent={agent} size={96} state="hello" />;
 
   const Head = ({ title: t, back, right }: { title?: string; back: () => void; right?: ReactNode }) => (
     <header className="cx-sub-head"><button type="button" className="cx-circle cx-glass cx-lg" aria-label="Back" onClick={back}><ChevronLeft size={22} /></button>{t && <h1>{t}</h1>}<span className="cx-sub-right">{right}</span></header>
@@ -242,10 +257,10 @@ export function ProfilePanel({
     </section>
   );
 
-  if (view === "memory" || view === "skills") return (
+  if (view === "memory") return (
     <section className="cx-sub" key={view}>
-      <Head title={view === "memory" ? "Memory" : "Skills"} back={() => setView("main")} />
-      {view === "memory" ? <MemoryBank botId={agent.id} /> : <SkillsList botId={agent.id} />}
+      <Head title="Memory" back={() => setView("main")} />
+      <MemoryBank botId={agent.id} />
     </section>
   );
 
@@ -253,11 +268,12 @@ export function ProfilePanel({
     <section className="cx-sub" key={view}>
       <Head title={ar ? "الأعضاء" : "Members"} back={() => setView("main")} />
       <p className="cx-members-count">{members.length} {ar ? "عضو" : "members"}</p>
-      <div className="cx-card cx-members">{members.map((m) => <div key={m.id} className="cx-member">
+      <div className="cx-card cx-members">{members.map((m) => <button type="button" key={m.id} className="cx-member" onClick={() => onOpenMember?.(m.id)}>
         <BotAvatar agent={m} size={40} state="hello" />
         <span className="cx-member-name" dir="auto">{m.name}</span>
         {m.isDefault && <em className="cx-member-tag">{ar ? "أساسي" : "Primary"}</em>}
-      </div>)}</div>
+        <ChevronRight size={18} />
+      </button>)}</div>
     </section>
   );
 
@@ -280,13 +296,33 @@ export function ProfilePanel({
         <h2 dir="auto">{title}{!group && agent.isDefault && <Star size={16} className="cx-gold" fill="currentColor" />}</h2>
         <button type="button" className="cx-pill-btn" onClick={() => group ? setView("edit") : onEdit()}>{ar ? "تعديل" : "Edit"}</button>
         {copied && <p className="cx-copied">{ar ? "اتنسخ" : "Copied"}</p>}
-        <div className="cx-card">
+        {group ? <>
+          <div className="cx-card cx-members">
+            {members.map((m) => <button type="button" key={m.id} className="cx-member" onClick={() => onOpenMember?.(m.id)}>
+              <BotAvatar agent={m} size={40} state="hello" />
+              <span className="cx-member-name" dir="auto">{m.name}</span>
+              <ChevronRight size={18} />
+            </button>)}
+            <button type="button" className="cx-add-row" onClick={() => onAddMember?.()}><span>Add member</span></button>
+          </div>
+          <p className="cx-sec-label">Instructions</p>
+          <div className="cx-card cx-instructions">
+            {editingInstructions ? <>
+              <textarea className="cx-instructions-input" dir="auto" maxLength={2000} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="How should this group work together?" aria-label="Group instructions" />
+              <button type="button" className="cx-add-row" onClick={() => { const next = instructions.trim(); setSavedInstructions(next); onSaveInstructions?.(next); setEditingInstructions(false); }}><span>Save instructions</span></button>
+            </> : <button type="button" onClick={() => { setInstructions(savedInstructions); setEditingInstructions(true); }}><span dir="auto">{savedInstructions || "Add instructions for this group"}</span><ChevronRight size={18} /></button>}
+          </div>
+          <p className="cx-sec-label">Routines</p>
+          <div className="cx-card">
+            <button type="button" onClick={() => setView("routines")}><span>Routines</span><ChevronRight size={18} /></button>
+            <button type="button" className="cx-add-row" onClick={() => setView("routines")}><span>Add routine</span></button>
+          </div>
+        </> : <div className="cx-card">
           <button type="button" onClick={() => setView("routines")}><Clock3 size={20} /><span>{ar ? "الروتينات" : "Routines"}</span><ChevronRight size={18} /></button>
           <button type="button" onClick={() => setView("library")}><Library size={20} /><span>{ar ? "المكتبة" : "Library"}</span><ChevronRight size={18} /></button>
-          {!group && <button type="button" onClick={() => onComputer?.()}><Monitor size={20} /><span>{ar ? "الكمبيوتر" : "Computer"}</span><ChevronRight size={18} /></button>}
-          {!group && <button type="button" onClick={() => setNotify((n) => { const next = !n; try { localStorage.setItem(`ceyo_bot_notify:${agent.id}`, next ? "1" : "0"); } catch { /* storage unavailable */ } return next; })}><Bell size={20} /><span>{ar ? "الإشعارات" : "Notifications"}</span><small>{notify ? (ar ? "شغالة" : "On") : (ar ? "مقفولة" : "Off")}</small></button>}
-          {group && <button type="button" onClick={() => setView("members")}><Users size={20} /><span>{ar ? "الأعضاء" : "Members"}</span><small>{members.length}</small><ChevronRight size={18} /></button>}
-        </div>
+          <button type="button" onClick={() => onComputer?.()}><Monitor size={20} /><span>{ar ? "الكمبيوتر" : "Computer"}</span><ChevronRight size={18} /></button>
+          <button type="button" onClick={() => setNotify((n) => { const next = !n; try { localStorage.setItem(`ceyo_bot_notify:${agent.id}`, next ? "1" : "0"); } catch { /* storage unavailable */ } return next; })}><Bell size={20} /><span>{ar ? "الإشعارات" : "Notifications"}</span><small>{notify ? (ar ? "شغالة" : "On") : (ar ? "مقفولة" : "Off")}</small></button>
+        </div>}
       </div>
     </section>
   );
@@ -495,7 +531,7 @@ export function SearchOverlay({
           <button type="button" className="hub-search-row" key={agent.id} onClick={() => onBot(agent.id)}><BotAvatar agent={agent} size={40} /><span><strong>{agent.name}</strong><small>{agent.description}</small></span></button>
         ))}
         {(filter === "All" || filter === "Group Chats") && matchingGroups.map((group) => (
-          <button type="button" className="hub-search-row" key={group.id} onClick={() => onGroup(group.id)}><GroupAvatar group={group} agents={agents} size={34} /><span><strong>{group.name}</strong><small>{group.category}</small></span><em>{ar ? "جروب" : "Group Chat"}</em></button>
+          <button type="button" className="hub-search-row" key={group.id} onClick={() => onGroup(group.id)}><GroupAvatar group={group} agents={agents} size={34} /><span><strong>{groupDisplayName(group.memberIds.map((id) => agents.find((a) => a.id === id)?.name || ""), group.name)}</strong><small>{group.category}</small></span><em>{ar ? "جروب" : "Group Chat"}</em></button>
         ))}
         {(filter === "All" || filter === "Messages") && shownMessages.map(({ session, snippet }) => (
           <button type="button" className="hub-search-row" key={session.id} onClick={() => onSession(session)}><span className="hub-search-file-icon"><MessageSquareText size={20} /></span><span><strong>{session.title}</strong><small>{snippet || agents.find((agent) => agent.id === session.agentId)?.name || (groups.find((group) => group.coordinatorId === session.agentId)?.name ?? "")}</small></span><em>{ar ? "رسالة" : "Message"}</em></button>
