@@ -14,12 +14,12 @@ jobs:
           ref: publish/ceyo-preview-100-dec26
       - name: Move package files into src and commit
         run: |
-          cat FILE-LIST.txt
-          cat MANIFEST.json
+          ls -la
+          cat FILE-LIST.txt || true
           test -d files/src
           if find files -iname '*authpage*' | grep -q .; then echo 'AuthPage present - refusing'; exit 1; fi
           cp -a files/src/. src/
-          rm -rf files FILE-LIST.txt MANIFEST.json
+          rm -rf files FILE-LIST.txt MANIFEST*
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git rm -f .github/workflows/fix-ceyo-preview-100.yml
