@@ -231,10 +231,23 @@ export async function requestKashierWallet(userId: string, email: string, tier: 
 export async function reconcileKashierWallet(userId: string, orderId: string) {
   const { data: order } = await db().from("payment_orders").select("id,status,user_id,method,tier,interval,amount,currency,purpose").eq("id", orderId).maybeSingle();
   if (!order || order.user_id !== userId) throw new Error("Order not found");
-  if (order.status !== "pending" || order.method !== "wallet") return { status: order.status };
+  if (order.method !== "wallet" || order.status === "paid") return { status: order.status };
+  // A superseded order is marked failed locally, but the wallet request may
+  // still have been approved on the phone: reconcile must still ask Kashier
+  // and settle on proof, or the user paid with no plan (same rule the signed
+  // webhook path already follows via settle accepting 'failed').
   const { merchantId } = await keys();
   const res = await fep(`${FEP}${encodeURIComponent(orderId)}`, "PUT", null, { apiOperation: "RECONCILE_WALLET", merchantId, paymentMethod: { type: "wallet" } });
   const state = String(res.response?.status || res.status || "").toUpperCase();
+  const paidAmount = Number((res.response as { amount?: unknown } | undefined)?.amount);
+  const paidCurrency = String((res.response as { currency?: unknown } | undefined)?.currency ?? "").toUpperCase();
+  if ((Number.isFinite(paidAmount) && paidAmount !== Number(order.amount))
+      || (paidCurrency && paidCurrency !== order.currency)) {
+    void captureServerError("[kashier] wallet reconcile amount/currency mismatch; order kept unsettled for review", {
+      order_id: orderId, expected_amount: Number(order.amount), currency: order.currency,
+    });
+    return { status: order.status };
+  }
   if (state === "CAPTURED" || (state === "SUCCESS" && res.response?.status)) {
     const settled = await db().rpc("settle_payment_order", { p_order: orderId, p_ref: `wallet_${orderId}` });
     if (settled.error) throw new Error("Payment received but could not be activated yet. Please retry in a moment.");
@@ -245,7 +258,7 @@ export async function reconcileKashierWallet(userId: string, orderId: string) {
     await db().from("payment_orders").update({ status: "failed" }).eq("id", orderId).eq("status", "pending");
     return { status: "failed" };
   }
-  return { status: "pending" };
+  return { status: order.status === "failed" ? "failed" : "pending" };
 }
 
 /** Verify Kashier's x-kashier-signature (HMAC over sorted signatureKeys) and settle the order once. */
@@ -259,6 +272,11 @@ export async function handleKashierWebhook(raw: string, signature: string) {
   // fields, a valid signature over harmless fields could be replayed with
   // modified order/status. Amount/currency are then checked against the
   // server-priced order that the signed merchantOrderId pins.
+  // GATE G2 (payment pack Dec 26): also pin "amount","currency" here once one
+  // real (redacted) Kashier webhook confirms signatureKeys includes them;
+  // pinning blind could 401 every live webhook. Until then the amount check
+  // compares an unsigned value to the server-priced order (never grants a
+  // different amount than the order, but does not prove Kashier charged it).
   const required = ["merchantOrderId", "status"];
   if (!required.every((k) => signed.includes(k))) return { ok: false as const, status: 401 };
   const pairs = signed.map((k) => [k, String(data[k] ?? "")] as const);
@@ -377,13 +395,13 @@ export async function chargeDueCards(origin: string) {
     const paid = res.status === "SUCCESS" && (res.response?.result === "SUCCESS" || res.response?.status === "CAPTURED" || res.response?.status === "SUCCESS");
     if (paid) {
       const settled = await db().rpc("settle_payment_order", { p_order: orderId, p_ref: String(res.response?.transactionId || orderId) });
-      if (settled.data === true) trackPaymentCompleted({ id: orderId, user_id: row.user_id, tier: row.tier, interval: row.interval, amount, currency }, "kashier");
       if (settled.error) {
         // Charged but not activated: leave the row "charging" for review instead
         // of marking success (plan missing) or failure (a retry could re-charge).
         results.push({ user: row.user_id, ok: false });
         continue;
       }
+      if (settled.data === true) trackPaymentCompleted({ id: orderId, user_id: row.user_id, tier: row.tier, interval: row.interval, amount, currency }, "kashier");
       await db().rpc("finish_card_charge", { p_user: row.user_id, p_ok: true, p_error: null });
     } else {
       await db().from("payment_orders").update({ status: "failed" }).eq("id", orderId).eq("status", "pending");

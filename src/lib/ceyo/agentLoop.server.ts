@@ -973,6 +973,23 @@ async function runLoopCore(
   poll: () => Promise<string[]> = async () => [],
   opts: LoopOpts = {},
 ): Promise<LoopSliceOutcome> {
+  // Preview-shell settings consumers (coreSkills + permission prompt
+  // note): merge owner-switched-off core skills into disabledTools
+  // BEFORE any tool is created/registered (browser below, execOneCore,
+  // allTools), so every surface that runs the loop (chat, group,
+  // background, voice, channels) enforces them centrally instead of
+  // each call site remembering. Union with bots.look.skillsOff, which
+  // callers already pass. Fail-soft: settings unreadable = prior behavior.
+  if (opts.usageOwner) {
+    try {
+      const { loadPreviewSettings } = await import("./previewSettings.server");
+      const { coreSkillsDisabledTools, settingsPromptNote } = await import("./previewSettings");
+      const previewSettings = await loadPreviewSettings(opts.usageOwner);
+      const off = coreSkillsDisabledTools(previewSettings, opts.botId);
+      if (off.size) opts = { ...opts, disabledTools: new Set([...(opts.disabledTools ?? []), ...off]) };
+      system = system + settingsPromptNote(previewSettings, opts.botId);
+    } catch { /* settings must never break a turn */ }
+  }
   const computer = createComputer(opts.conversationId && opts.usageOwner ? { conversationId: opts.conversationId, userId: opts.usageOwner } : undefined);
   const startedAt = Date.now();
   const deadline = startedAt + (opts.deadlineMs ?? 20 * 60_000);

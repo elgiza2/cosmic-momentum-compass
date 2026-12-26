@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpc = vi.fn(async () => ({ data: true, error: null }));
-const existingOrder = vi.fn(async (): Promise<{ data: { user_id: string; purpose: string } | null }> => ({ data: null }));
+const existingOrder = vi.fn(async (): Promise<{ data: { user_id: string; purpose: string; tier: string; interval: string; provider: string } | null }> => ({ data: null }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: existingOrder }) }) }) } }));
 
 const USER = "11111111-2222-3333-4444-555555555555";
@@ -53,7 +53,7 @@ describe("gift cards bought with Google Play", () => {
 
   it("never creates a second gift when the same purchase is sent again", async () => {
     playApi({ purchaseState: 0, consumptionState: 1, obfuscatedExternalAccountId: USER });
-    existingOrder.mockResolvedValue({ data: { user_id: USER, purpose: "gift" } });
+    existingOrder.mockResolvedValue({ data: { user_id: USER, purpose: "gift", tier: "pro", interval: "yearly", provider: "google_play" } });
     const { verifyPlayGift } = await import("./googlePlay.server");
     await verifyPlayGift(USER, "pro", "yearly", TOKEN);
     expect(rpc).not.toHaveBeenCalledWith("create_gift_card_order", expect.anything());

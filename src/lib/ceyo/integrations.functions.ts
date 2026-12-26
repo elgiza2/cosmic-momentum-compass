@@ -200,7 +200,52 @@ export const integrationApprovalStatus = createServerFn({ method: "POST" })
       }
     }
     return { status: request.status };
-  });/** Per-app Allow/Ask permissions for the Connectors page. Stored in
+  });
+/** Pending approval cards for surfaces that cannot render the in-chat
+ *  widget (preview shell). Safe projection only — stored arguments are
+ *  the executable payload and never leave the server (approvalPending).
+ *  Stale pending rows are closed+scrubbed here, same as decide/status,
+ *  so a listed card is always actually decidable. */
+export const integrationApprovalPending = createServerFn({ method: "POST" }).handler(async () => {
+  const { authenticate } = await import("./auth.server");
+  const { isExpiredPending, toPendingApproval } = await import("./approvalPending");
+  const { db, userId } = await authenticate(getRequest());
+  const { data: rows, error } = await db.from("agent_action_requests")
+    .select("id,conversation_id,account_id,tool_slug,arguments,status,created_at")
+    .eq("user_id", userId).in("status", ["pending", "running"])
+    .order("created_at", { ascending: false }).limit(20);
+  if (error) throw new Error(error.message);
+  const live = [];
+  for (const row of rows || []) {
+    if (isExpiredPending(row as never)) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const a = (row.arguments ?? {}) as Record<string, unknown>;
+      await supabaseAdmin.from("agent_action_requests")
+        .update({ status: "expired", arguments: { kind: a.kind ?? null, host: a.host ?? row.account_id, summary: a.summary ?? row.tool_slug, scrubbed: true } as never })
+        .eq("id", row.id).eq("user_id", userId).eq("status", "pending");
+    } else live.push(row);
+  }
+  const botByConversationId: Record<string, string | null> = {};
+  const convIds = [...new Set(live.map((r) => r.conversation_id).filter(Boolean))];
+  if (convIds.length) {
+    const { data: convs } = await db.from("conversations")
+      .select("id,bot_id,group_id").eq("user_id", userId).in("id", convIds);
+    for (const c of convs || []) botByConversationId[c.id] = c.group_id || c.bot_id || null;
+  }
+  // App slug per Composio account; a Composio outage must not hide the
+  // cards — they stay decidable with a generic label.
+  const appByAccountId: Record<string, string> = {};
+  try {
+    const { accounts } = await import("./composio.server");
+    for (const a of await accounts(userId)) appByAccountId[a.id] = a.app;
+  } catch { /* labels only */ }
+  return {
+    approvals: live
+      .map((row) => toPendingApproval(row as never, { appByAccountId, botByConversationId }))
+      .filter(Boolean),
+  };
+});
+/** Per-app Allow/Ask permissions for the Connectors page. Stored in
  * server-written app_metadata (browser cannot grant itself approvals). */
 export const integrationPermissions = createServerFn({ method: "POST" }).handler(async () => {
   const { authenticate } = await import("./auth.server");

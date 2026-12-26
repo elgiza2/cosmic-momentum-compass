@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpc = vi.fn(async () => ({ data: true, error: null }));
 const upsert = vi.fn(async () => ({ error: null }));
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc, from: () => ({ upsert }) } }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc, from: () => ({
+  upsert,
+  // Existing-order guard + expiry clamp reads (Dec 26 payment pack): no
+  // prior order / subscription row in these fixtures.
+  select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+  update: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
+}) } }));
 
 const USER = "11111111-2222-3333-4444-555555555555";
 const TOKEN = "purchase-token-abcdef";
@@ -19,7 +25,7 @@ function playApi(ack: string) {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     calls.push(url);
     if (url.includes("oauth2.googleapis.com")) return Response.json({ access_token: "t" });
-    if (url.includes("subscriptionsv2")) return Response.json({ subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", acknowledgementState: ack, lineItems: [{ productId: "ceyo_plus_monthly" }], externalAccountIdentifiers: { obfuscatedExternalAccountId: USER } });
+    if (url.includes("subscriptionsv2")) return Response.json({ subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", acknowledgementState: ack, lineItems: [{ productId: "ceyo_plus_monthly", expiryTime: "2099-01-01T00:00:00.000Z" }], externalAccountIdentifiers: { obfuscatedExternalAccountId: USER } });
     if (url.endsWith(":acknowledge")) return new Response("{}", { status: 200 });
     return new Response("", { status: 404 });
   }));
@@ -54,6 +60,21 @@ describe("Google Play purchase confirmation", () => {
     const { verifyPlayPurchase } = await import("./googlePlay.server");
     await verifyPlayPurchase(USER, "plus", "monthly", TOKEN);
     expect(calls.some((u) => u.endsWith(":acknowledge"))).toBe(false);
+  });
+
+  it("throws instead of reporting success when settlement fails", async () => {
+    playApi("ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");
+    rpc.mockResolvedValueOnce({ data: null, error: new Error("db down") } as never);
+    const { verifyPlayPurchase } = await import("./googlePlay.server");
+    await expect(verifyPlayPurchase(USER, "plus", "monthly", TOKEN)).rejects.toThrow("could not be activated");
+  });
+
+  it("throws when the order cannot be recorded", async () => {
+    playApi("ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");
+    upsert.mockResolvedValueOnce({ error: new Error("db down") } as never);
+    const { verifyPlayPurchase } = await import("./googlePlay.server");
+    await expect(verifyPlayPurchase(USER, "plus", "monthly", TOKEN)).rejects.toThrow("could not be recorded");
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("refuses a purchase made for another account", async () => {

@@ -66,7 +66,7 @@ export async function loadChatTurnContext(
   const flagsModule = import("./featureFlags.server");
   const [{ data: bot }, { data: profile }, { data: rows }, checkpoint, { data: customSkills }] = await Promise.all([
     conv.bot_id ? db.from("bots").select("id,name,instructions,look").eq("id", conv.bot_id).eq("owner_id", userId).maybeSingle() : Promise.resolve({ data: null }),
-    db.from("profiles").select("primary_bot_id,display_name,username").eq("id", userId).maybeSingle(),
+    db.from("profiles").select("primary_bot_id,display_name,username,language").eq("id", userId).maybeSingle(),
     db.from("messages").select("id,role,content,created_at,metadata").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(80),
     // Persisted context checkpoint (Phase 1): reused instead of regenerating
     // a summary every turn. Fail-soft when the columns are not applied yet.
@@ -119,7 +119,10 @@ export async function loadChatTurnContext(
   const userName = profile?.display_name || profile?.username || "";
   const cardsOff = featureEnabled("cards") ? "" : "\nInteractive cards are paused right now: answer in plain text only — do not emit ```ui or ```widget blocks and do not call card tools.";
   const { SAFETY_REANCHOR_PROMPT } = await import("./adversarialGuard");
-  const system = agentPrompt(bot?.name || "Sam", bot?.instructions || "", primary, input.timeZone, userName ? { displayName: userName } : undefined)
+  // Language consumer: Settings > Language writes profiles.language
+  // (shell langSave) but nothing passed it to the prompt before.
+  const profileLanguage = (profile as { language?: string | null } | null)?.language || undefined;
+  const system = agentPrompt(bot?.name || "Sam", bot?.instructions || "", primary, input.timeZone, (userName || profileLanguage) ? { displayName: userName || undefined, language: profileLanguage } : undefined)
     + skillGuidance + voiceGuidance + (input.extraGuidance || "") + cardsOff + memory.block
     + `\n${SAFETY_REANCHOR_PROMPT}`;
   const alreadyRunning = (rows || []).some((m: MessageRow) => {

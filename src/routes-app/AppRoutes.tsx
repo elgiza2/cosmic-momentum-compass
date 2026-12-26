@@ -6,6 +6,7 @@ import { cachedOwner } from "@/lib/offlineCache";
 import { ProtectedRoute } from "./routeHelpers";
 import { AnimatedShell } from "./AnimatedShell";
 import { OnboardingGate } from "./OnboardingGate";
+import { AuthStepHistory } from "./AuthStepHistory";
 import {
   AuthPage,
   OAuthCallbackPage,
@@ -40,7 +41,7 @@ const PreviewShellPage = lazy(() => import("@/pages/preview-shell/PreviewShellPa
 const OnboardingPage = lazy(() => import("@/pages/onboarding/OnboardingPage"));
 const guard = (el: React.ReactNode, guest?: string) => <ProtectedRoute guestEntry={guest}>{el}</ProtectedRoute>;
 const shell = (screen: string, _legacy?: React.ReactNode) =>
-  guard(<OnboardingGate><PreviewShellPage initialScreen={screen} /></OnboardingGate>, "/auth?mode=signup");
+  guard(<OnboardingGate><PreviewShellPage initialScreen={screen} /></OnboardingGate>, "/welcome");
 
 /**
  * The real payment page must render for ?real=1 (the preview shell's
@@ -60,7 +61,7 @@ export function PaymentShell({ screen, children }: { screen: string; children: R
   const { search } = useLocation();
   return guard(
     <OnboardingGate>{shouldRenderRealPaymentPage(search) ? children : <PreviewShellPage initialScreen={screen} />}</OnboardingGate>,
-    "/auth?mode=signup",
+    "/welcome",
   );
 }
 const paymentShell = (screen: string, legacy: React.ReactNode) => <PaymentShell screen={screen}>{legacy}</PaymentShell>;
@@ -122,15 +123,15 @@ export function SettingsShell() {
   const { pathname, search, hash } = useLocation();
   const [, , section = "", sub = ""] = pathname.split("/");
   if ((section === "plans" || section === "gift-cards") && shouldRenderRealPaymentPage(search))
-    return guard(<OnboardingGate>{section === "plans" ? <CeyoSettings /> : <GiftCardsPage />}</OnboardingGate>, "/auth?mode=signup");
+    return guard(<OnboardingGate>{section === "plans" ? <CeyoSettings /> : <GiftCardsPage />}</OnboardingGate>, "/welcome");
   // A payment return that lands on the subscription/billing alias must
   // not strand the order id on the preview's mock subscription screen.
   if ((section === "subscription" || section === "billing") && new URLSearchParams(search).get("order")?.trim())
     return <Navigate to={`/settings/plans${search}${hash}`} replace />;
   if (section === "security" && !sub)
-    return guard(<OnboardingGate><SecuritySettingsHub /></OnboardingGate>, "/auth?mode=signup");
+    return guard(<OnboardingGate><SecuritySettingsHub /></OnboardingGate>, "/welcome");
   if (REAL_SETTINGS_SECTIONS.has(section) && !sub)
-    return guard(<OnboardingGate><CeyoSettings /></OnboardingGate>, "/auth?mode=signup");
+    return guard(<OnboardingGate><CeyoSettings /></OnboardingGate>, "/welcome");
   const screen = SECTION_SCREEN[section];
   if (!screen) return <Navigate to={`/settings${search}${hash}`} replace />;
   if (sub && !SECTION_SUBS[section]?.includes(sub))
@@ -140,10 +141,10 @@ export function SettingsShell() {
 
 /**
  * /landing is an entry alias, not a signup order: a signed-in user goes
- * home (keeping plan/ref params), a guest goes to signup with those
- * params preserved, and while the session is still resolving nobody is
- * bounced to signup on a guess. A cached returning account goes home
- * immediately, matching ProtectedRoute.
+ * home (keeping plan/ref params), a guest goes to the first-open slides
+ * (/welcome, then signup) with those params preserved, and while the
+ * session is still resolving nobody is bounced on a guess. A cached
+ * returning account goes home immediately, matching ProtectedRoute.
  */
 export function LandingRedirect({ currentUserId }: { currentUserId?: string | null } = {}) {
   bootstrapAuth();
@@ -158,12 +159,30 @@ export function LandingRedirect({ currentUserId }: { currentUserId?: string | nu
     return <Navigate to={`/${location.search}${location.hash}`} replace />;
   if (!state.resolved)
     return <div role="status" aria-label="Loading your session" className="grid min-h-dvh place-content-center bg-background text-foreground">One moment…</div>;
-  const params = new URLSearchParams(location.search);
-  params.set("mode", "signup");
-  return <Navigate to={`/auth?${params}${location.hash}`} replace />;
+  // Guest: first-open slides first, then signup (seen guests skip
+  // straight to signup inside FirstOpenGate), params preserved.
+  return <Navigate to={`/welcome${location.search}${location.hash}`} replace />;
 }
 
-const home = <Navigate to="/" replace />;
+/** Unknown URL: a real 404 page for guests and signed-in users alike,
+ *  never a silent home redirect that lands guests on signup. (HTTP
+ *  status on app/web hosts is still the SPA shell's 200; the landing
+ *  host already returns a true 404 from hostRouting.server.ts.) */
+export function NotFoundPage() {
+  const { pathname } = useLocation();
+  return (
+    <main className="mx-auto grid min-h-dvh w-full max-w-xl place-content-center bg-background px-6 text-center text-foreground">
+      <p className="text-sm font-semibold tracking-widest text-muted-foreground">404</p>
+      <h1 className="mt-3 text-3xl font-bold">Page not found</h1>
+      <p className="mt-3 text-muted-foreground">That page does not exist{pathname ? <>: <span className="break-all">{pathname}</span></> : null}.</p>
+      <nav className="mt-8 flex flex-wrap justify-center gap-3" aria-label="Ceyo">
+        <Link to="/" className="inline-flex min-h-11 items-center rounded-full bg-foreground px-6 font-semibold text-background">Ceyo home</Link>
+        <Link to="/pricing" className="inline-flex min-h-11 items-center rounded-full border border-border px-6 font-semibold">Pricing</Link>
+        <Link to="/docs" className="inline-flex min-h-11 items-center rounded-full border border-border px-6 font-semibold">Docs</Link>
+      </nav>
+    </main>
+  );
+}
 
 /** Redirect that keeps the query string (plan/ref intent) intact. */
 export function SearchPreservingRedirect({ to }: { to: string }) {
@@ -197,14 +216,14 @@ export const AppRoutes = (props: { currentUserId: string | null }) => (
     <Route path="/welcome" element={<FirstOpenGate />} />
     <Route path="/landing" element={<LandingRedirect currentUserId={props.currentUserId} />} />
     {/* Post-signup slides: new accounts only (OnboardingGate sends them here; old/completed go home). */}
-    <Route path="/onboarding" element={guard(<OnboardingGate><OnboardingPage /></OnboardingGate>, "/auth?mode=signup")} />
+    <Route path="/onboarding" element={guard(<OnboardingGate><OnboardingPage /></OnboardingGate>, "/welcome")} />
 
     <Route element={<AnimatedShell />}>
-      <Route path="/auth" element={<AuthPage />} />
-      <Route path="/login" element={<AuthPage />} />
-      <Route path="/signin" element={<AuthPage />} />
-      <Route path="/signup" element={<AuthPage />} />
-      <Route path="/register" element={<AuthPage />} />
+      <Route path="/auth" element={<AuthStepHistory><AuthPage /></AuthStepHistory>} />
+      <Route path="/login" element={<AuthStepHistory><AuthPage /></AuthStepHistory>} />
+      <Route path="/signin" element={<AuthStepHistory><AuthPage /></AuthStepHistory>} />
+      <Route path="/signup" element={<AuthStepHistory><AuthPage /></AuthStepHistory>} />
+      <Route path="/register" element={<AuthStepHistory><AuthPage /></AuthStepHistory>} />
       <Route path="/auth/callback/:provider" element={<OAuthCallbackPage />} />
       <Route path="/auth/mfa" element={<MfaChallengePage />} />
       <Route path="/oauth/authorize" element={<OAuthAuthorizePage />} />
@@ -261,6 +280,6 @@ export const AppRoutes = (props: { currentUserId: string | null }) => (
     <Route path="/chat" element={<ChatRedirect />} />
     <Route path="/library" element={shell("library")} />
     <Route path="/library/preview/:id" element={shell("library")} />
-    <Route path="*" element={home} />
+    <Route path="*" element={<NotFoundPage />} />
   </>
 );

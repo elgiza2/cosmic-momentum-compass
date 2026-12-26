@@ -13,7 +13,7 @@ This policy explains what **Megsy LLC** ("Megsy", "we") collects when you use Ce
 
 Original voice recordings are cached on the sending device. When you request transcription, audio is sent to the voice provider; the resulting text and recording-origin metadata may be saved with your messages. Generated speech processes reply text. Device-local recordings are not automatically synchronized to other devices.
 
-The Vault screen in settings syncs account-scoped card, login and contact metadata to your account so your bots can use it when you ask; passwords stay on your device only. It is not a password manager; saved card labels must contain only the last four digits, not a full card number or security code.
+The Vault screen in settings syncs account-scoped card, login and contact metadata to your account so your bots can use it when you ask; login passwords you save are encrypted in your vault (AES-256-GCM, server-side key) and decrypted only on the server to sign in for you when you ask; they are never stored on your device, shown in chat, or sent to the model. saved card labels must contain only the last four digits, not a full card number or security code.
 
 **Device permissions (Android app):** the current Android build declares only the permissions below in its manifest.
 

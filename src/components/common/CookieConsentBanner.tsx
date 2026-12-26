@@ -8,7 +8,7 @@
  * hydration stay identical. Hidden inside the Android app WebView, where
  * the web tracking pixels do not run.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { recordCookieChoice, storedCookieChoice } from "@/lib/analytics/consent";
 
 const COPY = {
@@ -42,6 +42,33 @@ function isArabicPage(): boolean {
 export default function CookieConsentBanner() {
   const [visible, setVisible] = useState(false);
   const [arabic, setArabic] = useState(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  // Reserve the banner's height in the page layout (Dec 26, 2026 phone
+  // audit: the fixed banner sat exactly over the Google/email buttons on
+  // first visit at every phone size, so neither was tappable until the
+  // banner was answered). Pages read --ceyo-cookie-banner-h: the auth
+  // entry pads its bottom by it (brand shrinks, actions move above the
+  // banner), the welcome/landing iframe shortens by it, and scrollable
+  // pages get matching body padding so nothing ends hidden under it.
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!visible || !el) return;
+    const root = document.documentElement;
+    const apply = () => {
+      // Banner height + its 16px bottom offset + a 12px breathing gap.
+      root.style.setProperty("--ceyo-cookie-banner-h", `${el.offsetHeight + 28}px`);
+    };
+    apply();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", apply);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", apply);
+      root.style.removeProperty("--ceyo-cookie-banner-h");
+    };
+  }, [visible, arabic]);
 
   useEffect(() => {
     try {
@@ -69,8 +96,12 @@ export default function CookieConsentBanner() {
 
   return (
     <>
-    <style>{".ceyo-cookie-banner :is(a,button):focus-visible{outline:2px solid #f5f5f4;outline-offset:3px}"}</style>
+    <style>{".ceyo-cookie-banner :is(a,button):focus-visible{outline:2px solid #f5f5f4;outline-offset:3px}"
+      + ".megsy-auth-entry{padding-bottom:calc(max(20px,env(safe-area-inset-bottom,0px)) + var(--ceyo-cookie-banner-h,0px))}"
+      + "iframe[title='Ceyo']{height:calc(100dvh - var(--ceyo-cookie-banner-h,0px))!important}"
+      + "body:not(:has(.megsy-auth-entry)){padding-bottom:var(--ceyo-cookie-banner-h,0px)}"}</style>
     <div
+      ref={bannerRef}
       role="region" className="ceyo-cookie-banner"
       aria-label={copy.label}
       dir={arabic ? "rtl" : "ltr"}
@@ -106,7 +137,8 @@ export default function CookieConsentBanner() {
           type="button"
           onClick={() => choose(false)}
           style={{
-            padding: "9px 18px",
+            padding: "10px 18px",
+            minHeight: 44,
             borderRadius: 999,
             border: "1px solid rgba(255,255,255,.35)",
             background: "transparent",
@@ -122,7 +154,8 @@ export default function CookieConsentBanner() {
           type="button"
           onClick={() => choose(true)}
           style={{
-            padding: "9px 18px",
+            padding: "10px 18px",
+            minHeight: 44,
             borderRadius: 999,
             border: "1px solid #f5f5f4",
             background: "#f5f5f4",

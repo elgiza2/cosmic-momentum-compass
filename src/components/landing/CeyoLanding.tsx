@@ -57,7 +57,7 @@ export default function CeyoLanding() {
 
   const html = useMemo(() => {
     const built = buildLandingHtml({ lang, appLink: (p) => landingAppLink(location.host, location.origin, location.search, p) });
-    return built.includes("</body>") ? built.replace("</body>", `${TOP_LINK_SCRIPT}</body>`) : built + TOP_LINK_SCRIPT;
+    return built.includes("</body>") ? built.replace("</body>", () => `${TOP_LINK_SCRIPT}</body>`) : built + TOP_LINK_SCRIPT;
   }, [lang]);
 
   useEffect(() => {

@@ -27,6 +27,15 @@ describe("CookieConsentBanner", () => {
     );
   });
 
+  it("reserves its height so it cannot cover the auth buttons, and releases it on choice", () => {
+    render(<CookieConsentBanner />);
+    // jsdom offsetHeight is 0, so the reserved var is the 28px offset+gap;
+    // in a real browser it is banner height + 28px.
+    expect(document.documentElement.style.getPropertyValue("--ceyo-cookie-banner-h")).toBe("28px");
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(document.documentElement.style.getPropertyValue("--ceyo-cookie-banner-h")).toBe("");
+  });
+
   it("accept stores consent and hides the banner", () => {
     render(<CookieConsentBanner />);
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));

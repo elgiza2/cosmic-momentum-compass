@@ -164,6 +164,12 @@ export async function recordDailyTokens(userId: string, tokens: number): Promise
     if (error) throw new Error("Could not record usage.");
     remaining -= chunk;
   }
+  // Usage-alerts consumer: crossing 80%/95% of today's limit records a
+  // pending alert the client notifier displays (usageAlerts setting).
+  // Fire-and-forget; metering already succeeded above.
+  void import("./previewSettings.server")
+    .then((m) => m.maybeRecordUsageAlert(userId))
+    .catch(() => undefined);
 }
 
 export type Entitlement = { rows: SubscriptionRow[]; profilePlan: string | null; profileTrialEndsAt: string | null };

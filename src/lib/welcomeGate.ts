@@ -61,6 +61,17 @@ export function signupPathFromSearch(search: string | URLSearchParams): string {
   // Land on the chosen plan after auth instead of dropping it at signup.
   const plans = plansPathFromSearch(q);
   if (plans) out.set("redirect", plans);
+  else {
+    // A guest deep link (/settings/plans?order=…, /library, /g/<user>)
+    // arrives here as ?redirect=… from ProtectedRoute; keep it through
+    // Welcome → signup. Same-origin relative paths only, never back to
+    // an auth/welcome path (that would loop). AuthPage re-validates it.
+    const redirect = q.get("redirect");
+    if (
+      redirect && redirect.startsWith("/") && !redirect.startsWith("//") &&
+      !/^\/(auth|login|signin|signup|register|welcome)(\?|#|\/|$)/.test(redirect)
+    ) out.set("redirect", redirect);
+  }
   return `/auth?${out.toString()}`;
 }
 

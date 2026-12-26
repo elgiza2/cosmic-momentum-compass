@@ -47,6 +47,31 @@ let index = 0;
 let lastBack: { key: string; at: number } | null = null;
 let registeredNavigate: ((to: number) => void) | null = null;
 
+// Surfaces with their own inner navigation stack (the preview shell)
+// register here: returning true consumes the Android hardware back
+// press (inner back) instead of route back / exit.
+export type BackInterceptor = () => boolean;
+const backInterceptors = new Set<BackInterceptor>();
+let lastInterceptorBackAt = 0;
+let lastInterceptorFn: BackInterceptor | null = null;
+export function registerBackInterceptor(fn: BackInterceptor): () => void {
+  backInterceptors.add(fn);
+  return () => { backInterceptors.delete(fn); };
+}
+export function runBackInterceptors(): boolean {
+  // Double-tap hardware back: the first press is consumed by an inner
+  // surface (preview stack / call), the second inside 350ms must not
+  // fall through to route back / exit before that surface reconciles.
+  const now = Date.now();
+  if (now - lastInterceptorBackAt < 350 && lastInterceptorFn && backInterceptors.has(lastInterceptorFn)) return true;
+  for (const fn of [...backInterceptors].reverse()) {
+    try {
+      if (fn()) { lastInterceptorBackAt = now; lastInterceptorFn = fn; return true; }
+    } catch { /* a broken interceptor must not trap back */ }
+  }
+  return false;
+}
+
 function syncDepth() {
   setDepth(index + 1);
 }
@@ -76,6 +101,9 @@ export function __resetNavStackForTests() {
   index = 0;
   lastBack = null;
   registeredNavigate = null;
+  backInterceptors.clear();
+  lastInterceptorBackAt = 0;
+  lastInterceptorFn = null;
 }
 
 /** Track the in-app stack. Call once in App (DeferredRoutes). */
@@ -98,6 +126,7 @@ export function useTrackInAppNavigation() {
       try {
         const { App } = await import("@capacitor/app");
         const handle = await App.addListener("backButton", () => {
+          if (runBackInterceptors()) return;
           const { pathname, navigate: nav } = stateRef.current;
           const delta = backDelta();
           if (delta > 0) {
@@ -121,6 +150,11 @@ export function useTrackInAppNavigation() {
     };
   }, []);
   useEffect(() => {
+    // Inner preview-shell entries ({ceyoDepth}/{ceyoGuard}) share the
+    // joint session history: a POP to one is not a route navigation and
+    // must not reset the route stack to a fresh root.
+    const locState = location.state as { ceyoDepth?: unknown; ceyoGuard?: unknown } | null;
+    if (locState && (typeof locState.ceyoDepth === "number" || locState.ceyoGuard)) return;
     const entry: NavEntry = {
       key: location.key,
       path: location.pathname + location.search + location.hash,
@@ -154,7 +188,7 @@ export function useTrackInAppNavigation() {
       index = stack.length - 1;
     }
     syncDepth();
-  }, [location.key, location.pathname, location.search, location.hash, navType]);
+  }, [location.key, location.pathname, location.search, location.hash, location.state, navType]);
 }
 
 function claimBack(): boolean {

@@ -223,7 +223,7 @@ function Main({ nav }: { nav: Nav }) {
         <Row label="Usage" value={usage.isPending ? "…" : usage.isError ? "Unavailable" : usage.data?.isPaid ? "Subscribed" : "Free plan"} onClick={() => nav("/settings/usage")} />
         <Row label="Manage Subscription" onClick={() => nav("/settings/subscription")} />
         <Row label="Storage" sub="Files, memories and cache" onClick={() => nav("/settings/storage")} />
-        <Row label="Vault" sub="Saved labels and contact info on this device" onClick={() => nav("/settings/vault")} />
+        <Row label="Vault" sub="Encrypted logins, card labels and contact info" onClick={() => nav("/settings/vault")} />
       </Group>
       <Group>
         <Row icon={<Gift size={20} />} iconTone="gift" label="Gift cards" sub="Send Ceyo to a friend" onClick={() => nav("/settings/gift-cards")} />
@@ -614,9 +614,9 @@ function Plans({ nav }: { nav: Nav }) {
   );
 }
 
-type VaultItem = { id: string; kind: "login" | "card" | "contact"; title: string; detail: string; password?: string; holder?: string; expiry?: string; aiUsage?: string };
+type VaultItem = { id: string; kind: "login" | "card" | "contact"; title: string; detail: string; hasSecret?: boolean; holder?: string; expiry?: string; aiUsage?: string };
 const vaultDb = supabase as any;
-/** Bots read these fields through read_vault; passwords stay on this device only. */
+/** Bots read metadata through read_vault; login passwords are AES-256-GCM encrypted server-side (saveVaultSecret) and never stored on this device. */
 const vaultRow = (userId: string, item: VaultItem) => ({ id: item.id, user_id: userId, kind: item.kind, title: item.title, detail: item.detail, holder: item.holder || null, expiry: item.expiry || null, ai_usage: item.aiUsage || null });
 const VAULT_KEY = "ceyo_vault_v1";
 
@@ -641,12 +641,39 @@ function Vault_({ nav }: { nav: Nav }) {
       setVaultKey(key); setVaultUser(data.user.id);
       let local: VaultItem[] = [];
       try { const saved: unknown = JSON.parse(readSetting(key) || "[]"); local = Array.isArray(saved) ? saved.filter((item): item is VaultItem => Boolean(item && typeof item === "object" && "id" in item && "title" in item && "detail" in item && "kind" in item && typeof item.id === "string" && typeof item.title === "string" && typeof item.detail === "string" && ["login", "card", "contact"].includes(item.kind))) : []; } catch { local = []; }
+      // Legacy builds kept login passwords as plaintext in localStorage.
+      // Migrate each into the encrypted server vault, then strip it from the
+      // device either way (telling the user if a move failed) — plaintext
+      // passwords never remain in local storage.
+      const legacy = local.filter((item: any) => item.kind === "login" && typeof item.password === "string" && item.password);
+      if (legacy.length) {
+        let moved = 0;
+        try {
+          const { saveVaultSecret } = await import("@/lib/ceyo/vaultSecrets.functions");
+          for (const item of legacy as any[]) {
+            try {
+              const saved = await saveVaultSecret({ data: { kind: "login", title: item.title, detail: item.detail, secret: item.password } });
+              item.id = saved.id; item.hasSecret = true; moved++;
+            } catch { /* reported below; password still stripped */ }
+          }
+        } catch { /* reported below */ }
+        local = local.map((item: any) => { const { password: _pw, ...rest } = item; return rest as VaultItem; });
+        saveSetting(key, JSON.stringify(local));
+        if (moved === legacy.length) toast.success("Moved your saved logins into the encrypted vault.");
+        else toast.error("Some saved logins could not be moved into the encrypted vault and were removed from this device for safety. Please add them again.");
+      } else {
+        local = local.map((item: any) => { const { password: _pw, ...rest } = item; return rest as VaultItem; });
+      }
       setItems(local);
       // Merge with the account copy so the same Vault shows on every device and bots can read it.
-      const remote = await vaultDb.from("vault_items").select("id,kind,title,detail,holder,expiry,ai_usage").eq("user_id", data.user.id).order("created_at", { ascending: false });
+      // secret_last4/secret_updated_at arrive with the Dec 26 vault SQL; fall
+      // back to the legacy column set until it is applied (honest hasSecret
+      // then comes only from the local metadata flag).
+      let remote = await vaultDb.from("vault_items").select("id,kind,title,detail,holder,expiry,ai_usage,secret_last4,secret_updated_at").eq("user_id", data.user.id).order("created_at", { ascending: false });
+      if (remote.error) remote = await vaultDb.from("vault_items").select("id,kind,title,detail,holder,expiry,ai_usage").eq("user_id", data.user.id).order("created_at", { ascending: false });
       if (remote.error) return;
       const byId = new Map(local.map((item) => [item.id, item]));
-      const merged: VaultItem[] = (remote.data || []).map((r: any) => ({ ...byId.get(r.id), id: r.id, kind: r.kind, title: r.title, detail: r.detail, holder: r.holder || undefined, expiry: r.expiry || undefined, aiUsage: r.ai_usage || undefined }));
+      const merged: VaultItem[] = (remote.data || []).map((r: any) => ({ ...byId.get(r.id), id: r.id, kind: r.kind, title: r.title, detail: r.detail, holder: r.holder || undefined, expiry: r.expiry || undefined, aiUsage: r.ai_usage || undefined, hasSecret: Boolean(r.secret_updated_at || r.secret_last4 || byId.get(r.id)?.hasSecret) || undefined }));
       const remoteIds = new Set(merged.map((item) => item.id));
       const missing = local.filter((item) => !remoteIds.has(item.id) && !(item.kind === "card" && !/^\d{4}$/.test(item.detail)));
       if (missing.length) await vaultDb.from("vault_items").upsert(missing.map((item) => vaultRow(data.user!.id, item)));
@@ -710,13 +737,31 @@ function Vault_({ nav }: { nav: Nav }) {
           </Button>
         ))}
       </div>}
-      {adding && <form className="ceyo-vault-editor" onSubmit={(event) => {
+      {adding && <form className="ceyo-vault-editor" onSubmit={async (event) => {
         event.preventDefault();
         if (!title.trim()) return;
         if (adding === "login" && (!detail.trim() || !password)) { toast.error("Enter the email or username and the password"); return; }
         try { validateVaultDetail(adding, detail); } catch (error) { toast.error(error instanceof Error ? error.message : "Invalid details"); return; }
         if (adding === "card" && !cardReady) { toast.error("Enter the cardholder name, last 4 digits and expiry (MM/YY)"); return; }
-        const item: VaultItem = { id: crypto.randomUUID(), kind: adding, title: title.trim(), detail: detail.trim(), ...(adding === "login" && password ? { password } : {}), ...(adding === "card" ? { holder: holder.trim(), expiry, aiUsage: aiUsage.trim() || undefined } : {}) };
+        const item: VaultItem = { id: crypto.randomUUID(), kind: adding, title: title.trim(), detail: detail.trim(), ...(adding === "card" ? { holder: holder.trim(), expiry, aiUsage: aiUsage.trim() || undefined } : {}) };
+        if (adding === "login") {
+          // Password goes only to the server function, which encrypts it
+          // (AES-256-GCM) into vault_items; it is never kept on this device.
+          // Failure = honest error, nothing saved (no fake label-save).
+          try {
+            const { saveVaultSecret } = await import("@/lib/ceyo/vaultSecrets.functions");
+            const saved = await saveVaultSecret({ data: { kind: "login", title: item.title, detail: item.detail, secret: password } });
+            item.id = saved.id; item.hasSecret = true;
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not save to the secure vault. Nothing was saved.");
+            return;
+          }
+          setPassword("");
+          if (!save([item, ...items.filter((candidate) => candidate.id !== item.id)])) return;
+          setAdding(null);
+          toast.success("Saved to your encrypted vault");
+          return;
+        }
         if (!save([item, ...items])) return;
         syncAdd(item);
         setAdding(null);
@@ -732,16 +777,16 @@ function Vault_({ nav }: { nav: Nav }) {
           </>}
           {adding === "login" && <label className="ceyo-vault-field"><span>Password</span><span className="flex items-center gap-2"><input aria-label="Password" type={showPw ? "text" : "password"} autoComplete="current-password" maxLength={200} placeholder="••••••••" value={password} onChange={(event) => setPassword(event.target.value)} className="min-w-0 flex-1" /><Button variant="ghost" size="sm" type="button" onClick={() => setShowPw((v) => !v)}>{showPw ? "Hide" : "Show"}</Button></span></label>}
         </div>
-        <p className="ceyo-vault-note">{adding === "card" ? "For your safety Ceyo saves only the last four digits — never the full card number or the security code (CVC). Your bots can read this card's name, holder, expiry and allowed use." : adding === "login" ? "Website, email or username, and password are saved on this device only, privately for your account." : "Saved on this device, privately for your account."}</p>
+        <p className="ceyo-vault-note">{adding === "card" ? "For your safety Ceyo saves only the last four digits — never the full card number or the security code (CVC). Your bots can read this card's name, holder, expiry and allowed use." : adding === "login" ? "Your password is encrypted in your vault; your bots can use it to sign in for you, and it is never shown in chat or stored on this device." : "Saved to your account, privately for you."}</p>
         <Button variant="ghost" type="submit" className="ceyo-vault-save" disabled={!title.trim() || !cardReady || (adding === "login" && (!detail.trim() || !password))}>{adding === "card" ? "Add card" : adding === "contact" ? "Save contact info" : "Save login"}</Button>
       </form>}
       {!adding && shown.length > 0 && <div className="ceyo-vault-list">{shown.map((item) => <div className="ceyo-vault-row" key={item.id}>
         <span className="ceyo-row-icon">{item.kind === "card" ? <CreditCard size={18} /> : item.kind === "login" ? <KeyRound size={18} /> : <User size={18} />}</span>
-        <span><strong>{item.title}</strong><small>{item.kind === "card" ? `•••• ${item.detail}${item.expiry ? ` · ${item.expiry}` : ""}${item.holder ? ` · ${item.holder}` : ""}` : item.detail}{item.password ? " · ••••••••" : ""}</small>{item.aiUsage && <small className="ceyo-vault-usage">AI may use for: {item.aiUsage}</small>}</span>
+        <span><strong>{item.title}</strong><small>{item.kind === "card" ? `•••• ${item.detail}${item.expiry ? ` · ${item.expiry}` : ""}${item.holder ? ` · ${item.holder}` : ""}` : item.detail}{item.hasSecret ? " · ••••••••" : ""}</small>{item.aiUsage && <small className="ceyo-vault-usage">AI may use for: {item.aiUsage}</small>}</span>
         <Button variant="ghost" size="icon" type="button" aria-label={`Delete ${item.title}`} onClick={() => { if (save(items.filter((candidate) => candidate.id !== item.id))) syncRemove(item); }}><Trash2 size={16} /></Button>
       </div>)}</div>}
       {!shown.length && !adding && <div className="hub-empty-state"><span className="hub-empty-icon"><Vault size={22} /></span><strong>{items.length ? "No matching items" : "Your vault is empty"}</strong><p>{items.length ? "Try another search or category." : "Add a login, card label or contact info from the + button."}</p></div>}
-      {!adding && <><details className="ceyo-vault-security"><summary>Privacy and security</summary><p className="ceyo-vault-note">Ceyo never stores a card's full number or security code. Your bots can read the Vault; passwords stay on this device only.</p></details>
+      {!adding && <><details className="ceyo-vault-security"><summary>Privacy and security</summary><p className="ceyo-vault-note">Ceyo never stores a card's full number or security code. Login passwords are encrypted in your vault (AES-256-GCM) and only used server-side to sign in for you; they are never stored on this device or shown in chat.</p></details>
       <div className="ceyo-bottom-search"><Search size={20} /><input aria-label="Search Vault" placeholder="Search Vault" value={query} onChange={(event) => setQuery(event.target.value)} /></div></>}
     </Shell>
   );

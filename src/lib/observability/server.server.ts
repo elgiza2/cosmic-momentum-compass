@@ -92,6 +92,10 @@ export function langfuseBatch(trace: AgentStepTrace, now = new Date()) {
 /** Fire-and-forget agent/model trace. Never blocks or breaks chat. */
 export async function traceAgentStep(trace: AgentStepTrace, fetchFn: FetchLike = fetch) {
   try {
+    // Data-sharing consumer: owner turned improvement signals off in
+    // Settings > Data sharing -> no Langfuse trace for their steps.
+    const { sharingAllowed } = await import("@/lib/ceyo/previewSettings.server");
+    if (!(await sharingAllowed(trace.userId))) return;
     const rate = Number(process.env.LANGFUSE_SAMPLE_RATE || "1");
     if (!sampled(Number.isFinite(rate) ? rate : 1, trace.conversationId || trace.model)) return;
     const [pub, secret] = await Promise.all([
@@ -174,6 +178,10 @@ export async function trackServerEvent(
   insertId?: string,
 ) {
   try {
+    // Data-sharing consumer (see traceAgentStep): no Mixpanel event
+    // for a user who opted out. Anonymous/server events still send.
+    const { sharingAllowed } = await import("@/lib/ceyo/previewSettings.server");
+    if (!(await sharingAllowed(userId))) return;
     const token = await poolOrEnv("mixpanel", "MIXPANEL_TOKEN");
     if (!token) return;
     await fetchFn("https://api.mixpanel.com/track?ip=0", {

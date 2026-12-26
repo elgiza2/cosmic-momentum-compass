@@ -91,7 +91,27 @@ export async function gateSiteAction(input: GateInput): Promise<string | null> {
     : (input.kind === "browser" || input.kind === "http" || input.kind === "webhook" ? `${input.kind}:${host}` : null);
   const grants: string[] = Array.isArray(me?.user?.app_metadata?.auto_approve_sites)
     ? me.user.app_metadata.auto_approve_sites.map((h: string) => String(h)) : [];
-  if (alwaysKey && grants.includes(alwaysKey)) return null;
+  // Preview-shell Permissions consumer: permRules + autoReview
+  // (user_settings.notifications.preview). never denies outright,
+  // alwaysAsk forces the card even over an Always-allow grant,
+  // allow-rule / Run Everything auto-runs ONLY alwaysKey-eligible
+  // actions (see permissionDecision safety bound).
+  try {
+    const { loadPreviewSettings } = await import("./previewSettings.server");
+    const { permissionDecision } = await import("./previewSettings");
+    const decision = permissionDecision(await loadPreviewSettings(input.userId), {
+      kind: input.kind, host, summary: input.summary, alwaysKeyEligible: Boolean(alwaysKey),
+    });
+    if (decision.decision === "deny") {
+      return JSON.stringify({ executed: false, denied: true, instruction: `The owner set a Never rule (${JSON.stringify(decision.rule)}) covering this ${input.kind} action on ${host}. Do not perform it or work around it; tell the user they can change it in Settings > Permissions.` });
+    }
+    if (decision.decision === "allow") return null;
+    if (decision.decision === "ask") {
+      // fall through to the card, skipping the grant check below
+    } else if (alwaysKey && grants.includes(alwaysKey)) return null;
+  } catch {
+    if (alwaysKey && grants.includes(alwaysKey)) return null;
+  }
   if (!input.conversationId) {
     return JSON.stringify({
       approval_required: true, executed: false,

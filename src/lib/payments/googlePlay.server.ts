@@ -56,17 +56,39 @@ async function verifyAndSettle(userId: string, purchaseToken: string, expected?:
   const plan = productId ? PLAN_OF(productId) : null;
   const expiryMs = line?.expiryTime ? Date.parse(line.expiryTime) : NaN;
   if (!active || !productId || !plan || sub.externalAccountIdentifiers?.obfuscatedExternalAccountId !== userId
-    || (Number.isFinite(expiryMs) && expiryMs <= Date.now())) throw new Error("Purchase could not be verified");
+    || !Number.isFinite(expiryMs) || expiryMs <= Date.now()) throw new Error("Purchase could not be verified");
   if (sub.acknowledgementState !== "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED") await acknowledge(pkg, token, productId, purchaseToken);
   // One order per Play billing period: the token is stable across renewals,
   // so keying on it alone would swallow every renewal after the first.
   const periodKey = line?.latestSuccessfulOrderId || line?.expiryTime || purchaseToken;
   const orderId = `play_${(await sha(`${purchaseToken}:${periodKey}`)).slice(0, 40)}`;
-  const created = await db().from("payment_orders").upsert({ id: orderId, user_id: userId, tier: plan.tier, interval: plan.interval, amount: priceOf(plan.tier, plan.interval), currency: "USD", provider: "google_play" }, { onConflict: "id", ignoreDuplicates: true });
-  if (created.error) throw new Error("Purchase could not be recorded");
+  // The deterministic order id must already belong to this user/plan if it
+  // exists (same guard as the gift path): never settle someone else's row
+  // or a row recorded for a different plan.
+  const existing = await db().from("payment_orders").select("user_id,tier,interval,purpose,provider").eq("id", orderId).maybeSingle();
+  if (existing.error) throw new Error("Purchase could not be recorded");
+  if (existing.data && (existing.data.user_id !== userId || existing.data.tier !== plan.tier
+      || existing.data.interval !== plan.interval || existing.data.purpose !== "subscription"
+      || existing.data.provider !== "google_play")) throw new Error("Purchase could not be verified");
+  if (!existing.data) {
+    const created = await db().from("payment_orders").upsert({ id: orderId, user_id: userId, tier: plan.tier, interval: plan.interval, amount: priceOf(plan.tier, plan.interval), currency: "USD", provider: "google_play" }, { onConflict: "id", ignoreDuplicates: true });
+    if (created.error) throw new Error("Purchase could not be recorded");
+  }
   const settled = await db().rpc("settle_payment_order", { p_order: orderId, p_ref: orderId });
   if (settled.error) throw new Error("Purchase could not be activated");
   if (settled.data === true) trackPaymentCompleted({ id: orderId, user_id: userId, tier: plan.tier, interval: plan.interval, amount: priceOf(plan.tier, plan.interval), currency: "USD" }, "google_play");
+  // settle_payment_order grants a full period from now; Play's expiryTime is
+  // the real entitlement end (a late restore would otherwise over-grant).
+  // Clamp only this order's own Google Play row, only downwards, and only
+  // when plan/interval still match — a higher plan bought elsewhere (kept
+  // by settle's never-downgrade rule) must never be shortened here.
+  const { data: subRow } = await db().from("subscriptions").select("plan,interval,provider,last_order_id,current_period_end").eq("user_id", userId).maybeSingle();
+  if (subRow && subRow.provider === "google_play" && subRow.last_order_id === orderId
+      && subRow.plan === plan.tier && subRow.interval === plan.interval
+      && Date.parse(subRow.current_period_end) > expiryMs) {
+    await db().from("subscriptions").update({ current_period_end: new Date(expiryMs).toISOString() })
+      .eq("user_id", userId).eq("last_order_id", orderId);
+  }
   return { orderId };
 }
 
@@ -95,8 +117,11 @@ export async function verifyPlayGift(userId: string, tier: Tier, interval: Billi
   if (purchase.purchaseState !== 0 || purchase.obfuscatedExternalAccountId !== userId) throw new Error("Purchase could not be verified");
   // One order per purchase token: sending the same purchase again never creates a second gift.
   const orderId = `play_gift_${(await sha(purchaseToken)).slice(0, 40)}`;
-  const existing = await db().from("payment_orders").select("user_id,purpose").eq("id", orderId).maybeSingle();
-  if (existing.data && (existing.data.user_id !== userId || existing.data.purpose !== "gift")) throw new Error("Purchase could not be verified");
+  const existing = await db().from("payment_orders").select("user_id,purpose,tier,interval,provider").eq("id", orderId).maybeSingle();
+  if (existing.error) throw new Error("Purchase could not be verified");
+  if (existing.data && (existing.data.user_id !== userId || existing.data.purpose !== "gift"
+      || existing.data.tier !== tier || existing.data.interval !== interval
+      || existing.data.provider !== "google_play")) throw new Error("Purchase could not be verified");
   if (!existing.data) {
     const created = await db().rpc("create_gift_card_order", { p_user: userId, p_order: orderId, p_code: newGiftCode(), p_tier: tier, p_interval: interval, p_amount: usd, p_currency: "USD", p_usd: usd, p_provider: "google_play", p_method: "google_play" });
     if (created.error) throw new Error("Gift card could not be created");

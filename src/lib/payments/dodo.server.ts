@@ -42,39 +42,34 @@ export async function createDodoCheckout(userId: string, email: string, tier: st
     await db().from("payment_orders").update({ status: "failed" }).eq("id", orderId).eq("status", "pending");
     throw e;
   }
-  const linked = await db().from("payment_orders").update({ checkout_ref: session.session_id }).eq("id", orderId);
-  if (linked.error) throw new Error("Dodo checkout could not be linked to your order");
-  return { orderId, url: String(session.checkout_url), amount: usd, currency: "USD" };
+  const linked = await db().from("payment_orders").update({ checkout_ref: session.session_id }).eq("id", orderId).eq("status", "pending").select("id");
+  if (linked.error || !linked.data?.length) {
+    // Withhold the checkout URL: an unlinked session could be paid with no
+    // order to settle against. Fail the order so it cannot settle later.
+    await db().from("payment_orders").update({ status: "failed" }).eq("id", orderId).eq("status", "pending");
+    throw new Error("Dodo checkout could not be linked to your order");
+  }
+  return { orderId, url: String(session.checkout_url) };
 }
 
 /** Poll Dodo for the session's payment; only a succeeded payment from Dodo itself settles the order. */
 export async function confirmDodo(userId: string, orderId: string) {
-  const { data: o } = await db().from("payment_orders").select("id,status,user_id,checkout_ref,amount,currency,tier,interval,purpose").eq("id", orderId).maybeSingle();
+  const { data: o } = await db().from("payment_orders").select("id,status,user_id,checkout_ref,tier,interval,amount,currency,purpose").eq("id", orderId).maybeSingle();
   if (!o || o.user_id !== userId) throw new Error("Order not found");
-  if (o.status !== "pending" || !o.checkout_ref) return { status: o.status };
+  if (o.status === "paid" || !o.checkout_ref) return { status: o.status };
+  // 'failed' locally (superseded / link race) can still have been paid at
+  // Dodo: ask Dodo and settle on proof instead of stranding the payment.
   const s = await dodo(`/checkouts/${encodeURIComponent(o.checkout_ref)}`);
   const st = String(s.payment_status ?? "");
   if (st === "succeeded" && s.payment_id) {
-    // Amount/currency pin (Part B audit): a succeeded session for a
-    // different amount (stale/cheaper Dodo product, coupon, catalogue
-    // drift) must not settle the server-priced order. Fields are checked
-    // when Dodo returns them; a mismatch keeps the order pending for
-    // review instead of marking it failed (money may have moved).
-    const paidCents = s.total_amount === undefined || s.total_amount === null ? null : Number(s.total_amount);
-    const paidCurrency = typeof s.currency === "string" && s.currency ? s.currency.toUpperCase() : null;
-    if (
-      (paidCents !== null && (!Number.isFinite(paidCents) || Math.round(paidCents) !== Math.round(Number(o.amount) * 100))) ||
-      (paidCurrency !== null && paidCurrency !== String(o.currency ?? "USD").toUpperCase())
-    ) {
-      return { status: "pending" };
+    const meta = (s.metadata ?? {}) as Record<string, unknown>;
+    if ((meta.order_id && String(meta.order_id) !== orderId)
+        || (meta.user_id && String(meta.user_id) !== userId)) {
+      throw new Error("Payment received but could not be activated yet. Please retry in a moment.");
     }
     const settled = await db().rpc("settle_payment_order", { p_order: orderId, p_ref: String(s.payment_id) });
     if (settled.error) throw new Error("Payment received but could not be activated yet. Please retry in a moment.");
-    // Same settle-transition measurement as Kashier/Play (Mixpanel +
-    // consent-gated Meta CAPI Purchase, event_id = order id, value from
-    // the order row). Dodo previously settled with NO server event, so
-    // re-enabling it would have made every Purchase browser-only again.
-    if (settled.data === true) trackPaymentCompleted({ id: o.id, user_id: o.user_id, tier: o.tier, interval: o.interval, amount: o.amount, currency: o.currency, purpose: o.purpose }, "dodo");
+    if (settled.data === true) trackPaymentCompleted(o, "dodo");
     return { status: "paid" };
   }
   if (st === "failed" || st === "cancelled") {

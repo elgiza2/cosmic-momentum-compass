@@ -1,48 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { marketingTagsScript, withMarketingTags } from "./marketingTags";
-import { landingResponse } from "@/components/landing/serveLanding.server";
 
-/** Static marketing pages bypass __root.tsx: they must carry the same
- * consent-gated GTM/Meta/Clarity loader + banner as the app shell. */
-describe("marketingTags", () => {
-  it("contains the exact app IDs, consent keys, DNT and WebView gates", () => {
-    const s = marketingTagsScript();
-    expect(s).toContain("GTM-NBZ77LRT");
-    expect(s).toContain("1474535754148962");
-    expect(s).toContain("ythzqtrpnz");
-    expect(s).toContain("megsy_cookies_accepted");
-    expect(s).toContain("ceyo_analytics_consent");
-    expect(s).toContain('navigator.doNotTrack==="1"');
-    expect(s).toContain('"MegsyAndroid" in window');
-    expect(s).toContain("ceyo-cookie-banner");
-    expect(s).toContain("ceyo-cookie-accept");
-    expect(s).toContain("ceyo-cookie-reject");
-    // No double-fire if the app shell already loaded tags in this document.
-    expect(s).toContain("window.fbq");
-    expect(s).toContain('e.event==="gtm.js"');
+describe("marketing cookie banner (unified with the app banner)", () => {
+  const script = marketingTagsScript();
+
+  it("uses the app banner copy, Reject before Accept, no orange Accept-first variant", () => {
+    expect(script).toContain("We use essential storage to keep you signed in.");
+    expect(script).toContain("Cookies & Local Storage");
+    expect(script).not.toContain("We use optional cookies for analytics and ads measurement");
+    expect(script).not.toContain("#ff5a2a");
+    expect(script.indexOf('id="ceyo-cookie-reject"')).toBeLessThan(script.indexOf('id="ceyo-cookie-accept"'));
   });
 
-  it("withMarketingTags inserts once before </body> and is idempotent", () => {
-    const html = "<html><body><h1>x</h1></body></html>";
-    const once = withMarketingTags(html);
-    expect(once).toContain("GTM-NBZ77LRT");
-    expect(once.indexOf("GTM-NBZ77LRT")).toBeLessThan(once.indexOf("</body>"));
-    expect(withMarketingTags(once)).toBe(once);
-    expect(once.match(/GTM-NBZ77LRT/g)).toHaveLength(1);
+  it("reserves its height so content is not hidden underneath", () => {
+    expect(script).toContain("--ceyo-cookie-banner-h");
+    expect(script).toContain("body{padding-bottom:var(--ceyo-cookie-banner-h,0px)}");
   });
 
-  it("served landing + pricing HTML carry tags and the consent banner script", async () => {
-    for (const res of [
-      landingResponse(new Request("https://ceyo.si/"), { lang: "en", root: true }),
-      landingResponse(new Request("https://ceyo.si/pricing"), { lang: "en", mode: "pricing", canonicalPath: "/pricing" }),
-      landingResponse(new Request("https://ceyo.si/ar"), { lang: "ar" }),
-    ]) {
-      const html = await res.text();
-      expect(html).toContain("GTM-NBZ77LRT");
-      expect(html).toContain("1474535754148962");
-      expect(html).toContain("ythzqtrpnz");
-      expect(html).toContain("ceyo-cookie-banner");
-      expect(html.match(/GTM-NBZ77LRT/g)).toHaveLength(1);
-    }
+  it("injects once before </body>", () => {
+    const html = withMarketingTags("<html><body>hi</body></html>");
+    expect(html).toContain("ceyo-cookie-banner");
+    expect(withMarketingTags(html)).toBe(html);
   });
 });

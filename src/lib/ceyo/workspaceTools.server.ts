@@ -230,10 +230,19 @@ export function workspaceTools(ctx: Context): AgentTool[] {
   });
   add("read_vault", "Read the user's Vault: saved card labels (holder, last 4 digits, expiry and what the user allows you to use each card for), website logins (site and username only) and contact info. Use saved logins to sign in yourself via browser fill_vault; if none exists call request_secure_login (secure box in chat) — never ask for a password in chat. Respect each card's allowed use.", { kind: { type: "string", enum: ["all", "card", "login", "contact"] } }, [], async (args) => {
     const { kind } = z.object({ kind: z.enum(["all", "card", "login", "contact"]).default("all") }).parse(args ?? {});
-    let request = db.from("vault_items").select("id,kind,title,detail,holder,expiry,ai_usage").eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
-    if (kind !== "all") request = request.eq("kind", kind);
-    const rows = checked(await request) as Array<{ kind: string; title: string; detail: string; holder: string | null; expiry: string | null; ai_usage: string | null }>;
-    return JSON.stringify({ items: rows.map((r) => r.kind === "card" ? { kind: "card", name: r.title, holder: r.holder, last4: r.detail, expiry: r.expiry, allowed_use: r.ai_usage || "Not specified — ask before using" } : { kind: r.kind, title: r.title, detail: r.detail }), empty: !rows.length });
+    // Metadata + masked last4 only; secret_ciphertext is never selected here.
+    // secret_last4 arrives with the Dec 26 vault SQL — fall back pre-SQL.
+    const vaultQuery = (cols: string) => {
+      let q = (db as any).from("vault_items").select(cols).eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
+      if (kind !== "all") q = q.eq("kind", kind);
+      return q;
+    };
+    let vaultRes = await vaultQuery("id,kind,title,detail,holder,expiry,ai_usage,secret_last4,secret_updated_at");
+    if (vaultRes.error && /secret_last4|secret_updated_at/.test(String(vaultRes.error.message || ""))) {
+      vaultRes = await vaultQuery("id,kind,title,detail,holder,expiry,ai_usage");
+    }
+    const rows = checked(vaultRes) as Array<{ kind: string; title: string; detail: string; holder: string | null; expiry: string | null; ai_usage: string | null; secret_last4?: string | null; secret_updated_at?: string | null }>;
+    return JSON.stringify({ items: rows.map((r) => r.kind === "card" ? { kind: "card", name: r.title, holder: r.holder, last4: r.detail, expiry: r.expiry, allowed_use: r.ai_usage || "Not specified — ask before using" } : { kind: r.kind, title: r.title, detail: r.detail, ...(r.secret_last4 ? { masked: `••••${r.secret_last4}` } : {}), has_secret: Boolean(r.secret_updated_at || r.secret_last4) }), empty: !rows.length });
   });
   add("request_secure_login", "When a task needs signing in to a site: call this FIRST. If the account/integration is already connected, Google is already linked (and the site supports it), or a vault login is saved, it returns direct sign-in instructions — sign in yourself, do not ask for email/password, no box. Otherwise it opens the secure account box in chat where the user enters the account (encrypted vault, never chat); stop and wait, then sign in with browser fill_vault. mode permanent_password: user sets the permanent password for accounts you create for them, only via the secure box. Never ask for a password in chat.", { site: str, supports_google: { type: "boolean" }, username: str, mode: { type: "string", enum: ["add_login", "permanent_password"] } }, ["site"], async (args) => {
     const input = z.object({ site: z.string().trim().min(1).max(200), supports_google: z.boolean().default(false), username: z.string().trim().max(200).optional(), mode: z.enum(["add_login", "permanent_password"]).default("add_login") }).parse(args);
@@ -510,7 +519,21 @@ export function workspaceTools(ctx: Context): AgentTool[] {
     if (actionDenied(perms, readOnly)) return JSON.stringify({ executed: false, denied: true, note: `The user denied ${readOnly ? "read" : "write"} permission for ${account.app} in Connectors settings. Do not retry; tell the user they can change it in Settings > Connectors.` });
     const bgGate = backgroundGate(perms, Boolean(ctx.background));
     if (bgGate === "deny") return JSON.stringify({ executed: false, denied: true, note: `The user denied background permission for ${account.app} in Connectors settings, so unattended runs cannot use it. Do not retry.` });
-    const always = bgGate === "run" && actionAllowed(perms, readOnly);
+    // Preview-shell Permissions consumer for connected apps (the
+    // integration path does not go through gateSiteAction): never blocks
+    // even reads, alwaysAsk forces the card, allow-rule / Run Everything
+    // auto-runs writes. Per-app deny/background-deny above still win.
+    let previewDecision = "default";
+    try {
+      const { loadPreviewSettings } = await import("./previewSettings.server");
+      const { permissionDecision } = await import("./previewSettings");
+      previewDecision = permissionDecision(await loadPreviewSettings(userId), {
+        kind: "integration", app: account.app, toolSlug: input.tool_slug,
+        summary: `${account.app} ${input.tool_slug}`, alwaysKeyEligible: true,
+      }).decision;
+    } catch { /* default: existing per-app rules */ }
+    if (previewDecision === "deny") return JSON.stringify({ executed: false, denied: true, note: `The owner set a Never rule covering ${account.app} ${input.tool_slug} in Settings > Permissions. Do not retry or work around it.` });
+    const always = previewDecision !== "ask" && bgGate === "run" && (actionAllowed(perms, readOnly) || previewDecision === "allow");
     if (always) {
       const { executeAction } = await import("./composio.server");
       const result = await executeAction(userId, { account_id: account.id, tool_slug: input.tool_slug, arguments: input.arguments });

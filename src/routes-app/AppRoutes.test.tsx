@@ -11,7 +11,7 @@ vi.mock("@/lib/authStore", () => ({
 vi.mock("@/lib/offlineCache", () => ({ cachedOwner: () => null, readCache: () => true }));
 
 import {
-  AppRoutes, ChatRedirect, LandingRedirect, PaymentShell, SECTION_SCREEN,
+  AppRoutes, ChatRedirect, LandingRedirect, NotFoundPage, PaymentShell, SECTION_SCREEN,
   REAL_SETTINGS_SECTIONS, SettingsShell, shouldRenderRealPaymentPage,
 } from "./AppRoutes";
 
@@ -83,7 +83,6 @@ describe("AppRoutes — route tree", () => {
     ["/referral", "/settings/referrals"],
     ["/agents", "/"],
     ["/wallet", "/settings/plans"],
-    ["*", "/"],
     ["/welcome", undefined],
   ])("redirects %s", (path, to) => {
     const route = routes.find((r) => r.path === path);
@@ -132,7 +131,7 @@ describe("AppRoutes — route tree", () => {
     for (const path of ["/", "/index", "/g/:username"]) {
       const route = flat.find((n) => (n.props as { path?: string })?.path === path);
       const guard = (route?.props as { element?: El })?.element;
-      expect((guard?.props as { guestEntry?: string })?.guestEntry).toBe("/auth?mode=signup");
+      expect((guard?.props as { guestEntry?: string })?.guestEntry).toBe("/welcome");
     }
   });
 
@@ -165,7 +164,7 @@ describe("AppRoutes — route tree", () => {
     for (const path of ["/settings", "/settings/apps", "/library", "/onboarding", "/computer"]) {
       const route = flat.find((n) => (n.props as { path?: string })?.path === path);
       const guard = (route?.props as { element?: El })?.element;
-      expect((guard?.props as { guestEntry?: string })?.guestEntry).toBe("/auth?mode=signup");
+      expect((guard?.props as { guestEntry?: string })?.guestEntry).toBe("/welcome");
     }
   });
 
@@ -326,6 +325,7 @@ describe("LandingRedirect", () => {
           <Route path="/landing" element={<LandingRedirect currentUserId={currentUserId} />} />
           <Route path="/" element={<Probe />} />
           <Route path="/auth" element={<Probe />} />
+          <Route path="/welcome" element={<Probe />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -343,19 +343,34 @@ describe("LandingRedirect", () => {
     expect(screen.getByText("/")).toBeTruthy();
   });
 
-  it("sends a guest to signup preserving plan/ref params", () => {
+  it("sends a guest to the welcome slides first, preserving plan/ref params", () => {
     auth.state = { resolved: true, authenticated: false, userId: null };
     renderLanding("/landing?plan=plus&ref=matra");
-    const text = screen.getByText(/^\/auth\?/).textContent || "";
-    const params = new URLSearchParams(text.split("?")[1]);
-    expect(params.get("mode")).toBe("signup");
-    expect(params.get("plan")).toBe("plus");
-    expect(params.get("ref")).toBe("matra");
+    expect(screen.getByText("/welcome?plan=plus&ref=matra")).toBeTruthy();
   });
 
   it("waits instead of bouncing to signup while the session resolves", () => {
     auth.state = { resolved: false, authenticated: false, userId: null };
     renderLanding("/landing");
     expect(screen.getByRole("status", { name: "Loading your session" })).toBeTruthy();
+  });
+});
+
+describe("unknown URL", () => {
+  it("renders a real 404 page instead of redirecting guests to signup", () => {
+    render(
+      <MemoryRouter initialEntries={["/no-such-page"]}>
+        <Routes><Route path="*" element={<NotFoundPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeTruthy();
+    expect(screen.getByText(/404/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ceyo home" }).getAttribute("href")).toBe("/");
+  });
+
+  it("routes the catch-all to NotFoundPage, not home", () => {
+    const route = routes.find((r) => r.path === "*");
+    expect(route).toBeDefined();
+    expect(route?.to).toBeUndefined();
   });
 });

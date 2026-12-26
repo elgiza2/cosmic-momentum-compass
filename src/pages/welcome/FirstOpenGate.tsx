@@ -94,7 +94,7 @@ export function FirstOpenGate() {
   const signupPath = signupPathFromSearch(window.location.search);
   const bridge = `<script>addEventListener("message",function(e){if(e.origin!==location.origin&&e.origin!=="null")return;if(e.data!=="ceyo-signup")return;try{localStorage.setItem(${JSON.stringify(FIRST_OPEN_SEEN_KEY)},"1");localStorage.setItem("ceyo.welcome.v1","1");localStorage.setItem("megsy_seen_welcome_v2","1")}catch(err){}window.top.location.assign(${JSON.stringify(signupPath)});});</script>`;
   const html = fullPreviewHtml.includes("</body>")
-    ? fullPreviewHtml.replace("</body>", `${bridge}</body>`)
+    ? fullPreviewHtml.replace("</body>", () => `${bridge}</body>`)
     : fullPreviewHtml + bridge;
   return (
     <iframe

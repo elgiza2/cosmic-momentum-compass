@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { ActiveCallScreen, CallBackdrop, CallButton } from "./CallScreen";
 import { Button } from "@/components/ui/button";
 import { isPendingCall, pendingCallStatuses } from "@/lib/calls/callLifecycle";
+import { registerBackInterceptor } from "@/hooks/useSmartBack";
 import "@/styles/agent.css";
 import "@/styles/agent-hub.css";
 import "@/styles/calls.css";
@@ -100,7 +101,24 @@ function IncomingScreen({ call }: { call: IncomingCall }) {
 }
 
 export default function CallHost() {
-  const { incoming, active } = useCalls();
+  const { incoming, active, minimized } = useCalls();
+  // Android/system back during a call must not pop the screen under it:
+  // incoming = decline, active = minimize (call keeps running).
+  useEffect(() => {
+    if (!incoming && !active) return;
+    return registerBackInterceptor(() => {
+      if (incoming) {
+        void settleCall(incoming.callId, "declined").catch(() => { calls.settle(incoming.callId); cancelNativeCall(incoming.callId); });
+        return true;
+      }
+      if (active && !minimized) { calls.minimize(true); return true; }
+      return false;
+    });
+  }, [incoming, active, minimized]);
+  // Native edge-to-edge shells report env() as 0 on Android: floor the
+  // top inset there only, never double-count in a browser viewport.
+  const nativeCallFloor = typeof window !== "undefined" &&
+    (!!(window as any).Capacitor?.isNativePlatform?.() || !!(window as any).MegsyAndroid);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const handedToPhone = useRef(new Set<string>());
 
@@ -171,7 +189,7 @@ export default function CallHost() {
     // sat on "Wait" forever. Failures are surfaced (toast + native
     // diagnostics), never swallowed.
     let voiceStarting = false;
-    const tryStartVoice = async (invokedAt = Date.now()) => {
+    const tryStartVoice = async (invokedAt = Date.now(), botId?: string) => {
       captureVoiceCallIntent();
       if (!alive || voiceStarting || !peekVoiceCallIntent()) return;
       if (calls.get().active) { consumeVoiceCallIntent(); return; }
@@ -183,13 +201,26 @@ export default function CallHost() {
         // bot from native:true and verifies auth at token mint.
         let cached: AgentInfo | null = null;
         try { cached = JSON.parse(localStorage.getItem("ceyo_primary_bot") || "null"); } catch {}
-        const agent: AgentInfo = cached?.id ? cached : { id: "", name: "Ceyo", description: "", color: "mono", prompt: "", isDefault: true, createdAt: "" };
         unlockCallAudio();
         const micPromise = navigator.mediaDevices?.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: { ideal: 48000 } } });
         if (!micPromise) { notifyNativeVoice("call-error microphone unavailable"); toast.error("Microphone is unavailable in this browser.", { id: "voice-call-error" }); return; }
         void micPromise.catch(() => {});
         notifyNativeVoice(`timing mic-request=${Date.now() - invokedAt}ms`);
         notifyNativeVoice("call-started voice intent fast");
+        // A specific Bot was tapped (preview voice button): call THAT bot.
+        // nativePrimary would make the server resolve the primary bot
+        // instead, so a non-primary tap used to ring the wrong Bot.
+        if (botId && botId !== cached?.id) {
+          const bot = await botFor(botId).catch(() => null);
+          if (!bot || bot.agent.id !== botId) {
+            micPromise.then((stream) => stream.getTracks().forEach((t) => t.stop())).catch(() => {});
+            toast.error("That Bot is not available for a call.", { id: "voice-call-error" });
+            return;
+          }
+          calls.start({ kind: "voice", agent: bot.agent, agentIds: bot.ids, micPromise, nativePrimary: false, invokedAt });
+          return;
+        }
+        const agent: AgentInfo = cached?.id ? cached : { id: "", name: "Ceyo", description: "", color: "mono", prompt: "", isDefault: true, createdAt: "" };
         calls.start({ kind: "voice", agent, agentIds: agent.id ? [agent.id] : [], micPromise, nativePrimary: true, invokedAt });
         // Refresh cache in background for next invocation; never blocks.
         void botFor(null).then((bot) => { if (bot) try { localStorage.setItem("ceyo_primary_bot", JSON.stringify(bot.agent)); } catch {} }).catch(() => {});
@@ -198,8 +229,14 @@ export default function CallHost() {
     void tryStartVoice();
     // The intent can also arrive by in-app navigation while CallHost is
     // already mounted (no page reload to re-run this effect).
-    const onNavigate = () => { void tryStartVoice(); };
-    const onInvoke = (e: Event) => { const at = Number((e as CustomEvent).detail?.invokedAt) || Date.now(); try { sessionStorage.setItem("ceyo:voice-call-intent", String(Date.now())); } catch {} void tryStartVoice(at); };
+    const onNavigate = (e?: Event) => {
+      // Inner preview-shell history traversals share the joint session
+      // history; they are not navigations and must not re-check voice.
+      const st = (e as PopStateEvent | undefined)?.state as { ceyoDepth?: unknown; ceyoGuard?: unknown } | null | undefined;
+      if (st && (typeof st.ceyoDepth === "number" || st.ceyoGuard)) return;
+      void tryStartVoice();
+    };
+    const onInvoke = (e: Event) => { const detail = (e as CustomEvent).detail || {}; const at = Number(detail.invokedAt) || Date.now(); try { sessionStorage.setItem("ceyo:voice-call-intent", String(Date.now())); } catch {} void tryStartVoice(at, typeof detail.botId === "string" ? detail.botId : undefined); };
     window.addEventListener("ceyo-voice-invoke", onInvoke);
     window.addEventListener("megsy:navigation", onNavigate);
     window.addEventListener("popstate", onNavigate);
@@ -230,6 +267,9 @@ export default function CallHost() {
   }, []);
 
   return <>
+    {/* 100vh fallback (old WebView), safe-area floors, >=44px targets —
+        calls.css is shared, so phone corrections ride with the host. */}
+    <style>{`.agent-hub.ig-call{height:100vh;height:100dvh;padding-top:max(${nativeCallFloor ? 28 : 10}px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom));padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));overscroll-behavior:none}.ig-call button{min-width:44px;min-height:44px}`}</style>
     {incoming && <IncomingScreen call={incoming} />}
     <ActiveCallScreen />
   </>;

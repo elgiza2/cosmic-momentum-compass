@@ -27,7 +27,7 @@ export type VaultFillOutcome =
   | { filled: true; field: VaultField; host: string }
   | { filled: false; needsConfirmation: { host: string; selector: string } };
 
-type VaultRow = { title: string; detail: string | null; secret_ciphertext: string | null };
+type VaultRow = { id?: string; title: string; detail: string | null; secret_ciphertext: string | null };
 
 /** Pick the saved login for the page's actual hostname: exact hostname
  *  first, then same registrable domain. Loose/slug matches never qualify. */
@@ -60,7 +60,7 @@ export async function fillVaultField(input: {
   const host = await actualPageHost(input.browser);
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   const { data: rows } = await (db as any).from("vault_items")
-    .select("title,detail,secret_ciphertext").eq("user_id", input.userId).eq("kind", "login").limit(100);
+    .select("id,title,detail,secret_ciphertext").eq("user_id", input.userId).eq("kind", "login").limit(100);
   const all = (rows || []) as VaultRow[];
 
   if (input.field === "permanent_password") {
@@ -75,7 +75,9 @@ export async function fillVaultField(input: {
       throw new Error(`fill_vault refused: the page is now on ${host}, not the confirmed site ${input.confirmedHost}. Nothing was filled.`);
     }
     const { decryptVaultSecret } = await import("./vaultCrypto.server");
-    const value = await decryptVaultSecret(String(row.secret_ciphertext));
+    // v2 rows are AAD-bound to user:item; legacy v1 rows decrypt unbound.
+    const value = (row.id ? await decryptVaultSecret(String(row.secret_ciphertext), `${input.userId}:${row.id}`) : null)
+      ?? (await decryptVaultSecret(String(row.secret_ciphertext)));
     if (!value) throw new Error("Saved login could not be decrypted. Report this honestly and open the secure account box to re-save it.");
     await input.browser.run(
       { action: "fill", selector: input.selector, value, expected_host: host },
@@ -93,7 +95,8 @@ export async function fillVaultField(input: {
     value = String(row.detail || "");
   } else {
     const { decryptVaultSecret } = await import("./vaultCrypto.server");
-    value = (await decryptVaultSecret(String(row.secret_ciphertext))) ?? "";
+    value = ((row.id ? await decryptVaultSecret(String(row.secret_ciphertext), `${input.userId}:${row.id}`) : null)
+      ?? (await decryptVaultSecret(String(row.secret_ciphertext)))) ?? "";
   }
   if (!value) throw new Error("Saved login could not be decrypted. Report this honestly and open the secure account box to re-save it.");
   await input.browser.run(

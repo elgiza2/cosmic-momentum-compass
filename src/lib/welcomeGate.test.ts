@@ -23,6 +23,13 @@ describe("welcome gate", () => {
     expect(welcomeRedirect({ signedIn: true, seen: true, search: "" })).toBe("/");
   });
 
+  it("keeps a safe internal deep-link redirect through Welcome, drops auth loops", () => {
+    expect(signupPathFromSearch("?redirect=%2Fsettings%2Fplans%3Forder%3Dceyo_abc&utm_source=facebook&fbclid=fb1"))
+      .toBe("/auth?mode=signup&utm_source=facebook&fbclid=fb1&redirect=%2Fsettings%2Fplans%3Forder%3Dceyo_abc");
+    expect(signupPathFromSearch("?redirect=%2Fauth%3Fmode%3Dsignup")).toBe("/auth?mode=signup");
+    expect(signupPathFromSearch("?redirect=%2F%2Fevil.example")).toBe("/auth?mode=signup");
+  });
+
   it("drops non-allowlisted signup params", () => {
     expect(signupPathFromSearch("?plan=evil&interval=weekly&ref=<script>&redirect=https://evil.example"))
       .toBe("/auth?mode=signup");

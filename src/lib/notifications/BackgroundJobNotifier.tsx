@@ -48,9 +48,37 @@ export default function BackgroundJobNotifier() {
     let messageChannel: ReturnType<typeof supabase.channel> | null = null;
     let timer: number | undefined;
     let realtimeLive = false;
+    // Preview-shell Notifications / Usage-alerts consumers: notif=false
+    // suppresses every system notification below; usageAlertPending
+    // (written server-side at 80%/95%) is shown once and cleared.
+    // Only an EXPLICIT notif=false suppresses: users who granted browser
+    // permission before the preview toggle existed (no preview.notif key)
+    // keep the previous permission-gated behaviour instead of going silent.
+    const previewSettings: { notif: boolean | null; usageAlerts: boolean; loaded: boolean } = { notif: null, usageAlerts: true, loaded: false };
+    const loadPreviewSettings = async () => {
+      if (!userId) return;
+      try {
+        const { data } = await supabase.from("user_settings").select("notifications").eq("user_id", userId).maybeSingle();
+        const p = ((data?.notifications as any)?.preview ?? {}) as Record<string, unknown>;
+        previewSettings.notif = typeof p.notif === "boolean" ? p.notif : null;
+        previewSettings.usageAlerts = p.usageAlerts !== false;
+        previewSettings.loaded = true;
+        const pending = p.usageAlertPending as { day?: string; threshold?: number; pct?: number } | undefined;
+        if (pending?.day === new Date().toISOString().slice(0, 10) && previewSettings.usageAlerts && previewSettings.notif !== false) {
+          showSystemNotification({ id: `usage:${pending.day}:${pending.threshold}`, title: "Usage almost up", body: `Your Bots have used ${pending.pct ?? pending.threshold}% of today's usage.`, onClickUrl: "/settings/usage" });
+        }
+        if (pending) {
+          const all = (data?.notifications && typeof data.notifications === "object" ? data.notifications : {}) as Record<string, unknown>;
+          const preview = { ...((all.preview as Record<string, unknown>) || {}) };
+          delete preview.usageAlertPending;
+          await supabase.from("user_settings").upsert({ user_id: userId, notifications: { ...all, preview }, updated_at: new Date().toISOString() } as never, { onConflict: "user_id" });
+        }
+      } catch { /* settings unreadable: stay silent rather than spam */ }
+    };
     let lastSweepAt = 0;
 
     const announceJob = async (row: any) => {
+      if (previewSettings.loaded && previewSettings.notif === false) return;
       if (!row?.id) return;
       const key = `job:${row.id}`;
       if (seen.current.has(key)) return;
@@ -82,6 +110,7 @@ export default function BackgroundJobNotifier() {
     };
 
     const announceRun = (row: any) => {
+      if (previewSettings.loaded && previewSettings.notif === false) return;
       if (!row?.id) return;
       const done = row.status === "done" || row.status === "completed" || row.status === "error" || row.status === "failed";
       if (!done) return;
@@ -127,6 +156,7 @@ export default function BackgroundJobNotifier() {
     const start = async () => {
       userId = (await getCachedUser())?.id ?? null;
       if (!userId || cancelled) return;
+      await loadPreviewSettings();
 
       // Seed `seen` with what already finished so we don't replay old work.
       const since = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -195,6 +225,7 @@ export default function BackgroundJobNotifier() {
           .channel(`messages-notify-${userId}-${instanceId}`)
           .on("postgres_changes", { event: "INSERT", schema: "public", table: "people_messages" }, (payload) => {
             const row = payload.new as { id?: string; sender_id?: string | null; bot_id?: string | null; content?: string };
+            if (previewSettings.loaded && previewSettings.notif === false) return;
             if (!row?.id || row.sender_id === userId) return;
             const text = previewText(describeAttachments(row.content || ""));
             if (!text) return;
@@ -202,6 +233,7 @@ export default function BackgroundJobNotifier() {
           })
           .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `user_id=eq.${userId}` }, (payload) => {
             const row = payload.new as { id?: string; role?: string; bot_id?: string | null; content?: string; metadata?: { incomplete?: boolean } | null };
+            if (previewSettings.loaded && previewSettings.notif === false) return;
             if (!row?.id || row.role !== "assistant" || row.metadata?.incomplete) return;
             const text = previewText(row.content || "");
             if (!text) return;
@@ -215,6 +247,7 @@ export default function BackgroundJobNotifier() {
       timer = window.setInterval(() => {
         if (realtimeLive && Date.now() - lastSweepAt < POLL_SAFETY_MS) return;
         lastSweepAt = Date.now();
+        void loadPreviewSettings();
         void sweep();
       }, POLL_MS);
     };
