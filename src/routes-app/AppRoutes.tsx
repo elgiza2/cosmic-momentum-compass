@@ -37,6 +37,7 @@ const AppSumoRedeemPage = lazy(() => import("@/pages/ceyo/AppSumoRedeemPage"));
 // signup/auth (AuthPage, untouched) and payment (plans checkout + gift
 // redeem via ?real=1). Account deletion keeps its real page for safety.
 const PreviewShellPage = lazy(() => import("@/pages/preview-shell/PreviewShellPage"));
+const OnboardingPage = lazy(() => import("@/pages/onboarding/OnboardingPage"));
 const guard = (el: React.ReactNode, guest?: string) => <ProtectedRoute guestEntry={guest}>{el}</ProtectedRoute>;
 const shell = (screen: string, _legacy?: React.ReactNode) =>
   guard(<OnboardingGate><PreviewShellPage initialScreen={screen} /></OnboardingGate>, "/auth?mode=signup");
@@ -45,8 +46,10 @@ const shell = (screen: string, _legacy?: React.ReactNode) =>
  * The real payment page must render for ?real=1 (the preview shell's
  * pay/redeem actions) AND for a payment-provider return: Dodo and Kashier
  * redirect back to /settings/plans?order=<id> (gift cards likewise), and
- * only the real page verifies/settles that order — the preview shell
- * would show a mock plans screen and the payment would never confirm.
+ * the preview shell would show a mock plans screen that never reflects
+ * the settled plan/gift. Note the real page itself does not read ?order=
+ * — settlement is the provider webhook plus CheckoutSheet polling while
+ * it is mounted; the return landing here only avoids the mock screen.
  */
 export function shouldRenderRealPaymentPage(search: string): boolean {
   const params = new URLSearchParams(search);
@@ -116,18 +119,22 @@ export function SecuritySettingsHub() {
 }
 
 export function SettingsShell() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const [, , section = "", sub = ""] = pathname.split("/");
   if ((section === "plans" || section === "gift-cards") && shouldRenderRealPaymentPage(search))
     return guard(<OnboardingGate>{section === "plans" ? <CeyoSettings /> : <GiftCardsPage />}</OnboardingGate>, "/auth?mode=signup");
+  // A payment return that lands on the subscription/billing alias must
+  // not strand the order id on the preview's mock subscription screen.
+  if ((section === "subscription" || section === "billing") && new URLSearchParams(search).get("order")?.trim())
+    return <Navigate to={`/settings/plans${search}${hash}`} replace />;
   if (section === "security" && !sub)
     return guard(<OnboardingGate><SecuritySettingsHub /></OnboardingGate>, "/auth?mode=signup");
   if (REAL_SETTINGS_SECTIONS.has(section) && !sub)
     return guard(<OnboardingGate><CeyoSettings /></OnboardingGate>, "/auth?mode=signup");
   const screen = SECTION_SCREEN[section];
-  if (!screen) return <Navigate to="/settings" replace />;
+  if (!screen) return <Navigate to={`/settings${search}${hash}`} replace />;
   if (sub && !SECTION_SUBS[section]?.includes(sub))
-    return <Navigate to={`/settings/${section}`} replace />;
+    return <Navigate to={`/settings/${section}${search}${hash}`} replace />;
   return shell(screen);
 }
 
@@ -189,7 +196,8 @@ export const AppRoutes = (props: { currentUserId: string | null }) => (
     <Route path="/g/:username" element={shell("home")} />
     <Route path="/welcome" element={<FirstOpenGate />} />
     <Route path="/landing" element={<LandingRedirect currentUserId={props.currentUserId} />} />
-    <Route path="/onboarding" element={shell("home")} />
+    {/* Post-signup slides: new accounts only (OnboardingGate sends them here; old/completed go home). */}
+    <Route path="/onboarding" element={guard(<OnboardingGate><OnboardingPage /></OnboardingGate>, "/auth?mode=signup")} />
 
     <Route element={<AnimatedShell />}>
       <Route path="/auth" element={<AuthPage />} />
@@ -213,12 +221,17 @@ export const AppRoutes = (props: { currentUserId: string | null }) => (
     <Route path="/settings/apps/category/:slug" element={shell("appDetail")} />
     <Route path="/settings/apps/:appId" element={shell("appDetail")} />
     <Route path="/settings/apps/:appId/permissions" element={shell("appDetail")} />
-    <Route path="/agents" element={<Navigate to="/" replace />} />
+    <Route path="/agents" element={<SearchPreservingRedirect to="/" />} />
     <Route path="/wallet" element={<SearchPreservingRedirect to="/settings/plans" />} />
+    {/* In-SPA /pricing (e.g. CompanyPage's Pricing link, intercepted by
+        InternalLinkInterceptor) used to fall into the catch-all and land
+        home, dropping plan/ref intent. A full page load still hits the
+        TanStack /pricing landing route before the SPA mounts. */}
+    <Route path="/pricing" element={<SearchPreservingRedirect to="/settings/plans" />} />
     <Route path="/usage" element={<SearchPreservingRedirect to="/settings/usage" />} />
     <Route path="/integrations" element={<SearchPreservingRedirect to="/settings/apps" />} />
-    <Route path="/referrals" element={<Navigate to="/settings/referrals" replace />} />
-    <Route path="/referral" element={<Navigate to="/settings/referrals" replace />} />
+    <Route path="/referrals" element={<SearchPreservingRedirect to="/settings/referrals" />} />
+    <Route path="/referral" element={<SearchPreservingRedirect to="/settings/referrals" />} />
     <Route path="/settings" element={shell("accountSettings")} />
     <Route path="/settings/gift-cards" element={paymentShell("gift", <GiftCardsPage />)} />
     {/* Public: AppSumo buyers redeem before they have an account. */}
@@ -234,8 +247,8 @@ export const AppRoutes = (props: { currentUserId: string | null }) => (
     <Route path="/about" element={<CompanyPage slug="about" />} />
     <Route path="/contact" element={<CompanyPage slug="contact" />} />
     {/* Guessed support URLs land on real help, not the home redirect. */}
-    <Route path="/support" element={<Navigate to="/contact" replace />} />
-    <Route path="/help" element={<Navigate to="/docs" replace />} />
+    <Route path="/support" element={<SearchPreservingRedirect to="/contact" />} />
+    <Route path="/help" element={<SearchPreservingRedirect to="/docs" />} />
     <Route path="/research" element={<CompanyPage slug="research" />} />
     <Route path="/advisors" element={<CompanyPage slug="advisors" />} />
     <Route path="/news" element={<CompanyPage slug="news" />} />

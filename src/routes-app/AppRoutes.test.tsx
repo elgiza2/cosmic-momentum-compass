@@ -8,7 +8,7 @@ vi.mock("@/lib/authStore", () => ({
   getAuthState: () => auth.state,
   subscribeAuthState: () => () => {},
 }));
-vi.mock("@/lib/offlineCache", () => ({ cachedOwner: () => null }));
+vi.mock("@/lib/offlineCache", () => ({ cachedOwner: () => null, readCache: () => true }));
 
 import {
   AppRoutes, ChatRedirect, LandingRedirect, PaymentShell, SECTION_SCREEN,
@@ -50,7 +50,7 @@ describe("AppRoutes — route tree", () => {
       "/advisors", "/chat", "/computer", "/contact", "/cookies", "/docs", "/docs/:slug",
       "/g/:username", "/help", "/index", "/integrations", "/invite/:token", "/landing", "/library", "/appsumo", "/redeem",
       "/library/preview/:id", "/link/whatsapp", "/login", "/oauth/authorize", "/onboarding", "/privacy", "/refund",
-      "/news", "/referral", "/referrals", "/register", "/research", "/reset-password",
+      "/news", "/pricing", "/referral", "/referrals", "/register", "/research", "/reset-password",
       "/security", "/settings", "/settings/:section", "/settings/:section/:sub",
       "/settings/apps", "/settings/apps/:appId", "/settings/apps/:appId/permissions",
       "/settings/apps/category/:slug", "/settings/change-email",

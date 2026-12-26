@@ -1,22 +1,16 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { needsPostSignupOnboarding } from "./OnboardingGate";
 
-const mocks = vi.hoisted(() => ({ getSession: vi.fn(), profile: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {
-  auth: { getSession: mocks.getSession },
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.profile }) }) }),
-} }));
-import { OnboardingGate } from "./OnboardingGate";
-
-describe("OnboardingGate — non-blocking", () => {
-  afterEach(() => { cleanup(); vi.clearAllMocks(); });
-
-  it("renders children immediately, with no session/profile query", () => {
-    render(<OnboardingGate><div>Workspace loaded</div></OnboardingGate>);
-    expect(screen.getByText("Workspace loaded")).toBeTruthy();
-    expect(screen.queryByRole("status", { name: "Preparing workspace" })).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(mocks.getSession).not.toHaveBeenCalled();
-    expect(mocks.profile).not.toHaveBeenCalled();
+const now = Date.parse("2026-12-26T00:00:00Z");
+describe("post-signup slide: new accounts only", () => {
+  it("new incomplete account sees it", () => {
+    expect(needsPostSignupOnboarding({ onboardingCompleted: false, accountCreatedAt: "2026-12-26T00:00:00Z", botCount: 0, now })).toBe(true);
+  });
+  it("old account never sees it", () => {
+    expect(needsPostSignupOnboarding({ onboardingCompleted: false, accountCreatedAt: "2026-01-01T00:00:00Z", botCount: 0, now })).toBe(false);
+    expect(needsPostSignupOnboarding({ onboardingCompleted: false, accountCreatedAt: "2026-12-26T00:00:00Z", botCount: 2, now })).toBe(false);
+  });
+  it("completed account never sees it", () => {
+    expect(needsPostSignupOnboarding({ onboardingCompleted: true, accountCreatedAt: "2026-12-26T00:00:00Z", botCount: 0, now })).toBe(false);
   });
 });

@@ -17,7 +17,8 @@ type ShellBot = {
   id: string; name: string; shape: string; color: string; primary?: boolean;
   time: string; preview: string; unread: number; state: string; group?: boolean;
   members?: string[]; description?: string; prompt?: string; agentColor?: string;
-  persona?: string; instructions?: string;
+  persona?: string; instructions?: string; voice?: string; speed?: string; language?: string;
+  voiceSettings?: { voice: string; language: string; speed: number; autoVoiceId?: string };
 };
 
 /** openReal may only navigate to these internal real pages. Anything
@@ -123,6 +124,20 @@ function applyData(d){
   ev('S.permRules='+JSON.stringify(d.permRules||{alwaysAsk:[],allow:[]}));
   ev('S.autoTopup='+JSON.stringify(!!d.autoTopup)+';S.autoTopupAmt='+JSON.stringify(d.autoTopupAmt||'$10'));
   ev('S.computerResetAt='+JSON.stringify(d.computerResetAt||''));
+  ev('S.dataSharing='+JSON.stringify(d.dataSharing!==false)+';S.usageAlerts='+JSON.stringify(d.usageAlerts!==false)+';S.notif='+JSON.stringify(!!d.notif)+';S.payoutDest='+JSON.stringify(d.payoutDest||'')+';S.payoutMethod='+JSON.stringify(d.payoutMethod||'')+';S.autoTopupAmount='+JSON.stringify(parseInt(String(d.autoTopupAmt||'$10').replace(/[^0-9]/g,''),10)||10)+';S.autoTopupBelow='+JSON.stringify(d.autoTopupBelow==null?5:d.autoTopupBelow)+';S.authEmail='+JSON.stringify(d.email||'')+';S.invitesLeft=20;S.permissionRules=[];S.appSetup={}');
+  if(d.coreSkills)ev('S.skillsByBot='+JSON.stringify(d.coreSkills));
+  if(d.toolPerm)ev('S.toolPerm='+JSON.stringify(d.toolPerm));
+  if(d.appAccounts)ev('S.appAccounts='+JSON.stringify(d.appAccounts));
+  if(d.lang)ev('S.lang='+JSON.stringify(d.lang)+';try{applyLang()}catch(e){}');
+  if(d.tz)ev('S.tz='+JSON.stringify(d.tz));
+  app.__memoryIds=d.memoryIds||[];
+  // Server-persisted device prefs (pins/hidden/muted/reactions/sections/
+  // theme/notif-per-bot/...): restore over local state, re-apply bot
+  // section/unread marks the server bot list does not carry.
+  if(d.prefs){try{var pf=d.prefs;['pinned','hidden','muted','reactions','msgPins','libStar','profileNotif','sections','cardsOn','usageDismissed','theme','chatBg','accent','haptics'].forEach(function(k){if(pf[k]!==undefined)ev('S.'+k+'='+JSON.stringify(pf[k]))});
+    if(pf.botSections)ev('S.bots.forEach(function(b){var sec='+JSON.stringify(pf.botSections)+'[b.id];if(sec)b.sectionId=sec})');
+    if(pf.unread)ev('S.bots.forEach(function(b){if('+JSON.stringify(pf.unread)+'[b.id])b.unread=Math.max(b.unread||0,1)})');
+  }catch(e){}}
   // Usage card reads S.usagePct (seeded 75), not S.usage: feed it the real
   // pct. Referral code is the real one or empty — never the generated
   // CEYO-XXXXXX the file invents. connectCount mirrors real connections.
@@ -130,16 +145,40 @@ function applyData(d){
   app.__realRefCode=(d.earn&&d.earn.code)||'';ev('S.refCode='+JSON.stringify(app.__realRefCode||null));
   ev('S.connectCount='+Object.keys(d.connected||{}).filter(function(k){return d.connected[k]}).length);
   app.__realUsage=d.usage||{plan:'free',pct:0};ev('S.vaultItems='+JSON.stringify(d.vaultItems||[]));ev('S.devices='+JSON.stringify(d.devices||[]));ev('S.memories='+JSON.stringify(d.memories||[]));ev('S.customSkills='+JSON.stringify(d.customSkills||{}));if(d.threads)ev('S.threads='+JSON.stringify(d.threads));
-  if(d.initials){try{
+  app.__realEmail=d.email||'';app.__realName=d.displayName||d.email||'';
+  try{
     var doc=app.document;
-    var fix=function(){doc.querySelectorAll('.hw').forEach(function(el){if(el.textContent.trim()==='HW')el.textContent=d.initials})};
-    fix();new MutationObserver(fix).observe(doc.body,{childList:true,subtree:true});
-  }catch(e){}}
+    var fixId=function(){
+      doc.querySelectorAll('.hw').forEach(function(el){if(el.textContent.trim()==='HW'&&d.initials)el.textContent=d.initials});
+      // The file hard-codes a demo identity (Hamza Work / hamza@example.com),
+      // a fake invite cap, a fake referral route and fake tool counts:
+      // rewrite those exact strings to the real account / honest copy.
+      var walker=doc.createTreeWalker(doc.body,4);var node;
+      while(node=walker.nextNode()){var t=node.nodeValue;if(!t)continue;var n=t
+        .replace(/Hamza Work/g,app.__realName||'Your account')
+        .replace(/hamza@example\\.com/g,app.__realEmail||'your email')
+        .replace(/\\d+ invites left this month/g,'Earn 50% + a free Plus month')
+        .replace(/ceyo\\.si\\/r\\/[A-Z0-9-]+/g,app.__realRefCode?(location.origin+'/auth?mode=signup&ref='+app.__realRefCode):'your referral link')
+        .replace(/Usage — Free plan/g,'Usage — '+(ev('S.subPlan')||'Free')+' plan').replace(/Writes \\d+/g,'Writes').replace(/Show \\d+ tools/g,'Show tools').replace(/Hide \\d+ tools/g,'Hide tools')
+        .replace("Tool names aren't listed in this preview.",'Tool access follows your approval rules below.');
+        if(n!==t)node.nodeValue=n}
+      doc.querySelectorAll('.row .grow,.row span').forEach(function(el){if(el.children.length===0&&el.textContent.trim()==='default')el.textContent='Connected account'});
+    };
+    fixId();if(!app.__ceyoIdObserver){app.__ceyoIdObserver=new MutationObserver(fixId);app.__ceyoIdObserver.observe(doc.body,{childList:true,subtree:true,characterData:true})}
+  }catch(e){}
   if(!app.__ceyoInitialApplied){app.__ceyoInitialApplied=true;if(INITIAL&&INITIAL!=='home'){var pid=INITIAL_PARAMS.id||(S0primary());ev('stack=[{screen:"home",params:{}},{screen:'+JSON.stringify(INITIAL)+',params:Object.assign({},'+JSON.stringify(INITIAL_PARAMS)+',{id:'+JSON.stringify(pid)+'})}];render()')}}
 ev('save();render()');fixReal();
 }
 function S0primary(){try{var bs=ev('S.bots')||[];var pr=bs.filter(function(b){return b.primary})[0]||bs[0];return pr?pr.id:undefined}catch(e){return undefined}}
-function fixReal(){try{if(!app)return;app.document.querySelectorAll('.cTitle,.cSub,.subText,.usagePinned span,.card span').forEach(function(el){if(el.children.length)return;var t=el.textContent;var n=t.replace(/of this week/g,'of today').replace(/Weekly usage/g,"Today's usage").replace(/الأسبوع ده/g,'النهاردة');if(n!==t)el.textContent=n})}catch(e){}}
+function fixReal(){try{if(!app)return;app.document.querySelectorAll('.cTitle,.cSub,.subText,.usagePinned span,.card span,.caption,.v26Note').forEach(function(el){if(el.children.length)return;var t=el.textContent;var n=t.replace(/of this week/g,'of today').replace(/Weekly usage/g,"Today's usage").replace(/الأسبوع ده/g,'النهاردة')
+  .replace('Preview: feedback is simulated here and never leaves this page.','Feedback goes to the Ceyo team.')
+  .replace('Preview only — no payment method is charged here.','Preference only — no payment method is charged.')
+  .replace(/Preview only — nothing is sent here\\./g,'')
+  .replace('Chat with your main Bot in Messages. It replies in the same thread and asks before anything sensitive.','Save your number so your Bots can call you. Texting by SMS/RCS is not available yet.')
+  .replace(/Each Bot works on its own cloud computer/g,'Status is checked live from the Computer screen');
+  if(n!==t)el.textContent=n});
+  app.document.querySelectorAll('.val').forEach(function(el){if(el.textContent.trim()==='Ready'&&/Status/.test(el.parentElement?el.parentElement.textContent:''))el.textContent='—'});
+}catch(e){}}
 function applyThread(t){
   if(!app||!t)return;
   // Keep optimistic user bubbles the server list does not contain yet
@@ -208,7 +247,10 @@ function wire(){
   // No mock money: plans/checkout/gift go to the real pages.
   app.payNow=function(){post({action:'openReal',path:'/settings/plans?real=1'})};
   app.pay26=app.payNow;app.cancelSub=function(){post({action:'openReal',path:'/settings/plans?real=1'})};
-  app.authorizeApp=function(key){ev('closeDialog&&closeDialog()');post({action:'connectApp',app:key})};
+  app.authorizeApp=function(key){ev('closeDialog&&closeDialog()');var setup=app.__setup&&app.__setup[key];var hasSetup=setup&&Object.keys(setup).some(function(k){return String(setup[k]||'').trim()&&setup[k]!=='Select'});post({action:'connectApp',app:key,hasSetup:!!hasSetup})};
+  // Setup secrets (e.g. Datadog API keys) live in memory only — the file
+  // saved them into localStorage state; never persist them.
+  app.setSetup18=function(key,field,val){app.__setup=app.__setup||{};app.__setup[key]=app.__setup[key]||{};app.__setup[key][field]=val;ev('S.appSetup={}')};
   app.disconnectApp=function(key){post({action:'disconnectApp',app:key})};
   app.redeemGift=function(){post({action:'openReal',path:'/settings/gift-cards?real=1'})};
   app.toggleConnect=function(key){if(ev('S.connected['+JSON.stringify(key)+']'))app.disconnectApp(key);else app.authorizeApp(key)};
@@ -216,6 +258,10 @@ function wire(){
   // LiveKit call for this bot (same intent path as the old UI).
   var origVoiceNav=app.nav;
   app.nav=function(screen,params,replace){
+    // Mock auth (any code continues) and mock card checkout must never
+    // render: real sign-in / real plans pages instead.
+    if(screen.indexOf('auth')===0||screen==='welcome'){post({action:'openReal',path:'/auth'});return}
+    if(screen==='checkout'){post({action:'openReal',path:'/settings/plans?real=1'});return}
     origVoiceNav(screen,params,replace);
     if(screen==='voice'&&params&&params.id)post({action:'voice',botId:params.id});
     if(screen==='search')post({action:'searchReady'});
@@ -267,8 +313,8 @@ function wire(){
   app.compToggleControl=function(){var f=app.document.querySelector('iframe[title="Bot computer live view"]');if(f){f.focus();ev('toast("You are in control — tap inside the live screen")')}else ev('toast("No live screen to control right now")')};
 
   // --- real wiring for every remaining preview control ---
-  app.pickAttach=function(id){var inp=app.document.createElement('input');inp.type='file';inp.multiple=true;inp.onchange=function(){app.__realAttach=app.__realAttach||[];Array.prototype.forEach.call(inp.files,function(f){var r=new FileReader();r.onload=function(){app.__realAttach.push({name:f.name,mime:f.type,data:String(r.result)});ev('S.attachments=S.attachments||{};S.attachments['+JSON.stringify(id)+']=(S.attachments['+JSON.stringify(id)+']||[]).concat(['+JSON.stringify(f.name)+']);save();render()')};r.readAsDataURL(f)})};inp.click()};
-  app.addAttach=function(x){app.pickAttach(ev('cur().params.id'))};
+  app.pickAttach=function(id,kind){var inp=app.document.createElement('input');inp.type='file';inp.multiple=true;if(kind==='media')inp.accept='image/*,video/*';if(kind==='camera'){inp.accept='image/*';inp.setAttribute('capture','environment')}inp.onchange=function(){app.__realAttach=app.__realAttach||[];Array.prototype.forEach.call(inp.files,function(f){var r=new FileReader();r.onload=function(){app.__realAttach.push({name:f.name,mime:f.type,data:String(r.result)});ev('S.attachments=S.attachments||{};S.attachments['+JSON.stringify(id)+']=(S.attachments['+JSON.stringify(id)+']||[]).concat(['+JSON.stringify(f.name)+']);save();render()')};r.readAsDataURL(f)})};inp.click()};
+  app.addAttach=function(x){app.pickAttach(ev('cur().params.id'),x==='Camera'?'camera':x==='Photo'?'media':'file')};
   app.setApproval=function(v){post({action:'approval',value:v,botId:ev('cur().params.id')});ev('S.approval=null;save();render();toast("Sent")')};
   app.toggleMsgPin19=function(id,i){var m=ev('thread('+JSON.stringify(id)+')['+i+']');if(m&&m.id)post({action:'pin',messageId:m.id,pinned:!ev('!!(S.msgPins&&S.msgPins['+JSON.stringify(id+':')+'+'+JSON.stringify(String(m.id))+'])')});else ev('toast("That message is not available")');ev('closeCxSheet19&&closeCxSheet19()')};
   app.createRoutine26=function(botId){var name=(app.document.querySelector('#routineName26')||{}).value||'';var when=(app.document.querySelector('#routineWhen26')||{}).value||'';if(!name.trim()){ev('toast("Name the routine first")');return}post({action:'routineCreate',botId:botId,name:name.trim(),when:when})};
@@ -280,16 +326,17 @@ function wire(){
   app.confirmDeleteGroup26=function(id){app.deleteGroup26(id)};
   app.groupInstructions26=function(id){var cur='';try{cur=(ev('S.bots')||[]).filter(function(b){return b.id===id})[0].instructions||''}catch(e){}app.__groupInstrId=id;if(app.dialog){app.dialog('<h3>Instructions</h3><div class="field"><label>How this group should work</label><textarea id="groupInstr" rows="4" maxlength="1000"></textarea></div><div class="btns"><button class="cancel" onclick="closeDialog()">Cancel</button><button class="cont" onclick="saveGroupInstructions26()\">Save</button></div>');var el=app.document.querySelector('#groupInstr');if(el)el.value=cur}else{var v=app.prompt('Group instructions',cur);if(v!=null)post({action:'groupInstructions',id:id,text:v})}};
   app.saveGroupInstructions26=function(id){id=id||app.__groupInstrId;var el=app.document.querySelector('#groupInstr');if(!el)return;post({action:'groupInstructions',id:id,text:el.value.trim()});ev('closeDialog()')};
-  app.saveCustomSkill=function(id){var n=(app.document.querySelector('#csName')||{}).value||'',b=(app.document.querySelector('#csBody')||{}).value||'',w=(app.document.querySelector('#csWhen')||{}).value||'';post({action:'skillSave',botId:id,name:n,body:b,when:w});ev('skillEditor=null;render()')};
+  app.saveCustomSkill=function(id){var n=(app.document.querySelector('#csName')||{}).value||'',b=(app.document.querySelector('#csBody')||{}).value||'',w=(app.document.querySelector('#csWhen')||{}).value||'';if(!n.trim()||!b.trim()){ev('toast("Name and instructions are required")');return}var ed=ev('skillEditor');var prev=ed&&ed.index>=0?(ev('S.customSkills['+JSON.stringify(id)+']')||[])[ed.index]:null;if(prev&&prev.id)post({action:'skillEdit',id:prev.id,name:n,body:b,when:w});else post({action:'skillSave',botId:id,name:n,body:b,when:w});ev('skillEditor=null;render()')};
   app.toggleSkill18=function(id,i){var c=ev('(S.customSkills['+JSON.stringify(id)+']||[])['+i+']');if(c)post({action:'skillToggle',id:c.id})};
   app.deleteSkill18=function(id,i){var c=ev('(S.customSkills['+JSON.stringify(id)+']||[])['+i+']');if(c)post({action:'skillDelete',id:c.id})};
   app.saveSkillDesc18=function(id,i){var c=ev('(S.customSkills['+JSON.stringify(id)+']||[])['+i+']');var el=app.document.querySelector('#skillDescInput');if(c&&el)post({action:'skillDesc',id:c.id,text:el.value});ev('closeDialog();render()')};
   app.deleteFile26=function(botId,name){var f=(ev('S.library['+JSON.stringify(botId)+']')||[]).filter(function(x){return x[0]===name})[0];if(!f||!f[2]){ev('toast("This file cannot be deleted here")');return}if(app.showMenu)ev('showMenu(null,[{label:"Delete this file?",danger:true,fn:"closeMenu();finishDeleteFile26('+JSON.stringify(botId)+','+JSON.stringify(name)+')"} ,{label:"Cancel",fn:"closeMenu()"}],true)');else app.finishDeleteFile26(botId,name)};
   app.finishDeleteFile26=function(botId,name){var f=(ev('S.library['+JSON.stringify(botId)+']')||[]).filter(function(x){return x[0]===name})[0];if(!f||!f[2]){ev('toast("This file cannot be deleted here")');return}post({action:'fileDelete',id:f[2],botId:botId});ev('back()')};
-  app.deleteVault26=function(id){if(!id){ev('toast("This vault item cannot be deleted here")');return}post({action:'vaultDelete',id:id})};
+  app.deleteVault26=function(id){if(!id){ev('toast("This vault item cannot be deleted here")');return}if(app.confirm('Delete this vault item?')){post({action:'vaultDelete',id:id});ev('back()')}};
   app.deleteVaultItem=function(i){var x=ev('S.vaultItems['+i+']');if(!x||!x.id){ev('toast("This vault item cannot be deleted here")');return}post({action:'vaultDelete',id:x.id})};
-  app.addVault26=function(){var name=app.prompt('Vault item name');if(!name)return;var detail=app.prompt('Detail (label only, no password)')||'';post({action:'vaultAdd',name:name,detail:detail})};
-  app.addVaultDialog=app.addVault26;app.finishVault26=app.addVault26;
+  app.addVault26=function(){if(app.dialog){app.dialog('<h3>Add vault item</h3><div class="field"><label>Type</label><select id="vaultType26" class="selectField"><option>Logins</option><option>Payments</option><option>Contact info</option></select></div><div class="field"><label>Name</label><input id="vaultTitle26" maxlength="60" placeholder="e.g. GitHub"></div><div class="field"><label>Detail</label><input id="vaultSub26" maxlength="80" placeholder="Username, card last 4, or contact — no passwords"></div><div class="btns"><button class="cancel" onclick="closeDialog()">Cancel</button><button class="cont" onclick="finishVault26()">Add</button></div>')}else{var name=app.prompt('Vault item name');if(name)post({action:'vaultAdd',name:name,detail:app.prompt('Detail (label only, no password)')||''})}};
+  app.addVaultDialog=app.addVault26;
+  app.finishVault26=function(){var t=(app.document.querySelector('#vaultTitle26')||{}).value||'';if(!t.trim()){ev('toast("Name the item first")');return}var ty=(app.document.querySelector('#vaultType26')||{}).value||'Contact info';var d=(app.document.querySelector('#vaultSub26')||{}).value||'';post({action:'vaultAdd',name:t.trim(),detail:d.trim(),kind:ty});ev('closeDialog()')};
   app.finishAddVault=function(){var n=(app.document.querySelector('#vaultName')||{}).value||'';if(!n.trim()){ev('toast("Give it a name first")');return}var t=(app.document.querySelector('#vaultType')||{}).value||'contact';var d=(app.document.querySelector('#vaultDetail')||{}).value||'';post({action:'vaultAdd',name:n.trim(),detail:d.trim(),kind:t});ev('closeDialog()')};
   app.saveSecret=function(){var el=app.document.querySelector('#secretInput');var v=el?el.value.trim():'';if(!v){ev('toast("Paste a key first")');return}post({action:'vaultAdd',name:'API key',detail:'Saved key ••••'+v.slice(-4)})};
   app.signOutDevice=function(i){var d=ev('S.devices['+i+']');post({action:'deviceSignOut',index:i,id:d&&d.id||null,current:!!(d&&d.this)});};
@@ -298,7 +345,8 @@ function wire(){
   app.saveEditBot=function(id){var d=ev('editDraft')||{};var pe=app.document.querySelector('#persona26');var name=String(d.name||'').trim();if(!name){ev('toast("Give your Bot a name")');return}post({action:'editBotFull',botId:id,name:name,persona:pe?pe.value.trim():null,voice:d.voice||null,speed:d.speed||null,language:d.language||null});ev('editDraft=null;back()')};
   app.finishPermRule=function(kind){var el=app.document.querySelector('#permRuleText');var v=el?el.value.trim():'';if(!v){ev('toast("Describe the rule first")');return}post({action:'permRuleAdd',kind:kind,text:v});ev('closeDialog()')};
   app.removePermRule=function(kind,i){var r=ev('S.permRules['+JSON.stringify(kind)+']['+i+']');post({action:'permRuleRemove',kind:kind,text:r})};
-  app.toolPermMenu=function(){ev('nav("connect")')};
+  app.toolPermMenu=function(e,key){var cur=ev('S.toolPerm['+JSON.stringify(key)+']')||'Ask first';if(app.showMenu)ev('showMenu(null,'+JSON.stringify(['Always allow','Ask first','Never'].map(function(v){return{label:(v===cur?'✓  ':'    ')+v,fn:'closeMenu();toolPermSet26('+JSON.stringify(key)+','+JSON.stringify(v)+')'}}))+',true)');};
+  app.toolPermSet26=function(key,v){ev('S.toolPerm['+JSON.stringify(key)+']='+JSON.stringify(v)+';render()');post({action:'toolPermSet',app:key,mode:v})};
   app.resetComputerConfirm=function(){if(app.confirm('Reset computer? Files and sign-ins stay.'))post({action:'computerReset'})};
   app.eraseComputerConfirm=function(){if(app.confirm('Erase computer permanently? Files, browser sign-ins and paired computers are deleted.'))post({action:'computerErase'})};
   app.computerAction26=app.resetComputerConfirm;
@@ -317,15 +365,13 @@ function wire(){
   // Auto-review mode + auto top-up are inline onclick in the file;
   // intercept the taps and persist them for real in the parent.
   app.document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('button'):null;if(!t)return;var label=(t.textContent||'');var scr=ev('cur().screen');
-    if(scr==='permissions'&&/Auto-review/.test(label))post({action:'permMode',mode:'on'});
-    if(scr==='permissions'&&/Run Everything/.test(label))post({action:'permMode',mode:'everything'});
-    if(scr==='autoTopup'&&t.classList.contains('toggle'))post({action:'autoTopup',on:!ev('S.autoTopup'),amt:ev('S.autoTopupAmt')});
-    if(scr==='autoTopup'&&/^\$\d+$/.test(label.trim()))post({action:'autoTopup',on:!!ev('S.autoTopup'),amt:label.trim()});
+    if(scr==='permissions'&&(/Auto-review/.test(label)||label.trim()==='Turn on'))post({action:'permMode',mode:'on'});
+    if(scr==='permissions'&&(/Run Everything/.test(label)||label.trim()==='Turn off'))post({action:'permMode',mode:'everything'});
     if(t.id==='muteBtn')post({action:'voiceMute',muted:!ev('voiceMuted')});
   },true);
   app.copyRefLink26=function(){post({action:'referralLink'})};
-  app.requestPayout26=function(){ev('toast("Payouts open after your first referral earning")')};
-  app.regenRefCode=app.copyRefLink26;
+  app.requestPayout26=function(){var dest=((app.document.querySelector('#payoutDest26')||{}).value||'').trim();var method=ev('S.payoutMethod')||'Vodafone Cash';var earned=(ev('S.earn')||{}).earned||0;if(earned>0&&!dest){ev('toast("Enter the payout destination")');return}post({action:'payoutRequest',dest:dest,method:method,earned:earned})};
+  app.regenRefCode=function(){ev('toast("Your referral code does not change — copying your link instead")');post({action:'referralLink'})};
   app.finishImportMemory=function(){var el=app.document.querySelector('#importText');var v=el?el.value.trim():'';if(!v)return;post({action:'memoryImport',text:v})};
   app.deleteAccount26=function(){if(app.confirm('Delete your account permanently? This cannot be undone.'))post({action:'deleteAccount'})};
   app.deleteAccountConfirm=app.deleteAccount26;
@@ -338,6 +384,116 @@ function wire(){
   ['pointerdown','contextmenu','click'].forEach(function(type){app.document.addEventListener(type,function(e){var el=e.target&&e.target.closest?e.target.closest('[data-lp^="msg:"]'):null;if(el)recordTap(el)},true)});
   if(typeof app.cxSheet19==='function'){var origCx=app.cxSheet19;app.cxSheet19=function(id,i){var m=(ev('thread('+JSON.stringify(id)+')')||[])[i];if(m&&m.id)app.__tappedMsg={botId:id,index:i,id:m.id,text:m.text||'',from:m.from};origCx(id,i);try{if(m&&m.from==='user'){var sheet=app.document.querySelector('.cxSheet19');if(sheet&&!sheet.querySelector('[data-ceyo-edit]')){var grp=app.document.createElement('div');grp.className='cxGroup19';grp.innerHTML='<button data-ceyo-edit="1">Edit</button><button data-ceyo-delete="1" style="color:#ff3b30">Delete</button>';sheet.appendChild(grp)}}}catch(e){}};app.showMsgMenu=app.cxSheet19}
   app.document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('button'):null;if(!t)return;var label=(t.textContent||'').trim();var isEdit=t.hasAttribute('data-ceyo-edit')||label==='Edit';var isDelete=t.hasAttribute('data-ceyo-delete')||label==='Delete';if(!isEdit&&!isDelete&&label!=='Pin'&&label!=='Unpin')return;var tap=app.__tappedMsg;var curId=ev('cur().params.id');var m=tap&&(ev('thread('+JSON.stringify(tap.botId)+')')||[]).filter(function(x){return x.id===tap.id})[0];if(!tap||!m||tap.botId!==curId){ev('toast("Long-press the message first")');return}if(isEdit){if(m.from!=='user'){ev('toast("Only your own messages can be edited")');return}var v=app.prompt('Edit message',m.text);if(v&&v.trim())post({action:'msgEdit',messageId:m.id,text:v.trim(),botId:tap.botId});ev('closeCxSheet19&&closeCxSheet19()')}else if(isDelete){if(m.from!=='user'){ev('toast("Only your own messages can be deleted")');return}post({action:'msgDelete',messageId:m.id,botId:tap.botId});ev('closeCxSheet19&&closeCxSheet19()')}else{post({action:'pin',messageId:m.id,pinned:label==='Pin'});ev('closeCxSheet19&&closeCxSheet19()')}},true);
+  // --- audit Dec 26: every remaining mock/dead control wired or honest ---
+  // Prefs snapshot: pins/hidden/muted/reactions/sections/theme/etc. were
+  // device-local only; persist them server-side (debounced via save()).
+  try{var origSave=app.save;var prefTimer=null,lastPrefs='';
+  app.save=function(){origSave();clearTimeout(prefTimer);prefTimer=setTimeout(function(){try{
+    var bots=ev('S.bots')||[];var botSections={},unread={};
+    bots.forEach(function(b){if(b.sectionId)botSections[b.id]=b.sectionId;if(b.unread>0)unread[b.id]=b.unread});
+    var prefs={pinned:ev('S.pinned'),hidden:ev('S.hidden'),muted:ev('S.muted'),reactions:ev('S.reactions'),msgPins:ev('S.msgPins'),libStar:ev('S.libStar'),profileNotif:ev('S.profileNotif'),sections:ev('S.sections'),cardsOn:ev('S.cardsOn'),usageDismissed:ev('S.usageDismissed'),theme:ev('S.theme'),chatBg:ev('S.chatBg'),accent:ev('S.accent'),haptics:ev('S.haptics'),botSections:botSections,unread:unread};
+    var json=JSON.stringify(prefs);if(json!==lastPrefs){lastPrefs=json;post({action:'prefsSave',prefs:prefs})}
+  }catch(e){}},900)}}catch(e){}
+  // Toggles: routine pause, built-in skills and notifications were local
+  // flips that reset on reload and changed nothing real.
+  var origFlip=app.flipToggle;
+  app.flipToggle=function(btn,path){
+    if(path&&path.indexOf('routine:')===0){var r=ev('S.routines['+(+path.slice(8))+']');if(origFlip)origFlip(btn,path);if(r)post({action:'routineToggle',id:r.id,on:!!r.on});return}
+    if(path&&path.indexOf('skill:')===0){if(origFlip)origFlip(btn,path);var rest=path.slice(6);var cut=rest.indexOf(':');var bid=rest.slice(0,cut),k=rest.slice(cut+1);post({action:'coreSkillToggle',botId:bid,key:k,on:!!ev('S.skillsByBot['+JSON.stringify(bid)+']['+JSON.stringify(k)+']')});return}
+    if(path==='notif'){var on=!ev('S.notif');ev('S.notif='+JSON.stringify(on)+';save();render()');post({action:'notifToggle',on:on});return}
+    if(origFlip)origFlip(btn,path);
+  };
+  // Fake links (ceyo.si/b/<id>, /files/<name>, demo email) must not copy.
+  var origCopy=app.copyText;
+  app.copyText=function(t,msg){t=String(t||'');
+    if(/ceyo\\.si\\/(b|files)\\//.test(t)){ev('toast("No public link for this — open it here instead")');return}
+    if(/ceyo\\.si\\/r\\//.test(t)){post({action:'referralLink'});return}
+    if(t==='hamza@example.com')t=app.__realEmail||t;
+    if(!t){ev('toast("Nothing to copy yet")');return}
+    if(origCopy)origCopy(t,msg)};
+  app.shareLink=function(link){link=String(link||'');if(!link||/ceyo\\.si\\/(b|files|r)\\//.test(link)){post({action:'referralLink'});return}
+    if(navigator.share)navigator.share({title:'Ceyo',url:link}).catch(function(){});else app.copyText(link,'Link copied')};
+  // Dead share button (file's final shareBotTemplate is an empty fn).
+  app.shareBotTemplate=function(id){if(app.dialog){app.__templateBot=id;app.dialog('<h3>Share as template?</h3><p>Your Bot will build the template in chat from its instructions, memories, skills, and routines.</p><div class="btns"><button class="cancel" onclick="closeDialog()">Cancel</button><button class="cont" onclick="closeDialog();buildTemplateInChat()">Continue</button></div>')}};
+  app.buildTemplateInChat=function(){var id=app.__templateBot||ev('cur().params.id');post({action:'templateShare',botId:id});if(id)ev('nav("chat",{id:'+JSON.stringify(id)+'})')};
+  app.finishRename=function(id){var el=app.document.querySelector('#renameInput');var v=el?el.value.trim():'';if(!v){ev('toast("Give your Bot a name")');return}post({action:'editBot',botId:id,name:v});ev('closeDialog();closeDrawer&&closeDrawer()')};
+  app.addAppAccount=function(key){post({action:'connectApp',app:key})};
+  app.removeAppAccount=function(key){post({action:'disconnectApp',app:key})};
+  app.finishAuthorize=function(key){ev('closeDialog&&closeDialog()');post({action:'connectApp',app:key})};
+  app.addAccountDialog=function(){ev('toast("Sign in with the other account to switch")');post({action:'openReal',path:'/auth'})};
+  app.finishAddAccount=app.addAccountDialog;
+  app.signOutPreview=function(){post({action:'signOut'})};
+  app.signOut26=app.signOutPreview;
+  app.sendCode=function(){post({action:'openReal',path:'/auth'})};
+  app.verifyCode=app.sendCode;app.sendAuthCode26=app.sendCode;app.finishAuth26=app.sendCode;
+  app.copySkillTo=function(id,i){var o=(app._pickSkills||[])[i];if(!o)return;post({action:'skillSave',botId:id,name:o.skill.name,body:o.skill.body||'',when:o.skill.when||''});ev('closeDialog()')};
+  app.saveRoutineInstr=function(i){var r=ev('S.routines['+i+']');var el=app.document.querySelector('#routineInstr');if(r&&el)post({action:'routineInstr',id:r.id,text:el.value.trim()})};
+  app.removeAttachIdx=function(id,i){if(app.__realAttach)app.__realAttach.splice(i,1);ev('S.attachments['+JSON.stringify(id)+']=(S.attachments['+JSON.stringify(id)+']||[]).filter(function(a,j){return j!=='+i+'});save();render()')};
+  app.removeAttach=function(id,x){if(app.__realAttach)app.__realAttach=app.__realAttach.filter(function(a){return a.name!==x});ev('S.attachments['+JSON.stringify(id)+']=(S.attachments['+JSON.stringify(id)+']||[]).filter(function(a){return (typeof a==="string"?a:a.name)!=='+JSON.stringify(x)+'});save();render()')};
+  app.finishRule26=function(){var el=app.document.querySelector('#ruleText26');var text=el?el.value.trim():'';if(!text){ev('toast("Name the action first")');return}var kindEl=app.document.querySelector('#ruleKind26');var kv=kindEl?kindEl.value:'Always ask';post({action:'permRuleAdd',kind:kv==='Allow without asking'?'allow':kv==='Never allow'?'never':'alwaysAsk',text:text});ev('closeDialog()')};
+  app.setLang=function(l){ev('S.lang='+JSON.stringify(l)+';save();try{applyLang()}catch(e){}render()');post({action:'langSave',lang:l})};
+  app.setTz=function(z){ev('S.tz='+JSON.stringify(z)+';save();render()');post({action:'tzSave',tz:z})};
+  app.setTzAuto=function(){ev('S.tz="";save();render()');post({action:'tzSave',tz:''})};
+  var origSelAct=app.selAct18;
+  app.selAct18=function(action,id,i){if(action==='translate'){var text='';try{text=String(app.getSelection()||'').trim()}catch(e){}if(!text){var mm=(ev('thread('+JSON.stringify(id)+')')||[])[i];text=mm?mm.text:''}if(text)post({action:'translate',botId:id,text:text});ev('closeSelToolbar18&&closeSelToolbar18()');return}if(origSelAct)origSelAct(action,id,i)};
+  app.toggleAppTools18=function(key){post({action:'toolPermList',app:key})};
+  app.toggleAppTools=app.toggleAppTools18;
+  // Dictation: no speech recognition = say so, never a fake timer/send.
+  var origDictate=app.dictate;
+  app.dictate=function(id){if(!(app.SpeechRecognition||app.webkitSpeechRecognition)){ev('toast("Dictation is not available in this browser — hold to use voice, or type")');return}if(origDictate)origDictate(id)};
+  // Manage usage: the file hard-codes per-Bot percentages (Ceyo 46%...)
+  // and a fake reset; show the real plan/usage instead.
+  try{var screens2=ev('SCREENS');if(screens2)screens2.manageUsage=function(){
+    var pct=ev('S.usagePct')||0;var plan=ev('S.subPlan')||'Free';var alerts=ev('S.usageAlerts')!==false;
+    return ev('page26')?app.eval('page26("Manage usage",'+JSON.stringify(
+      '<div class="secLabel">Today</div><div class="card"><div class="row"><span class="grow">'+plan+' plan<span class="sub">'+pct+'% of today\\'s usage</span><span style="display:block;height:6px;border-radius:99px;background:var(--chip);margin-top:8px;overflow:hidden"><i style="display:block;height:100%;width:'+pct+'%;background:#1484ff;border-radius:99px"></i></span></span></div></div>'
+      +'<div class="secLabel">Alerts</div><div class="card"><div class="row"><span class="grow">Usage alerts<span class="sub">Get notified before your Bots hit the limit</span></span><button class="toggle '+(alerts?'on':'')+'" role="switch" aria-label="Usage alerts" aria-checked="'+alerts+'" onclick="usageAlerts26()"></button></div></div>'
+      +'<div class="card" style="margin-top:14px"><button class="row" onclick="nav(\\'plans\\')"><span class="grow">Buy credits<span class="sub">Credits come with Plus, Pro and Ultra</span></span></button><button class="row" onclick="nav(\\'autoTopup\\')"><span class="grow">Set up auto top-up<span class="sub">Adds credits when your balance runs low</span></span></button></div>'
+      +'<div class="caption">Usage resets daily. Extra credits are used only after the included limit.</div>')+')'):'';
+  }}catch(e){}
+  app.usageAlerts26=function(){var on=ev('S.usageAlerts')===false;ev('S.usageAlerts='+JSON.stringify(on)+';save();render()');post({action:'usageAlerts',on:on})};
+  // File open: real agent_documents content, shown/downloaded here.
+  app.openFile26=function(botId,name){var f=(ev('S.library['+JSON.stringify(botId)+']')||[]).filter(function(x){return x[0]===name})[0];post({action:'fileOpen',id:f&&f[2]||null,botId:botId,name:name})};
+  app.uploadLibrary26=function(botId){var inp=app.document.createElement('input');inp.type='file';inp.onchange=function(){var file=inp.files&&inp.files[0];if(!file)return;var r=new FileReader();r.onload=function(){post({action:'fileUpload',botId:botId,name:file.name,mime:file.type,data:String(r.result)})};r.readAsDataURL(file)};inp.click()};
+  // Inline-onclick mocks: intercept in capture phase before the file's
+  // handler runs (routine pause/schedule, custom-skill toggle, memory/
+  // passkey/rule removal, data-sharing, auto top-up amounts, Android
+  // permissions, content-page rows, report, credits, voice sample...).
+  app.document.addEventListener('click',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('button'):null;if(!t)return;
+    var oc=t.getAttribute&&t.getAttribute('onclick')||'';var label=(t.textContent||'').trim();
+    var scr='';try{scr=ev('cur().screen')}catch(e2){}
+    function stop(){e.preventDefault();e.stopPropagation()}
+    var m;
+    if(m=oc.match(/S\\.routines\\[(\\d+)\\]\\.on=!S\\.routines/)){stop();var r=ev('S.routines['+m[1]+']');if(r){ev('S.routines['+m[1]+'].on=!S.routines['+m[1]+'].on;save();render()');post({action:'routineToggle',id:r.id,on:!r.on})}return}
+    if(m=oc.match(/S\\.routines\\[(\\d+)\\]\\.when='([^']+)'/)){stop();var r2=ev('S.routines['+m[1]+']');if(r2)post({action:'routineWhen',id:r2.id,when:m[2]});return}
+    if(m=oc.match(/S\\.customSkills\\['([^']+)'\\]\\[(\\d+)\\]\\.on=/)){stop();var c=(ev('S.customSkills['+JSON.stringify(m[1])+']')||[])[+m[2]];if(c&&c.id)post({action:'skillToggle',id:c.id});return}
+    if(m=oc.match(/S\\.memories\\.splice\\((\\d+),1\\)/)){stop();var mid=(app.__memoryIds||[])[+m[1]];if(mid)post({action:'memoryDelete',id:mid});else ev('toast("That memory is not available")');return}
+    if(m=oc.match(/S\\.passkeys\\.splice\\((\\d+),1\\)/)){stop();var k=ev('S.passkeys['+m[1]+']');post({action:'passkeyDelete',id:k&&k.id});return}
+    if(m=oc.match(/S\\.permissionRules\\.splice\\((\\d+),1\\)/)){stop();return}
+    if(oc.indexOf('S.dataSharing=')>=0){stop();var on=ev('S.dataSharing')===false;ev('S.dataSharing='+JSON.stringify(on)+';save();render()');post({action:'dataSharing',on:on});return}
+    if(scr==='autoTopup'&&(m=oc.match(/S\\.autoTopupAmount=(\\d+)/))){stop();ev('S.autoTopupAmount='+m[1]+';S.autoTopupAmt="$'+m[1]+'";save();render()');post({action:'autoTopup',on:!!ev('S.autoTopup'),amt:'$'+m[1],below:ev('S.autoTopupBelow')});return}
+    if(scr==='autoTopup'&&(m=oc.match(/S\\.autoTopupBelow=(\\d+)/))){stop();ev('S.autoTopupBelow='+m[1]+';save();render()');post({action:'autoTopup',on:!!ev('S.autoTopup'),amt:ev('S.autoTopupAmt'),below:+m[1]});return}
+    if(scr==='autoTopup'&&oc.indexOf('S.autoTopup=!S.autoTopup')>=0){stop();var on2=!ev('S.autoTopup');ev('S.autoTopup='+JSON.stringify(on2)+';save();render()');post({action:'autoTopup',on:on2,amt:ev('S.autoTopupAmt'),below:ev('S.autoTopupBelow')});return}
+    if(oc.indexOf('S.androidPerms')>=0||/permission requested/.test(oc)){stop();var perm=t.getAttribute('aria-label')||label.replace(/\\s*Allow$/,'');post({action:'phonePerm',perm:perm});return}
+    if(oc.indexOf("toast('Preview: opening")>=0){stop();var botId=ev('cur().params.id');var nameEl=t.querySelector?t.querySelector('.t'):null;var nm=nameEl?nameEl.textContent.trim():(ev('cur().params.name')||label);app.openFile26(botId,nm);return}
+    if(label==='Open'&&scr==='fileDetail'){stop();app.openFile26(ev('cur().params.id'),ev('cur().params.name')||'');return}
+    if(label==='Report'){stop();var tap=app.__tappedMsg;post({action:'report',messageId:tap&&tap.id,botId:tap&&tap.botId||ev('cur().params.id'),excerpt:tap&&tap.text||''});ev('closeMsgMenu&&closeMsgMenu();closeCxSheet19&&closeCxSheet19()');return}
+    if(label==='Send report'){stop();var rt=app.document.querySelector('#reportText26');var v=rt?rt.value.trim():'';if(!v){ev('toast("Describe what happened first")');return}post({action:'report',excerpt:v,details:v});ev('back()');return}
+    if(label==='Clear cache'){stop();post({action:'clearCache'});return}
+    if(/^(Buy credits|اشتري رصيد)$/.test(label)||label==='Manage in Google Play'||oc.indexOf("toast('Preview: no credits yet')")>=0||oc.indexOf('credits come with')>=0){stop();post({action:'openReal',path:'/settings/plans?real=1'});return}
+    if(label==='Play voice sample'){stop();post({action:'voiceSample',botId:ev('cur().params.id')});return}
+    if(label==='Copy details'){stop();ev('closeMenu&&closeMenu();toast("No approval details to copy")');return}
+    if(label==='Stop task'){stop();post({action:'stopTask',botId:ev('cur().params.id')});ev('closeMenu&&closeMenu()');return}
+    if(label==='Find in chat'){stop();ev('closeMenu&&closeMenu();nav("search")');return}
+    if(label==='Mark as unread'||label==='Mark unread'){stop();var bid=ev('cur().params.id');ev('closeMsgMenu&&closeMsgMenu();closeMenu&&closeMenu()');if(bid)ev('(function(){var b=bot('+JSON.stringify(bid)+');if(b){b.unread=(b.unread||0)+1}save();render()})()');ev('toast("Marked as unread")');return}
+    if(t.getAttribute&&t.getAttribute('aria-label')==='More emoji'){stop();var tap2=app.__tappedMsg;if(tap2&&app.showEmojiPicker)app.showEmojiPicker(tap2.botId,tap2.index);ev('closeMsgMenu&&closeMsgMenu()');return}
+    if(label==='Upload'&&(scr==='library'||scr==='profile')){stop();app.uploadLibrary26(ev('cur().params.id'));return}
+    if(scr==='content'&&t.classList.contains('toggle')){stop();ev('toast("This setting is not available here")');return}
+    if(scr==='content'&&oc.indexOf("toast('Preview:")>=0){stop();
+      var routes={'Usage':'usage','Appearance':'appearance','Language':'language','Notifications':'notif','Connect apps':'connect','Permissions':'permissions','Manage devices':'devices','Devices':'devices','Passkeys':'passkeys','Vault':'vault','Texting':'texting','Time zone':'timezone','Data sharing':'dataSharing','Gift cards':'gift','Earn':'earn','Manage subscription':'subscription','Subscription':'subscription','Help':'helpCenter','Feedback':'feedback','Send feedback':'feedback','Routines':'routines','Library':'library','Skills':'skills','Account':'accountSettings','Auto top-up':'autoTopup','Manage usage':'manageUsage','Import memory':'importMemory','Bot computer':'botComputer','Computer':'botComputer'};
+      var dest=routes[label];if(dest)ev('nav('+JSON.stringify(dest)+')');else ev('toast("This is not available here")');return}
+  },true);
   // Sign out inside the file must really sign out, never mock-welcome.
   app.document.addEventListener('click',function(e){
     var t=e.target&&e.target.closest?e.target.closest('button,.row'):null;
@@ -372,6 +528,10 @@ addEventListener('message',function(e){
   if(m.kind==='library'&&app)ev('S.library=Object.assign({},S.library,'+JSON.stringify(m.data||{})+');save();render()');
   if(m.kind==='toast'&&app)ev('toast('+JSON.stringify(String(m.data||''))+')');
   if(m.kind==='computer'&&app){app.__realComputer=m.data||{status:'unavailable'};ev('if(cur().screen==="computer")render()')}
+  if(m.kind==='file'&&app&&m.data){try{var fd=m.data;var content=String(fd.content||'');
+    if(content.indexOf('data:')===0){var a=app.document.createElement('a');a.href=content;a.download=fd.name||'file';a.target='_blank';app.document.body.appendChild(a);a.click();a.remove()}
+    else if(app.dialog){app.dialog('<h3>'+String(fd.name||'File').replace(/[<>&]/g,'')+'</h3><div style="white-space:pre-wrap;word-break:break-word;max-height:50dvh;overflow:auto;text-align:left;font-size:14px;line-height:1.5"></div><div class="btns"><button class="cont" onclick="closeDialog()">Done</button></div>');var box=app.document.querySelector('.dialog div[style]');if(box)box.textContent=content.slice(0,20000)}
+  }catch(e){}}
   if(m.kind==='draft'&&app&&m.data)ev('S.drafts=S.drafts||{};if(!S.drafts['+JSON.stringify(String(m.data.botId))+'])S.drafts['+JSON.stringify(String(m.data.botId))+']='+JSON.stringify(String(m.data.text||''))+';save();render()');
 });
 })();</script>`;
@@ -379,8 +539,11 @@ addEventListener('message',function(e){
 
 type PreviewSettings = {
   passkeys?: Array<{ id: string; name: string; added: string; transports?: string[] }>;
-  autoReview?: string; permRules?: { alwaysAsk: string[]; allow: string[] };
-  autoTopup?: boolean; autoTopupAmt?: string; computerResetAt?: string;
+  autoReview?: string; permRules?: { alwaysAsk: string[]; allow: string[]; never?: string[] };
+  autoTopup?: boolean; autoTopupAmt?: string; autoTopupBelow?: number; computerResetAt?: string;
+  dataSharing?: boolean; usageAlerts?: boolean; notif?: boolean; payoutDest?: string; payoutMethod?: string;
+  coreSkills?: Record<string, Record<string, boolean>>;
+  prefs?: Record<string, unknown>;
 };
 async function loadPreviewSettings(userId: string): Promise<{ all: Record<string, unknown>; preview: PreviewSettings }> {
   const { data } = await (supabase as any).from("user_settings").select("notifications").eq("user_id", userId).maybeSingle();
@@ -464,19 +627,22 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
       const [{ agents }, groups, { sessions }] = await Promise.all([
         agentApi.bootstrap(), agentApi.groups().catch(() => []), agentApi.sessions().catch(() => ({ sessions: [] })),
       ]);
-      const latest = new Map<string, { title: string; at?: string }>();
-      for (const s of sessions) { const k = (s as { groupId?: string }).groupId || s.agentId; if (k && !latest.has(k)) latest.set(k, { title: s.title, at: s.updatedAt }); }
+      const latest = new Map<string, { title: string; at?: string; status?: string }>();
+      for (const s of sessions) { const k = (s as { groupId?: string }).groupId || s.agentId; if (k && !latest.has(k)) latest.set(k, { title: s.title, at: s.updatedAt, status: s.status }); }
       const bots: ShellBot[] = agents.map((a, i) => ({
         id: a.id, name: a.name, description: a.description, prompt: a.prompt, persona: a.prompt || "",
         shape: a.look?.shape && SHAPES.includes(a.look.shape) ? a.look.shape : SHAPES[i % SHAPES.length], agentColor: a.color,
         color: a.look?.hex || (a.isDefault ? "#000000" : "#9159fe"),
         primary: a.isDefault, time: relTime(latest.get(a.id)?.at),
-        preview: latest.get(a.id)?.title || a.description || "", unread: 0, state: "idle",
+        preview: latest.get(a.id)?.title || a.description || "", unread: 0,
+        state: latest.get(a.id)?.status === "running" ? "working" : "idle",
+        voice: a.voiceSettings?.voice || "Liora", language: a.voiceSettings?.language || "Auto",
+        speed: a.voiceSettings?.speed ? `${a.voiceSettings.speed}x` : "1x", voiceSettings: a.voiceSettings,
       }));
       if (bots.length && !bots.some((b) => b.primary)) bots[0].primary = true;
       for (const g of groups as Array<{ id: string; name: string; memberIds: string[]; description?: string }>) {
         bots.push({ id: g.id, name: g.name, shape: "puff", color: "#1084fe", time: relTime(latest.get(g.id)?.at), preview: latest.get(g.id)?.title || "Group chat",
-          unread: 0, state: "idle", group: true, members: g.memberIds, instructions: g.description || "" });
+          unread: 0, state: latest.get(g.id)?.status === "running" ? "working" : "idle", group: true, members: g.memberIds, instructions: g.description || "" });
       }
       // agentApi.groups() does not return description; read it owner-scoped.
       if (groups.length) {
@@ -488,16 +654,18 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
       botsRef.current = bots;
       const { data: userData } = await supabase.auth.getUser();
       const email = userData.user?.email || "";
-      let initials = "C";
+      let initials = "C"; let displayName = ""; let profileLang = "";
       if (userData.user) {
-        const { data: prof } = await supabase.from("profiles").select("display_name").eq("id", userData.user.id).maybeSingle();
-        const name = (prof as { display_name?: string } | null)?.display_name || email;
+        const { data: prof } = await supabase.from("profiles").select("display_name,language").eq("id", userData.user.id).maybeSingle();
+        displayName = (prof as { display_name?: string } | null)?.display_name || "";
+        profileLang = (prof as { language?: string } | null)?.language || "";
+        const name = displayName || email;
         initials = name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "C";
       }
       let routines: unknown[] = [];
       if (userData.user) {
         const { data, error: rErr } = await supabase.from("agent_routines")
-          .select("id,title,goal,active,next_run_at,interval_hours,conversation_id")
+          .select("id,title,goal,active,next_run_at,interval_hours,conversation_id,last_result,updated_at")
           .eq("user_id", userData.user.id).order("next_run_at").limit(100);
         if (rErr) throw rErr;
         const convBot = new Map<string, string>();
@@ -509,23 +677,35 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
         routines = (data || []).map((r: Record<string, unknown>) => ({
           id: r.id, name: r.title || r.goal || "Routine", on: !!r.active,
           botId: convBot.get(String(r.conversation_id)) || "",
-          when: r.interval_hours === 1 ? "Every hour" : r.interval_hours === 168 ? "Every Monday · 9:00 AM" : "Every day",
+          when: r.interval_hours === 1 ? "Every hour" : r.interval_hours === 168 ? "Every Monday · 9:00 AM" : "Every day · 9:00 AM",
+          instructions: r.goal || "",
+          lastRun: r.last_result ? `${new Date(String(r.updated_at)).toLocaleString()} · ${String(r.last_result).slice(0, 80)}` : "",
           sub: r.next_run_at ? `Next ${new Date(String(r.next_run_at)).toLocaleString()}` : "",
         }));
       }
       
-      let vaultItems: unknown[] = [], memories: unknown[] = [], customSkills: Record<string, unknown[]> = {}, connected: Record<string, boolean> = {};
+      let vaultItems: unknown[] = [], memories: unknown[] = [], memoryIds: string[] = [], customSkills: Record<string, unknown[]> = {}, connected: Record<string, boolean> = {};
+      const appAccounts: Record<string, string[]> = {}; const toolPerm: Record<string, string> = {};
       if (userData.user) {
         const [v, mem, sk] = await Promise.all([
           supabase.from("vault_items").select("id,kind,title,detail").eq("user_id", userData.user.id).limit(100),
           supabase.from("agent_memories").select("id,content").eq("user_id", userData.user.id).order("created_at",{ascending:false}).limit(100),
-          supabase.from("bot_skills").select("id,bot_id,name,description,instructions,enabled").eq("user_id", userData.user.id).limit(200),
+          supabase.from("bot_skills").select("id,bot_id,name,description,instructions,enabled,created_at").eq("user_id", userData.user.id).limit(200),
         ]);
         if (v.error || mem.error || sk.error) throw (v.error || mem.error || sk.error);
-        vaultItems = (v.data||[]).map((x:any)=>({id:x.id,type:x.kind||"Contact info",title:x.title||x.kind,name:x.title||x.kind,sub:x.detail||x.kind,detail:x.detail||""}));
-        memories = (mem.data||[]).map((x:any)=>({id:x.id,text:x.content}));
-        for (const x of (sk.data||[]) as any[]) (customSkills[x.bot_id]=customSkills[x.bot_id]||[]).push({id:x.id,name:x.name,when:x.description||"",body:x.instructions||"",on:x.enabled!==false});
-        try { const { integrationAccounts } = await import("@/lib/ceyo/integrations.functions"); const accts:any = await (integrationAccounts as any)({data:{}}); for (const a of (accts?.accounts||accts||[])) connected[String(a.toolkit||a.slug||a.name||"").toLowerCase().replace(/\s/g,"")]=true; } catch {}
+        const vaultType = (k: string) => /login/i.test(k) ? "Logins" : /card|pay/i.test(k) ? "Payments" : "Contact info";
+        vaultItems = (v.data||[]).map((x:any)=>({id:x.id,type:vaultType(String(x.kind||"")),title:x.title||x.kind,name:x.title||x.kind,sub:x.detail||x.kind,detail:x.detail||""}));
+        memories = (mem.data||[]).map((x:any)=>String(x.content||""));
+        memoryIds = (mem.data||[]).map((x:any)=>String(x.id));
+        for (const x of (sk.data||[]) as any[]) (customSkills[x.bot_id]=customSkills[x.bot_id]||[]).push({id:x.id,name:x.name,when:x.description||"",body:x.instructions||"",on:x.enabled!==false,addedBy:displayName||email,addedAt:x.created_at?Date.parse(x.created_at):undefined});
+        try { const { integrationAccounts, integrationPermissions } = await import("@/lib/ceyo/integrations.functions");
+          const accts:any = await (integrationAccounts as any)({data:{}});
+          for (const a of (accts?.accounts||accts||[])) { const key = String(a.toolkit||a.slug||a.name||"").toLowerCase().replace(/\s/g,""); if (!key) continue; connected[key]=true; (appAccounts[key]=appAccounts[key]||[]).push(String(a.label||a.email||a.name||"Connected account")); }
+          const perms:any = await (integrationPermissions as any)({data:{}}).catch(() => null);
+          for (const [slug, modes] of Object.entries((perms?.permissions || {}) as Record<string, { write?: string }>)) {
+            const write = modes?.write; if (write) toolPerm[slug.toLowerCase().replace(/\s/g,"")] = write === "allow" ? "Always allow" : write === "deny" ? "Never" : "Ask first";
+          }
+        } catch {}
       }
       let devices: unknown[] = [{ name: navigator.userAgent.includes("Android") ? "Android" : "This device", sub: "Current session", this: true }];
       let extra: Record<string, unknown> = {};
@@ -541,12 +721,19 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           const { data: prof } = await supabase.from("profiles").select("phone_e164").eq("id", userData.user.id).maybeSingle();
           const phone = (prof as { phone_e164?: string } | null)?.phone_e164 || "";
           extra = {
-            passkeys: (preview.passkeys || []).map((k) => ({ id: k.id, name: k.name, added: k.added })),
+            passkeys: (preview.passkeys || []).map((k) => ({ id: k.id, name: k.name, added: k.added, when: k.added })),
             texting: { linked: !!phone, phone, email: "" },
             autoReview: preview.autoReview || "on",
             permRules: preview.permRules || { alwaysAsk: [], allow: [] },
-            autoTopup: !!preview.autoTopup, autoTopupAmt: preview.autoTopupAmt || "$10",
+            autoTopup: !!preview.autoTopup, autoTopupAmt: preview.autoTopupAmt || "$10", autoTopupBelow: preview.autoTopupBelow ?? 5,
             computerResetAt: preview.computerResetAt || "",
+            dataSharing: preview.dataSharing !== false, usageAlerts: preview.usageAlerts !== false,
+            notif: !!preview.notif, payoutDest: preview.payoutDest || "", payoutMethod: preview.payoutMethod || "",
+            coreSkills: preview.coreSkills || {}, prefs: preview.prefs || {},
+            email, displayName,
+            lang: profileLang === "ar" ? "العربية" : profileLang === "en" ? "English" : undefined,
+            tz: (() => { try { return localStorage.getItem("ceyo_timezone") || ""; } catch { return ""; } })(),
+            appAccounts, toolPerm,
           };
         } catch { /* settings unreadable: defaults, nothing invented */ }
         try {
@@ -579,7 +766,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
       }
       // A slower earlier loadData must not overwrite a newer one (e.g. a
       // refresh started before a bot delete resurrecting the deleted bot).
-      if (alive && seq === loadSeq.current) send("data", { bots, routines, connected, library, initials, vaultItems, memories, customSkills, devices, earn, ownerId: userData.user?.id || "", ...extra });
+      if (alive && seq === loadSeq.current) send("data", { bots, routines, connected, library, initials, vaultItems, memories, memoryIds, customSkills, devices, earn, ownerId: userData.user?.id || "", email, displayName, appAccounts, toolPerm, ...extra });
     }
 
     async function loadThread(botId: string) {
@@ -680,6 +867,13 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
               prompt: persona ?? cur.prompt ?? "",
               color: (m.color ? agentColorForPreviewHex(String(m.color)) : cur.agentColor || "aurora") as never,
               look: { shape: String(m.shape || cur.shape || "circle"), hex: String(m.color || cur.color || "#ff309b") },
+              // Edit Bot voice/speed/language were posted but dropped here.
+              ...(m.voice || m.speed || m.language ? { voiceSettings: {
+                voice: String(m.voice || cur.voiceSettings?.voice || "Liora"),
+                language: String(m.language || cur.voiceSettings?.language || "Auto"),
+                speed: parseFloat(String(m.speed || cur.voiceSettings?.speed || 1)) || 1,
+                ...(cur.voiceSettings?.autoVoiceId ? { autoVoiceId: cur.voiceSettings.autoVoiceId } : {}),
+              } } : {}),
             });
             await loadData(); toast("Saved"); break;
           }
@@ -805,6 +999,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           case "voiceEnd": window.dispatchEvent(new CustomEvent("ceyo-voice-end")); break;
           case "voiceMute": window.dispatchEvent(new CustomEvent("ceyo-voice-mute", { detail: { muted: !!m.muted } })); break;
           case "connectApp": {
+            if (m.hasSetup) { toast("API-key setup for this app is not available yet — your keys were not stored"); break; }
             const { integrationConnect } = await import("@/lib/ceyo/integrations.functions");
             const r: any = await (integrationConnect as any)({ data: { app: String(m.app) } });
             if (r?.url) window.location.assign(r.url);
@@ -823,9 +1018,12 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           case "vaultAdd": {
             const { data: u } = await supabase.auth.getUser();
             if (!u.user) throw new Error("Sign in again");
-            const { error } = await (supabase as any).from("vault_items").insert({ user_id: u.user.id, kind: String(m.kind || "Contact info").slice(0, 40), title: String(m.name).slice(0, 100), detail: String(m.detail || "").slice(0, 160) });
+            const kindLabel = String(m.kind || "Contact info");
+            const kind = /login/i.test(kindLabel) ? "login" : /pay|card/i.test(kindLabel) ? "card" : "contact";
+            const { error } = await (supabase as any).from("vault_items").insert({ user_id: u.user.id, kind, title: String(m.name).slice(0, 100), detail: String(m.detail || "").slice(0, 160) });
             if (error) throw error;
-            await loadData(); toast("Saved to vault"); break;
+            await loadData();
+            toast(String(m.name) === "API key" ? "Key label saved — the key itself is not stored in Vault" : "Saved to vault"); break;
           }
           case "memoryImport": {
             const u = await requireUser();
@@ -916,18 +1114,18 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             if (!u.user) throw new Error("Sign in again");
             const { preview } = await loadPreviewSettings(u.user.id);
             const rules = preview.permRules || { alwaysAsk: [], allow: [] };
-            const kind = m.kind === "allow" ? "allow" : "alwaysAsk";
+            const kind = m.kind === "allow" ? "allow" : m.kind === "never" ? "never" : "alwaysAsk";
             const text = String(m.text || "").trim();
             rules[kind] = m.action === "permRuleAdd"
-              ? [...new Set([...rules[kind], text])].filter(Boolean)
-              : rules[kind].filter((r) => r !== text);
+              ? [...new Set([...(rules[kind] || []), text])].filter(Boolean)
+              : (rules[kind] || []).filter((r) => r !== text);
             await savePreviewSettings(u.user.id, { permRules: rules });
             await loadData(); toast("Rule saved"); break;
           }
           case "autoTopup": {
             const { data: u } = await supabase.auth.getUser();
             if (!u.user) throw new Error("Sign in again");
-            await savePreviewSettings(u.user.id, { autoTopup: !!m.on, autoTopupAmt: String(m.amt || "$10") });
+            await savePreviewSettings(u.user.id, { autoTopup: !!m.on, autoTopupAmt: String(m.amt || "$10"), ...(m.below == null ? {} : { autoTopupBelow: Number(m.below) || 0 }) });
             toast(m.on ? "Auto top-up preference saved — no charge until credits launch" : "Auto top-up off");
             break;
           }
@@ -970,6 +1168,209 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             toast(`Computer erased: ${contexts.data?.length || 0} browser profile(s), ${docs.data?.length || 0} file(s), ${revoked} paired computer(s)`);
             break;
           }
+          case "searchReady": {
+            // Search only saw already-opened threads; load the rest once.
+            const missing = botsRef.current.filter((b) => !sessionByBot.current.has(b.id)).slice(0, 20);
+            for (let i = 0; i < missing.length; i += 4) {
+              await Promise.all(missing.slice(i, i + 4).map((b) => loadThread(b.id).catch(() => {})));
+            }
+            break;
+          }
+          case "prefsSave": {
+            const u = await requireUser();
+            const prefs = (m.prefs && typeof m.prefs === "object") ? m.prefs as Record<string, unknown> : {};
+            if (JSON.stringify(prefs).length > 60000) break;
+            await savePreviewSettings(u.id, { prefs });
+            break;
+          }
+          case "routineToggle": {
+            const u = await requireUser();
+            await checked(supabase.from("agent_routines").update({ active: !!m.on }).eq("id", String(m.id)).eq("user_id", u.id).select("id"), "updated");
+            await loadData(); toast(m.on ? "Routine on" : "Routine paused"); break;
+          }
+          case "routineWhen": {
+            const u = await requireUser();
+            const sched = routineSchedule(String(m.when || ""));
+            await checked(supabase.from("agent_routines").update({ interval_hours: sched.intervalHours, next_run_at: sched.nextRunAt }).eq("id", String(m.id)).eq("user_id", u.id).select("id"), "rescheduled");
+            await loadData(); toast("Schedule saved"); break;
+          }
+          case "routineInstr": {
+            const u = await requireUser();
+            const text = String(m.text || "").trim();
+            if (!text) { toast("Instructions cannot be empty"); break; }
+            await checked(supabase.from("agent_routines").update({ goal: text.slice(0, 2000) }).eq("id", String(m.id)).eq("user_id", u.id).select("id"), "saved");
+            await loadData(); toast("Instructions saved"); break;
+          }
+          case "coreSkillToggle": {
+            const u = await requireUser();
+            const { preview } = await loadPreviewSettings(u.id);
+            const core = { ...(preview.coreSkills || {}) };
+            const botId = String(m.botId);
+            core[botId] = { ...(core[botId] || {}), [String(m.key)]: !!m.on };
+            await savePreviewSettings(u.id, { coreSkills: core });
+            toast(`${String(m.key)} ${m.on ? "on" : "off"} for this Bot`);
+            break;
+          }
+          case "notifToggle": {
+            const u = await requireUser();
+            if (m.on) {
+              const { ensureNotificationPermission } = await import("@/lib/notifyJobComplete");
+              const granted = await ensureNotificationPermission().catch(() => false);
+              await savePreviewSettings(u.id, { notif: granted });
+              await loadData();
+              toast(granted ? "Notifications on" : "Notifications are blocked in this browser — allow them in site settings");
+            } else {
+              await savePreviewSettings(u.id, { notif: false });
+              toast("Notifications off");
+            }
+            break;
+          }
+          case "templateShare": {
+            const botId = String(m.botId || "");
+            const bot = botsRef.current.find((b) => b.id === botId && !b.group);
+            if (!bot) { toast("That Bot is not available"); break; }
+            if (!sessionByBot.current.has(botId)) await loadThread(botId).catch(() => {});
+            const sid = sessionByBot.current.get(botId);
+            if (!sid) { toast("Couldn't open this chat"); break; }
+            await agentApi.send(sid, "Build a shareable template from your instructions, memories, skills and routines so someone else can add a copy of you. Show me the template here first.");
+            toast("Building template in chat…");
+            break;
+          }
+          case "skillEdit": {
+            const u = await requireUser();
+            await checked(supabase.from("bot_skills").update({ name: String(m.name).trim().slice(0, 80), description: String(m.when || ""), instructions: String(m.body || "") }).eq("id", String(m.id)).eq("user_id", u.id).select("id"), "saved");
+            await loadData(); toast("Skill saved"); break;
+          }
+          case "memoryDelete": {
+            const u = await requireUser();
+            await checked(supabase.from("agent_memories").delete().eq("id", String(m.id)).eq("user_id", u.id).select("id"), "deleted");
+            await loadData(); toast("Memory removed"); break;
+          }
+          case "langSave": {
+            const u = await requireUser();
+            const lang = String(m.lang || "System");
+            const code = lang === "العربية" ? "ar" : lang === "English" ? "en" : lang === "System" ? "system" : lang.toLowerCase().slice(0, 8);
+            try { localStorage.setItem("ceyo_language", code); } catch { /* device storage optional */ }
+            if (code === "ar" || code === "en") {
+              const { error } = await supabase.from("profiles").update({ language: code } as never).eq("id", u.id);
+              if (error) throw error;
+            }
+            toast(lang === "العربية" || lang === "English" || lang === "System" ? `Language: ${lang}` : `${lang} saved — the interface is in English/Arabic for now`);
+            break;
+          }
+          case "tzSave": {
+            const tz = String(m.tz || "");
+            try { if (tz) localStorage.setItem("ceyo_timezone", tz); else localStorage.removeItem("ceyo_timezone"); } catch { /* optional */ }
+            toast(tz ? `Time zone: ${tz}` : "Time zone set automatically");
+            break;
+          }
+          case "dataSharing": {
+            const u = await requireUser();
+            await savePreviewSettings(u.id, { dataSharing: !!m.on });
+            toast(m.on ? "Improvement signals on" : "Improvement signals off");
+            break;
+          }
+          case "usageAlerts": {
+            const u = await requireUser();
+            await savePreviewSettings(u.id, { usageAlerts: !!m.on });
+            toast(m.on ? "Usage alerts on" : "Usage alerts off");
+            break;
+          }
+          case "payoutRequest": {
+            const u = await requireUser();
+            const earned = Number(m.earned) || 0;
+            await savePreviewSettings(u.id, { payoutDest: String(m.dest || "").slice(0, 120), payoutMethod: String(m.method || "") });
+            if (earned <= 0) { toast("Payouts open after your first referral earning"); break; }
+            window.open("https://t.me/Ceyois", "_blank", "noopener");
+            toast("Payout details saved — send your request in the Ceyo Telegram");
+            break;
+          }
+          case "fileOpen": {
+            const u = await requireUser();
+            let q = supabase.from("agent_documents").select("id,name,mime,content").eq("user_id", u.id);
+            q = m.id ? q.eq("id", String(m.id)) : q.eq("name", String(m.name || "")).order("created_at", { ascending: false }).limit(1);
+            const { data, error } = await q.maybeSingle();
+            if (error) throw error;
+            if (!data) { toast("That file is not available"); break; }
+            send("file", { name: (data as any).name, mime: (data as any).mime, content: String((data as any).content || "").slice(0, 4_000_000) });
+            break;
+          }
+          case "fileUpload": {
+            const u = await requireUser();
+            const botId = String(m.botId || "");
+            const { error } = await supabase.from("agent_documents").insert({ user_id: u.id, bot_id: botsRef.current.some((b) => b.id === botId && !b.group) ? botId : null, name: String(m.name || "file").slice(0, 200), mime: String(m.mime || "application/octet-stream"), content: String(m.data || "") });
+            if (error) throw error;
+            await loadData(); toast("File uploaded"); break;
+          }
+          case "report": {
+            const { submitContentReport } = await import("@/lib/chat/contentReports");
+            await submitContentReport(
+              { messageId: m.messageId ? String(m.messageId) : undefined, botId: m.botId && botsRef.current.some((b) => b.id === m.botId && !b.group) ? String(m.botId) : undefined, excerpt: String(m.excerpt || "") },
+              "other", String(m.details || ""),
+            );
+            toast("Thanks — report sent"); break;
+          }
+          case "clearCache": {
+            let cleared = 0;
+            try {
+              if ("caches" in window) { for (const k of await caches.keys()) { if (await caches.delete(k)) cleared++; } }
+            } catch { /* cache API unavailable */ }
+            toast(cleared ? "Cache cleared" : "No cache to clear on this device");
+            break;
+          }
+          case "voiceSample": {
+            const bot = botsRef.current.find((b) => b.id === m.botId);
+            const { getSpeech, getVoices } = await import("@/lib/audio/voiceClient");
+            const voices: any[] = await getVoices().catch(() => []);
+            const wanted = bot?.voiceSettings?.autoVoiceId || bot?.voice || "";
+            const voice = voices.find((v) => v.id === wanted || v.name === wanted) || voices[0];
+            if (!voice) throw new Error("Voice sample is not available right now");
+            const blob = await getSpeech(`Hi, I'm ${bot?.name || "your Bot"}. This is my voice.`, voice.id, bot?.language === "العربية" ? "ar" : "en");
+            const url = URL.createObjectURL(blob);
+            const audio = new Audio(url);
+            audio.onended = () => URL.revokeObjectURL(url);
+            await audio.play();
+            break;
+          }
+          case "stopTask": {
+            const botId = String(m.botId || "");
+            if (!sessionByBot.current.has(botId)) await loadThread(botId).catch(() => {});
+            const sid = sessionByBot.current.get(botId);
+            if (!sid) { toast("No running task found"); break; }
+            await agentApi.interrupt(sid);
+            toast("Task stopped"); break;
+          }
+          case "phonePerm": {
+            const perm = String(m.perm || "");
+            const kind = /contact/i.test(perm) ? "contacts" : /location/i.test(perm) ? "location" : /notif/i.test(perm) ? "notifications" : null;
+            if (!kind) { toast(`${perm} access is managed in your phone settings`); break; }
+            const { phoneRequestPermission } = await import("@/lib/native/assistantBridge");
+            const granted = await phoneRequestPermission(kind as never).catch(() => false);
+            toast(granted ? `${perm} allowed` : `${perm} permission was not granted`);
+            break;
+          }
+          case "toolPermSet": {
+            const { integrationPermissionSet } = await import("@/lib/ceyo/integrations.functions");
+            const mode = m.mode === "Always allow" ? "allow" : m.mode === "Never" ? "deny" : "ask";
+            await (integrationPermissionSet as any)({ data: { app: String(m.app), kind: "write", mode } });
+            await loadData(); toast("Approval rule saved"); break;
+          }
+          case "toolPermList": {
+            const { integrationPermissions } = await import("@/lib/ceyo/integrations.functions");
+            const perms: any = await (integrationPermissions as any)({ data: {} });
+            const entry = (perms?.permissions || {})[String(m.app)] || {};
+            const label = (v?: string) => v === "allow" ? "Always allow" : v === "deny" ? "Never" : "Ask first";
+            toast(`Reads: ${label(entry.read || "allow")} · Writes: ${label(entry.write)} · Background: ${label(entry.background || "allow")}`);
+            break;
+          }
+          case "translate": {
+            const botId = String(m.botId || botsRef.current.find((b) => b.primary)?.id || "");
+            if (!sessionByBot.current.has(botId)) await loadThread(botId).catch(() => {});
+            const sid = sessionByBot.current.get(botId);
+            if (!sid) { toast("Couldn't open this chat"); break; }
+            await agentApi.send(sid, `Translate this to ${/[\u0600-\u06FF]/.test(String(m.text || "")) ? "English" : "Arabic"}:\n\n${String(m.text || "").slice(0, 2000)}`);
+            toast("Translation requested in chat"); break;
+          }
           case "openReal": if (isAllowedRealPath(m.path)) window.location.assign(m.path); else toast("That page is not available here"); break;
           case "signOut": { const { signOutEverywhere } = await import("@/lib/signOutEverywhere"); await signOutEverywhere("/auth?mode=signup"); break; }
           default: break;
@@ -991,7 +1392,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
     ? fullPreviewHtml.replace("</body>", `${bridge}</body>`)
     : fullPreviewHtml + bridge;
   return (
-    <iframe ref={frameRef} title="Ceyo" srcDoc={html}
+    <iframe ref={frameRef} title="Ceyo" srcDoc={html} allow="microphone; camera; clipboard-write; autoplay"
       style={{ display: "block", width: "100%", height: "100dvh", border: 0, background: "#fcfcfc" }} />
   );
 }
