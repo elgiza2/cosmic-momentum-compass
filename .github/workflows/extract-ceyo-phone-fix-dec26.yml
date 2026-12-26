@@ -21,8 +21,10 @@ jobs:
           rm -rf /tmp/ceyo-overlay && mkdir -p /tmp/ceyo-overlay
           unzip -q publish/ceyo-phone-fix-dec26.zip -d /tmp/ceyo-overlay
           find /tmp/ceyo-overlay -type f | sort
-          test -d /tmp/ceyo-overlay/files/src
-          rsync -a /tmp/ceyo-overlay/files/src/ src/
+          SRC_DIR=$(find /tmp/ceyo-overlay -type d -path '*/files/src' | head -n 1)
+          test -n "$SRC_DIR"
+          echo "Using $SRC_DIR"
+          cp -a "$SRC_DIR"/. src/
           rm -f publish/ceyo-phone-fix-dec26.zip
           rm -f .github/workflows/extract-ceyo-phone-fix-dec26.yml
       - name: Commit extracted files
