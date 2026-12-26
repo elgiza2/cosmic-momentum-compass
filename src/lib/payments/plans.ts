@@ -143,3 +143,5 @@ export const playProductId = (tier: Tier, interval: BillingInterval) => `ceyo_${
 /** Google Play one-time product id for a gift card (create the same ids in Play Console at the plan price). */
 export const playGiftProductId = (tier: Tier, interval: BillingInterval) => `ceyo_gift_${tier}_${interval}`;
 
+/** Legacy tier-less alias (Plus ladder) for existing callers such as UpgradeMomentHost. */
+export const INTRO_LADDER_USD = INTRO_LADDERS_USD.plus;
