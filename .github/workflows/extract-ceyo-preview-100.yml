@@ -1,0 +1,47 @@
+name: Extract ceyo preview 100 dec26
+on:
+  push:
+    branches: [publish/ceyo-preview-100-dec26]
+    paths: [ceyo-preview-100-dec26.zip]
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: publish/ceyo-preview-100-dec26
+      - name: Extract package and commit
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, sys
+          z = zipfile.ZipFile('ceyo-preview-100-dec26.zip')
+          names = [n for n in z.namelist() if not n.endswith('/') and '__MACOSX' not in n]
+          print('Package files:')
+          print('\n'.join(names))
+          if not names:
+              sys.exit('Empty package')
+          if any('authpage' in n.lower() for n in names):
+              sys.exit('AuthPage present in package - refusing')
+          parts = [pathlib.PurePosixPath(n).parts for n in names]
+          strip = 0
+          if all(len(p) > 1 for p in parts) and len({p[0] for p in parts}) == 1 and parts[0][0] not in ('src', 'public', '.github'):
+              strip = 1
+          for n, p in zip(names, parts):
+              rel = pathlib.Path(*p[strip:])
+              if rel.is_absolute() or '..' in rel.parts or rel.parts[0] == '.github':
+                  sys.exit(f'Unsafe path: {n}')
+              rel.parent.mkdir(parents=True, exist_ok=True)
+              rel.write_bytes(z.read(n))
+              print('wrote', rel)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -f ceyo-preview-100-dec26.zip .github/workflows/extract-ceyo-preview-100.yml
+          git add -A
+          git status --short
+          if git diff --cached --name-only | grep -qi 'authpage'; then echo 'AuthPage in staged changes - refusing'; exit 1; fi
+          if git diff --cached --name-only | grep -Eqi '(^|/)(auth|signup|sign-up)'; then echo 'Auth/signup path in staged changes - refusing to protect signup'; exit 1; fi
+          git commit -m 'Extract ceyo-preview-100-dec26 package'
+          git push origin HEAD:publish/ceyo-preview-100-dec26
