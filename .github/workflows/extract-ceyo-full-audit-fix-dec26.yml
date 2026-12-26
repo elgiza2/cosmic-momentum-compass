@@ -5,6 +5,7 @@ on:
     branches: [publish/ceyo-full-audit-fix-dec26]
     paths:
       - publish/ceyo-full-audit-fix-dec26.zip
+      - .github/workflows/extract-ceyo-full-audit-fix-dec26.yml
   workflow_dispatch:
 
 permissions:
@@ -27,9 +28,6 @@ jobs:
           echo "--- zip contents ---"
           find /tmp/extract -type f | sort
           SRC_DIR=$(find /tmp/extract -type d -path '*/files/src' | head -n 1)
-          if [ -z "$SRC_DIR" ] && [ -d /tmp/extract/files/src ]; then
-            SRC_DIR=/tmp/extract/files/src
-          fi
           if [ -z "$SRC_DIR" ]; then
             SRC_DIR=$(find /tmp/extract -type d -name src | head -n 1)
           fi
