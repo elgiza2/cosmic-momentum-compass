@@ -49,44 +49,33 @@ export default function WelcomeSlide() {
   const navigate = useNavigate();
   const [typed, setTyped] = useState(0);
   useEffect(() => {
-    setTyped(0);
     const timers: number[] = [];
-    for (let i = 1; i <= PHRASE.length; i++) {
-      timers.push(window.setTimeout(() => setTyped(i), 700 + i * 45));
-    }
+    for (let i = 1; i <= PHRASE.length; i++) timers.push(window.setTimeout(() => setTyped(i), 600 + i * 42));
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, []);
   const go = () => navigate("/auth?mode=signup");
   return (
-    <div className="first-open">
-      <section className="fo-screen is-active" aria-label="Welcome">
-        <div className="fo-top">
-          <div className="fo-brand"><span className="fo-brand__dot" /> Ceyo</div>
-        </div>
-        <div className="fo-body">
+    <div className="fo-root" dir="ltr">
+      <div className="fo-phone">
+        <div className="fo-screen active">
+          <div className="fo-brand"><span className="fo-brand-dot" />Ceyo</div>
           <div className="fo-stage">
-            <div className="fo-ring" /><div className="fo-ring fo-ring--2" />
-            <span className="fo-spark" style={{ left: "18%", top: "22%" }} />
-            <span className="fo-spark" style={{ left: "82%", top: "16%", animationDelay: ".6s" }} />
-            <span className="fo-spark" style={{ left: "70%", top: "72%", animationDelay: "1.1s" }} />
-            <div className="fo-orbit fo-orbit--a"><Character kind="research" size={44} /></div>
-            <div className="fo-orbit fo-orbit--b"><Character kind="data" size={44} /></div>
-            <div className="fo-orbit fo-orbit--c"><Character kind="design" size={44} /></div>
-            <div className="fo-orbit fo-orbit--d"><Character kind="code" size={44} /></div>
-            <div className="fo-hero"><Character kind="ceyo" size={132} /></div>
+            <span className="fo-ring" /><span className="fo-ring r2" />
+            <span className="fo-orbit o1"><Character kind="oval" color="#F6C667" /></span>
+            <span className="fo-orbit o2"><Character kind="drop" color="#7BC8A4" /></span>
+            <span className="fo-orbit o3"><Character kind="oval" color="#F49AC1" /></span>
+            <span className="fo-orbit o4"><Character kind="drop" color="#8EC5FC" /></span>
+            <span className="fo-hero"><Character kind="ceyo" color="#FF6B4A" /></span>
           </div>
-          <h1 className="fo-title">Meet <span className="fo-accent">Ceyo</span></h1>
+          <h1 className="fo-h1">Meet <span className="fo-accent">Ceyo</span></h1>
           <p className="fo-sub">Your personal AI team. Each bot owns a whole job — research, data, design, code — and finishes it.</p>
-          <div className="fo-prompt" aria-hidden="true">
-            <span className="fo-prompt__text">{PHRASE.slice(0, typed)}<span className="fo-caret" /></span>
-            <button type="button" className="fo-send" onClick={go} aria-label="Get started">↑</button>
+          <div className="fo-composer"><span className="fo-composer-text">{PHRASE.slice(0, typed)}<span className="fo-caret" /></span><button className="fo-send" type="button" aria-label="Get started" onClick={go}>↑</button></div>
+          <div className="fo-footer">
+            <div className="fo-dots">{[0, 1, 2, 3].map((d) => <span key={d} className={d === 0 ? "fo-dot on" : "fo-dot"} />)}</div>
+            <button className="fo-cta" type="button" onClick={go}>Continue</button>
           </div>
         </div>
-        <div className="fo-foot">
-          <div className="fo-dots">{[0, 1, 2, 3].map((d) => <span key={d} className={d === 0 ? "fo-dot is-on" : "fo-dot"} />)}</div>
-          <button type="button" className="fo-btn" onClick={go}>Continue</button>
-        </div>
-      </section>
+      </div>
     </div>
   );
 }
