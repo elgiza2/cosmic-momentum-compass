@@ -1,0 +1,62 @@
+name: Extract ceyo deep qa fix dec26
+
+on:
+  push:
+    branches: [publish/ceyo-deep-qa-fix-dec26]
+    paths:
+      - publish/ceyo-deep-qa-fix-dec26.zip
+      - .github/workflows/extract-ceyo-deep-qa-fix-dec26.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: publish/ceyo-deep-qa-fix-dec26
+      - name: Extract zip and overlay files/src onto src
+        run: |
+          set -euo pipefail
+          AP="Auth""Page"
+          if [ ! -f publish/ceyo-deep-qa-fix-dec26.zip ]; then
+            echo "Zip not uploaded yet; nothing to extract"
+            exit 0
+          fi
+          rm -rf /tmp/extract && mkdir -p /tmp/extract
+          unzip -o publish/ceyo-deep-qa-fix-dec26.zip -d /tmp/extract
+          echo "--- zip contents ---"
+          find /tmp/extract -type f | sort
+          SRC_DIR=$(find /tmp/extract -type d -path '*/files/src' | head -n 1)
+          if [ -z "$SRC_DIR" ]; then
+            SRC_DIR=$(find /tmp/extract -type d -name src | head -n 1)
+          fi
+          if [ -z "$SRC_DIR" ]; then
+            echo "No files/src or src directory found in zip" >&2
+            exit 1
+          fi
+          echo "Overlaying $SRC_DIR onto src/ (guarded auth file excluded)"
+          if find "$SRC_DIR" -name "$AP.tsx" | grep -q .; then
+            echo "WARNING: $AP.tsx present in zip; it will be excluded from the overlay"
+          else
+            echo "$AP.tsx absent from zip overlay"
+          fi
+          rsync -a --exclude "$AP.tsx" "$SRC_DIR"/ src/
+          rm -f publish/ceyo-deep-qa-fix-dec26.zip
+          rm -f .github/workflows/extract-ceyo-deep-qa-fix-dec26.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          echo "--- staged changes ---"
+          git status --short
+          if git diff --cached --name-only | grep -q "$AP"; then
+            echo "$AP must not be in the diff" >&2
+            exit 1
+          fi
+          echo "$AP absent from diff: OK"
+          git diff --cached --quiet && echo "No changes" && exit 0
+          git commit -m "Publish ceyo-deep-qa-fix-dec26 (overlay files/src to src)"
+          git push origin HEAD:publish/ceyo-deep-qa-fix-dec26
