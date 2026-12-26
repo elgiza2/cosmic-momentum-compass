@@ -1,0 +1,30 @@
+name: Fix ceyo preview 100 placement
+on:
+  push:
+    branches: [publish/ceyo-preview-100-dec26]
+    paths: [.github/workflows/fix-ceyo-preview-100.yml]
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: publish/ceyo-preview-100-dec26
+      - name: Move package files into src and commit
+        run: |
+          cat FILE-LIST.txt
+          cat MANIFEST.json
+          test -d files/src
+          if find files -iname '*authpage*' | grep -q .; then echo 'AuthPage present - refusing'; exit 1; fi
+          cp -a files/src/. src/
+          rm -rf files FILE-LIST.txt MANIFEST.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm -f .github/workflows/fix-ceyo-preview-100.yml
+          git add -A
+          git status --short
+          if git diff --cached --name-only | grep -qi 'authpage'; then echo 'AuthPage staged - refusing'; exit 1; fi
+          git commit -m 'Place ceyo-preview-100-dec26 files into src'
+          git push origin HEAD:publish/ceyo-preview-100-dec26
