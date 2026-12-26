@@ -19,7 +19,7 @@ There is no iOS, macOS or Linux app today; on those devices use the web app.
 Ceyo is free to start, with no card required. Paid plans are Plus
 ($20/month), Pro ($60/month) and Ultra ($120/month); in Egypt they start
 at EGP 350/month from month four. Paid plans mainly unlock more bots;
-Ultra also raises the daily usage limit. Monthly plans are $1 for month one, $2 for month two and $6 for month three, then the regular price from month four.
+Ultra also raises the daily usage limit. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four.
 
 ## What bots can do
 

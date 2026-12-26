@@ -52,6 +52,9 @@ describe("localePages", () => {
     expect(paths).toContain("/compare/chatgpt");
     expect(paths).toContain("/ar");
     expect(paths).toContain("/zh/pricing");
+    // English canonicals are / and /pricing — no /en duplicates.
+    expect(paths).not.toContain("/en");
+    expect(paths).not.toContain("/en/pricing");
     expect(paths).toContain("/countries");
     expect(paths).toContain("/countries/egypt");
     expect(paths).toContain("/guides");

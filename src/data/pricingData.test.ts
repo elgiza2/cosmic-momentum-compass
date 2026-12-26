@@ -10,8 +10,9 @@ describe("pricingData shim", () => {
       ["ultra", 120],
     ]);
     expect(getPlan("plus")?.egyptMonthlyPrice).toBe(350);
+    expect(PLANS.map((p) => p.egyptYearlyPrice)).toEqual([3500, 10500, 21000]);
   });
-  it("exports no free-trial offer (monthly intro ladder is $1/$2/$6, then regular)", () => {
+  it("exports no free-trial offer (per-tier monthly intro ladder, then regular)", () => {
     expect(pricingData).not.toHaveProperty("TRIAL");
   });
 });

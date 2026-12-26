@@ -1,7 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { AppRoutes, ChatRedirect } from "./AppRoutes";
+
+const auth = vi.hoisted(() => ({ state: { resolved: true, authenticated: true, userId: "u1" as string | null } }));
+vi.mock("@/lib/authStore", () => ({
+  bootstrapAuth: vi.fn(),
+  getAuthState: () => auth.state,
+  subscribeAuthState: () => () => {},
+}));
+vi.mock("@/lib/offlineCache", () => ({ cachedOwner: () => null }));
+
+import {
+  AppRoutes, ChatRedirect, LandingRedirect, PaymentShell, SECTION_SCREEN,
+  REAL_SETTINGS_SECTIONS, SettingsShell, shouldRenderRealPaymentPage,
+} from "./AppRoutes";
 
 type El = { type?: unknown; props?: Record<string, unknown> };
 
@@ -36,7 +48,7 @@ describe("AppRoutes — route tree", () => {
       "*", "/",
       "/about", "/agents", "/auth", "/auth/callback/:provider", "/auth/mfa",
       "/advisors", "/chat", "/computer", "/contact", "/cookies", "/docs", "/docs/:slug",
-      "/g/:username", "/help", "/index", "/invite/:token", "/landing", "/library", "/appsumo", "/redeem",
+      "/g/:username", "/help", "/index", "/integrations", "/invite/:token", "/landing", "/library", "/appsumo", "/redeem",
       "/library/preview/:id", "/link/whatsapp", "/login", "/oauth/authorize", "/onboarding", "/privacy", "/refund",
       "/news", "/referral", "/referrals", "/register", "/research", "/reset-password",
       "/security", "/settings", "/settings/:section", "/settings/:section/:sub",
@@ -44,13 +56,26 @@ describe("AppRoutes — route tree", () => {
       "/settings/apps/category/:slug", "/settings/change-email",
       "/settings/change-password", "/settings/delete-account", "/settings/gift-cards", "/settings/plans",
       "/settings/two-factor", "/signin", "/signup",
-      "/subscription-terms", "/support", "/terms", "/wallet", "/welcome",
+      "/subscription-terms", "/support", "/terms", "/usage", "/wallet", "/welcome",
     ].sort());
   });
 
-  it("redirects /landing to the signup page", () => {
-    const landing = routes.find((r) => r.path === "/landing");
-    expect(landing?.to).toBe("/auth?mode=signup");
+  it("routes /landing through the auth-aware LandingRedirect, not straight to signup", () => {
+    const tree = AppRoutes({ currentUserId: null }) as El;
+    const flat: El[] = [];
+    const walk = (n: unknown) => {
+      if (!n || typeof n !== "object") return;
+      flat.push(n as El);
+      const p = (n as El).props ?? {};
+      const kids = p.children;
+      if (Array.isArray(kids)) kids.forEach(walk);
+      else walk(kids);
+      walk(p.element);
+    };
+    walk(tree);
+    const landing = flat.find((n) => (n.props as { path?: string })?.path === "/landing");
+    const el = (landing?.props as { element?: El })?.element;
+    expect(String((el?.type as { name?: string })?.name ?? el?.type)).toContain("LandingRedirect");
   });
 
   it.each([
@@ -131,7 +156,13 @@ describe("AppRoutes — route tree", () => {
       expect((guard?.props as { guestEntry?: string })?.guestEntry).toBeUndefined();
     }
     // Old pages now route to the preview shell (guest entry = signup).
-    for (const path of ["/settings", "/settings/apps", "/settings/plans", "/library", "/onboarding", "/computer"]) {
+    // /settings/plans is PaymentShell, which guards internally (guest
+    // entry = signup, deep link preserved) and renders the real page on
+    // a ?order= payment return.
+    const plans = flat.find((n) => (n.props as { path?: string })?.path === "/settings/plans");
+    const plansEl = (plans?.props as { element?: El })?.element;
+    expect(String((plansEl?.type as { name?: string })?.name ?? plansEl?.type)).toContain("PaymentShell");
+    for (const path of ["/settings", "/settings/apps", "/library", "/onboarding", "/computer"]) {
       const route = flat.find((n) => (n.props as { path?: string })?.path === path);
       const guard = (route?.props as { element?: El })?.element;
       expect((guard?.props as { guestEntry?: string })?.guestEntry).toBe("/auth?mode=signup");
@@ -177,5 +208,154 @@ describe("ChatRedirect", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("/?voice=1")).toBeTruthy();
+  });
+});
+
+describe("payment return renders the real page", () => {
+  afterEach(cleanup);
+  beforeEach(() => { auth.state = { resolved: true, authenticated: true, userId: "u1" }; });
+
+  it.each([
+    ["?order=ceyo_abc", true],
+    ["?real=1", true],
+    ["?plan=plus&order=ceyo_abc", true],
+    ["?order=", false],
+    ["?plan=plus", false],
+    ["", false],
+  ])("shouldRenderRealPaymentPage(%s) = %s", (search, expected) => {
+    expect(shouldRenderRealPaymentPage(search)).toBe(expected);
+  });
+
+  it("renders the real plans page on a ?order= return instead of the preview shell", () => {
+    render(
+      <MemoryRouter initialEntries={["/settings/plans?order=ceyo_abc"]}>
+        <Routes>
+          <Route path="/settings/plans" element={<PaymentShell screen="plans"><div>Real plans page</div></PaymentShell>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("Real plans page")).toBeTruthy();
+  });
+
+  it("renders the real gift-cards page on a ?order= return", () => {
+    render(
+      <MemoryRouter initialEntries={["/settings/gift-cards?order=ceyo_gift_1"]}>
+        <Routes>
+          <Route path="/settings/gift-cards" element={<PaymentShell screen="gift"><div>Real gift page</div></PaymentShell>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("Real gift page")).toBeTruthy();
+  });
+});
+
+describe("settings section mapping", () => {
+  afterEach(cleanup);
+  beforeEach(() => { auth.state = { resolved: true, authenticated: true, userId: "u1" }; });
+
+  it("maps security-adjacent and alias sections explicitly", () => {
+    expect(SECTION_SCREEN).toMatchObject({
+      notifications: "notif", privacy: "dataSharing", billing: "subscription",
+      support: "helpCenter", customization: "appearance", mcp: "connect",
+      "free-subscription": "freeSub", integrations: "connect", passkeys: "passkeys",
+    });
+    expect([...REAL_SETTINGS_SECTIONS].sort()).toEqual(["android", "report-content", "storage"]);
+  });
+
+  it("renders a security hub linking the real account-security pages", () => {
+    render(
+      <MemoryRouter initialEntries={["/settings/security"]}>
+        <Routes><Route path="/settings/:section" element={<SettingsShell />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { name: "Security" })).toBeTruthy();
+    for (const [label, href] of [
+      ["Change email", "/settings/change-email"],
+      ["Change password", "/settings/change-password"],
+      ["Two-factor authentication", "/settings/two-factor"],
+      ["Passkeys", "/settings/passkeys"],
+      ["Delete account", "/settings/delete-account"],
+    ] as const) {
+      expect(screen.getByRole("link", { name: new RegExp(label) }).getAttribute("href")).toBe(href);
+    }
+  });
+
+  it("redirects an unknown settings section to /settings instead of silently showing account", () => {
+    function Probe() {
+      const location = useLocation();
+      return <div>{location.pathname}</div>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/settings/not-a-section"]}>
+        <Routes>
+          <Route path="/settings/:section" element={<SettingsShell />} />
+          <Route path="/settings" element={<Probe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("/settings")).toBeTruthy();
+  });
+
+  it("redirects an unknown settings sub-path to its section", () => {
+    function Probe() {
+      const location = useLocation();
+      return <div>{location.pathname}</div>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/settings/language/bogus"]}>
+        <Routes>
+          <Route path="/settings/:section/:sub" element={<SettingsShell />} />
+          <Route path="/settings/:section" element={<Probe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("/settings/language")).toBeTruthy();
+  });
+});
+
+describe("LandingRedirect", () => {
+  afterEach(cleanup);
+  const renderLanding = (entry: string, currentUserId: string | null = null) => {
+    function Probe() {
+      const location = useLocation();
+      return <div>{location.pathname + location.search}</div>;
+    }
+    return render(
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/landing" element={<LandingRedirect currentUserId={currentUserId} />} />
+          <Route path="/" element={<Probe />} />
+          <Route path="/auth" element={<Probe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  };
+
+  it("sends a signed-in user home, never to signup", () => {
+    auth.state = { resolved: true, authenticated: true, userId: "u1" };
+    renderLanding("/landing?plan=plus");
+    expect(screen.getByText("/?plan=plus")).toBeTruthy();
+  });
+
+  it("sends a signed-in user home from the currentUserId prop before auth resolves", () => {
+    auth.state = { resolved: false, authenticated: false, userId: null };
+    renderLanding("/landing", "u1");
+    expect(screen.getByText("/")).toBeTruthy();
+  });
+
+  it("sends a guest to signup preserving plan/ref params", () => {
+    auth.state = { resolved: true, authenticated: false, userId: null };
+    renderLanding("/landing?plan=plus&ref=matra");
+    const text = screen.getByText(/^\/auth\?/).textContent || "";
+    const params = new URLSearchParams(text.split("?")[1]);
+    expect(params.get("mode")).toBe("signup");
+    expect(params.get("plan")).toBe("plus");
+    expect(params.get("ref")).toBe("matra");
+  });
+
+  it("waits instead of bouncing to signup while the session resolves", () => {
+    auth.state = { resolved: false, authenticated: false, userId: null };
+    renderLanding("/landing");
+    expect(screen.getByRole("status", { name: "Loading your session" })).toBeTruthy();
   });
 });

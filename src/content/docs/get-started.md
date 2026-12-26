@@ -37,5 +37,5 @@ a routine so it runs on schedule and reports back by itself.
 ## Plans
 
 Plus is $20/month, Pro $60/month and Ultra $120/month; in Egypt plans
-start at EGP 350/month from month four. Monthly plans are $1 for month one, $2 for month two and $6 for month three, then the regular price from month four; web checkout charges
+start at EGP 350/month from month four. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four; web checkout charges
 the EGP equivalent of the current step, shown before you pay.

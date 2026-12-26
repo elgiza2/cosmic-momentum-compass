@@ -24,64 +24,58 @@ export function egyptPriceOf(tier: string, interval: string): number | null {
   return typeof value === "number" ? value : null;
 }
 
-/** Intro ladder (owner, Dec 23, 2026 — replaces both the 7-day trial and
- * the $1-first-month-only offer): a monthly subscription's first three
- * paid months cost $1, then $2, then $6 on every tier; the regular
- * monthly price ($20/$60/$120; Egypt EGP 350/1,050/2,100) applies from
- * month four. The step is decided atomically in the database from the
- * count of prior paid monthly subscription orders (gifts and the legacy
- * trial card check do not consume a step; any prior paid yearly order
- * ends the ladder). Yearly plans and gift cards are never discounted.
- * Web checkout charges the EGP equivalent of the step price through
- * Kashier, shown before payment; the regular price is always shown
- * next to it. This array is the single source for the step prices. */
-export const INTRO_LADDER_USD = [1, 2, 6] as const;
+/** Intro ladder (per tier; supersedes the Dec 23, 2026 single $1/$2/$6
+ * ladder that applied to every tier): a monthly subscription's first
+ * three paid months cost, by tier, Plus $1/$2/$6, Pro $5/$10/$18 and
+ * Ultra $10/$20/$36; the regular monthly price ($20/$60/$120; Egypt
+ * EGP 350/1,050/2,100) applies from month four. The step is decided
+ * atomically in the database from the count of prior paid monthly
+ * subscription orders (gifts and the legacy trial card check do not
+ * consume a step; any prior paid yearly order ends the ladder), and the
+ * price charged at a step is the ladder of the tier being bought.
+ * Yearly plans and gift cards are never discounted. Web checkout
+ * charges the EGP equivalent of the step price through Kashier, shown
+ * before payment; the regular price is always shown next to it. This
+ * map is the single source for the step prices — there is deliberately
+ * no tier-less ladder export, so no caller can quote Plus prices for
+ * Pro/Ultra. */
+export const INTRO_LADDERS_USD: Record<Tier, readonly [number, number, number]> = {
+  plus: [1, 2, 6],
+  pro: [5, 10, 18],
+  ultra: [10, 20, 36],
+};
 export type IntroStep = 1 | 2 | 3;
 
-/** USD price of ladder step 1/2/3, or null for no step (0/null/invalid). */
-export function introStepUsd(step: number | null | undefined): number | null {
-  return step === 1 || step === 2 || step === 3 ? INTRO_LADDER_USD[step - 1] : null;
+/** The three intro step prices (USD) for a tier. Throws on an unknown
+ * tier rather than silently pricing it as Plus. */
+export function introLadderUsd(tier: string): readonly [number, number, number] {
+  const ladder = INTRO_LADDERS_USD[tier as Tier];
+  if (!ladder) throw new Error("Invalid subscription promotion");
+  return ladder;
 }
 
-/** USD price charged for a monthly plan at the given ladder step
+/** USD price of a tier's ladder step 1/2/3, or null for no step
+ * (0/null/invalid). */
+export function introStepUsd(tier: string, step: number | null | undefined): number | null {
+  return step === 1 || step === 2 || step === 3 ? introLadderUsd(tier)[step - 1] : null;
+}
+
+/** USD price charged for a tier's monthly plan at the given ladder step
  * (the full price when the ladder is exhausted / not applicable). */
-export function introLadderPriceUsd(fullUsd: number, step: number | null | undefined): number {
+export function introLadderPriceUsd(tier: string, fullUsd: number, step: number | null | undefined): number {
   if (!Number.isFinite(fullUsd) || fullUsd <= 0) throw new Error("Invalid subscription promotion");
-  const stepUsd = introStepUsd(step);
+  const stepUsd = introStepUsd(tier, step);
   return stepUsd === null ? fullUsd : Math.min(stepUsd, fullUsd);
 }
 
-/** Approximate percent saved at a ladder step, for the discount_percent
- * column and display only — the charged amount is always the fixed step
- * equivalent, never derived from this percent. Clamped to 0..99. */
-/** Percent saved between two amounts IN THE SAME CURRENCY — the only
- * percent a badge may show next to that pair. The USD ladder percent
- * (-95% for $1 vs $20) is wrong next to Egypt's fixed EGP 350 headline
- * when the charged step equivalent is ~EGP 54 (that pair is -85%).
- * Returns 0 (no badge) for invalid amounts or no real saving. */
-export function discountPercentForPrices(fullAmount: number | null | undefined, amount: number | null | undefined): number {
-  if (typeof fullAmount !== "number" || typeof amount !== "number" || !Number.isFinite(fullAmount) || !Number.isFinite(amount) || fullAmount <= 0 || amount < 0 || amount >= fullAmount) return 0;
-  return Math.min(99, Math.max(0, Math.round((1 - amount / fullAmount) * 100)));
-}
-
-export function introStepDiscountPercent(fullUsd: number, step: number | null | undefined): number {
-  const stepUsd = introStepUsd(step);
+/** Approximate percent saved at a tier's ladder step, for the
+ * discount_percent column and display only — the charged amount is
+ * always the fixed step equivalent, never derived from this percent.
+ * Clamped to 0..99. */
+export function introStepDiscountPercent(tier: string, fullUsd: number, step: number | null | undefined): number {
+  const stepUsd = introStepUsd(tier, step);
   if (stepUsd === null || !Number.isFinite(fullUsd) || fullUsd <= stepUsd) return 0;
   return Math.min(99, Math.max(0, Math.round((1 - stepUsd / fullUsd) * 100)));
-}
-
-/** @deprecated Step 1 of the ladder; kept for copy/UI files not yet
- * migrated to INTRO_LADDER_USD. */
-export const FIRST_MONTH_USD = INTRO_LADDER_USD[0];
-
-/** @deprecated Use introLadderPriceUsd(fullUsd, step). */
-export function firstMonthPriceUsd(fullUsd: number, eligible: boolean): number {
-  return introLadderPriceUsd(fullUsd, eligible ? 1 : null);
-}
-
-/** @deprecated Use introStepDiscountPercent(fullUsd, step). */
-export function firstMonthDiscountPercent(fullUsd: number): number {
-  return introStepDiscountPercent(fullUsd, 1);
 }
 
 /** Daily token allowance per plan, renewing every UTC day. The free tier is
@@ -149,35 +143,3 @@ export const playProductId = (tier: Tier, interval: BillingInterval) => `ceyo_${
 /** Google Play one-time product id for a gift card (create the same ids in Play Console at the plan price). */
 export const playGiftProductId = (tier: Tier, interval: BillingInterval) => `ceyo_gift_${tier}_${interval}`;
 
-
-/** Kashier order amounts (EGP): Egypt regular price is the fixed EGP
- * catalogue; non-Egypt Kashier converts the USD catalogue at the server
- * rate. Monthly non-gift steps are the EGP equivalent of $1/$2/$6;
- * yearly and gift orders pass the full amount for every step. */
-export function kashierOrderAmounts(input: {
-  country: string;
-  tier: string;
-  interval: string;
-  gift: boolean;
-  egpPerUsd: number | null;
-}): { fullAmount: number; stepEgp: [number, number, number] } | null {
-  const usd = priceOf(input.tier, input.interval);
-  if (usd === null) return null;
-  const rate = input.egpPerUsd;
-  const egypt = input.country === "EG" ? egyptPriceOf(input.tier, input.interval) : null;
-  let fullAmount: number;
-  if (egypt !== null) {
-    fullAmount = egypt;
-  } else {
-    if (!rate || rate <= 0) return null;
-    fullAmount = Math.ceil(usd * rate);
-  }
-  if (input.interval === "monthly" && !input.gift) {
-    if (!rate || rate <= 0) return null;
-    return {
-      fullAmount,
-      stepEgp: [Math.ceil(1 * rate), Math.ceil(2 * rate), Math.ceil(6 * rate)],
-    };
-  }
-  return { fullAmount, stepEgp: [fullAmount, fullAmount, fullAmount] };
-}

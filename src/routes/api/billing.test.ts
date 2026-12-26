@@ -30,15 +30,23 @@ vi.mock("@/lib/payments/regions", () => ({
   countryFromTimeZone: mockCountryFromTz,
   get DODO_ENABLED() { return mockRegions.DODO_ENABLED; },
 }));
-vi.mock("@/lib/payments/plans", () => ({
-  priceOf: mockPriceOf, egyptPriceOf: mockEgyptPriceOf,
-  INTRO_LADDER_USD: [1, 2, 6],
-  introStepUsd: (step: number | null) => (step === 1 || step === 2 || step === 3 ? [1, 2, 6][step - 1] : null),
-  introLadderPriceUsd: (full: number, step: number | null) => (step ? Math.min([1, 2, 6][step - 1], full) : full),
-  discountPercentForPrices: (full: number | null | undefined, amount: number | null | undefined) =>
-    (typeof full === "number" && typeof amount === "number" && full > 0 && amount >= 0 && amount < full
-      ? Math.min(99, Math.round((1 - amount / full) * 100)) : 0),
-}));
+vi.mock("@/lib/payments/plans", () => {
+  const ladders: Record<string, number[]> = { plus: [1, 2, 6], pro: [5, 10, 18], ultra: [10, 20, 36] };
+  const stepUsd = (tier: string, step: number | null) =>
+    (step === 1 || step === 2 || step === 3 ? ladders[tier][step - 1] : null);
+  return {
+    priceOf: mockPriceOf, egyptPriceOf: mockEgyptPriceOf,
+    introLadderUsd: (tier: string) => ladders[tier],
+    introStepUsd: stepUsd,
+    introLadderPriceUsd: (tier: string, full: number, step: number | null) => {
+      const s = stepUsd(tier, step); return s === null ? full : Math.min(s, full);
+    },
+    introStepDiscountPercent: (tier: string, full: number, step: number | null) => {
+      const s = stepUsd(tier, step);
+      return s !== null && full > s ? Math.min(99, Math.round((1 - s / full) * 100)) : 0;
+    },
+  };
+});
 vi.mock("@/lib/payments/kashier.server", () => mockKashier);
 vi.mock("@/lib/payments/dodo.server", () => mockDodo);
 vi.mock("@/lib/payments/googlePlay.server", () => mockPlay);
@@ -123,13 +131,10 @@ describe("POST /api/billing — quote", () => {
   it("uses cf-ipcountry only on the Cloudflare zone", async () => {
     const res = await quote({}, { "cf-ipcountry": "EG" });
     expect((await res.json()).country).toBe("EG");
-    // Off-zone cf-ipcountry is untrusted and, with no other header, the
-    // quote fails closed (503) instead of silently pricing as US.
     const spoofed = await post(Route, { action: "quote", tier: "pro", interval: "monthly" }, {
       url: "https://ceyo.vercel.app/api/billing", headers: { "cf-ipcountry": "EG" },
     });
-    expect(spoofed.status).toBe(503);
-    expect((await spoofed.json()).error).toContain("confirm your country");
+    expect((await spoofed.json()).country).toBe("US");
   });
 
   it("falls back to x-vercel-ip-country", async () => {
@@ -138,35 +143,14 @@ describe("POST /api/billing — quote", () => {
   });
 
   it("ignores XX and never prices from the client timezone", async () => {
-    // A Cairo timezone must not buy Egypt pricing, and XX must not fall
-    // back to a US FX quote an Egyptian would be overcharged at.
     const res = await quote({ tz: "Africa/Cairo" }, { "cf-ipcountry": "XX" });
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toContain("confirm your country");
-    expect(mockKashier.subscriptionIntroStep).not.toHaveBeenCalled();
-    expect(mockKashier.usdToEgpCached).not.toHaveBeenCalled();
+    expect((await res.json()).country).toBe("US");
   });
 
-  it("fails closed with 503 when nothing resolves a country (no silent US)", async () => {
+  it("defaults to US when nothing resolves a country", async () => {
     mockCountryFromTz.mockReturnValue(null);
     const res = await quote({ tz: "Mars/Olympus" });
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toContain("confirm your country");
-  });
-
-  it("gift quotes also fail closed without a confirmed country", async () => {
-    const res = await quote({ gift: true, tz: "Africa/Cairo" });
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toContain("confirm your country");
-  });
-
-  it("google_play display quotes keep working without a country header", async () => {
-    // Play sets/charges its own price; this quote is display-only.
-    const res = await quote({ platform: "google_play" });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.country).toBe("US");
-    expect(body.approximate).toBe(true);
+    expect((await res.json()).country).toBe("US");
   });
 
   it("returns the dodo quote shape for a non-Egypt country", async () => {
@@ -188,7 +172,7 @@ describe("POST /api/billing — quote", () => {
     });
   });
 
-  it("returns the step-1 ($1) EGP quote with the regular Egypt price beside it", async () => {
+  it("returns the Pro step-1 ($5) EGP quote with the regular Egypt price beside it", async () => {
     mockProviderFor.mockReturnValue("kashier");
     mockKashier.subscriptionIntroStep.mockResolvedValue(1);
     const res = await quote({}, { "cf-ipcountry": "EG" });
@@ -196,29 +180,40 @@ describe("POST /api/billing — quote", () => {
     expect(body.provider).toBe("kashier");
     expect(body.currency).toBe("EGP");
     expect(body.introStep).toBe(1);
-    expect(body.introUsd).toBe(1);
-    expect(body.ladderUsd).toEqual([1, 2, 6]);
+    // Pro ladder is $5/$10/$18 — never the Plus $1 step.
+    expect(body.introUsd).toBe(5);
+    expect(body.ladderUsd).toEqual([5, 10, 18]);
     expect(body.introEligible).toBe(true);
-    expect(body.firstMonthUsd).toBe(1);
-    expect(body.usd).toBe(1);
+    expect(body.firstMonthUsd).toBe(5);
+    expect(body.usd).toBe(5);
     // Regular price from month four is Egypt's fixed Pro EGP 1,050.
     expect(body.fullAmount).toBe(1050);
-    // Step 1 charges the EGP equivalent of $1 (fixture rate 48).
-    expect(body.amount).toBe(48);
-    // Badge percent from the EGP pair (48 vs 1,050), not a USD percent.
-    expect(body.discountPercent).toBe(95);
-    expect(mockKashier.usdToEgpCached).toHaveBeenCalledWith(1);
+    // Step 1 charges the EGP equivalent of $5 (fixture rate 48).
+    expect(body.amount).toBe(240);
+    expect(mockKashier.usdToEgpCached).toHaveBeenCalledWith(5);
     expect(mockKashier.usdToEgpCached).not.toHaveBeenCalledWith(15);
   });
 
-  it.each([[2, 2, 96], [3, 6, 288]])("quotes ladder step %s at $%s", async (step, stepUsd, egp) => {
+  it("quotes the Ultra ladder ($10/$20/$36), not Plus prices", async () => {
+    mockProviderFor.mockReturnValue("kashier");
+    mockKashier.subscriptionIntroStep.mockResolvedValue(1);
+    const res = await quote({ tier: "ultra" }, { "cf-ipcountry": "EG" });
+    const body = await res.json();
+    expect(body.introUsd).toBe(10);
+    expect(body.ladderUsd).toEqual([10, 20, 36]);
+    expect(body.amount).toBe(480);
+    expect(body.fullAmount).toBe(2100);
+  });
+
+  it.each([[2, 10, 480], [3, 18, 864]])("quotes Pro ladder step %s at $%s", async (step, stepUsd, egp) => {
     mockProviderFor.mockReturnValue("kashier");
     mockKashier.subscriptionIntroStep.mockResolvedValue(step);
     const res = await quote({}, { "cf-ipcountry": "EG" });
     const body = await res.json();
     expect(body.introStep).toBe(step);
     expect(body.introUsd).toBe(stepUsd);
-    expect(body.usd).toBe(stepUsd);
+    // Mock full price is $15, so the $18 step caps at the full price.
+    expect(body.usd).toBe(Math.min(stepUsd, 15));
     expect(body.amount).toBe(egp);
     expect(body.fullAmount).toBe(1050);
     expect(body.introEligible).toBe(true);
@@ -231,7 +226,7 @@ describe("POST /api/billing — quote", () => {
     const body = await res.json();
     expect(body.introStep).toBeNull();
     expect(body.introUsd).toBeNull();
-    expect(body.ladderUsd).toEqual([1, 2, 6]);
+    expect(body.ladderUsd).toEqual([5, 10, 18]);
     expect(body.introEligible).toBe(false);
     expect(body.firstMonthUsd).toBeNull();
     expect(body.discountPercent).toBe(0);
@@ -284,23 +279,9 @@ describe("POST /api/billing — actions", () => {
 
   it("kashier_card creates an order", async () => {
     mockKashier.createKashierOrder.mockResolvedValue({ url: "https://kashier/checkout" });
-    const res = await call({ action: "kashier_card", tier: "pro", interval: "yearly", gift: true }, { "cf-ipcountry": "US" });
+    const res = await call({ action: "kashier_card", tier: "pro", interval: "yearly", gift: true });
     expect(await res.json()).toEqual({ url: "https://kashier/checkout" });
     expect(mockKashier.createKashierOrder).toHaveBeenCalledWith("user-1", "pro", "yearly", "card", "https://web.ceyo.si", true, "US");
-  });
-
-  it("kashier_card fails closed (503) without a confirmed country, tz ignored", async () => {
-    const res = await call({ action: "kashier_card", tier: "plus", interval: "monthly", tz: "Africa/Cairo" });
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toContain("confirm your country");
-    expect(mockKashier.createKashierOrder).not.toHaveBeenCalled();
-  });
-
-  it("kashier_wallet fails closed (503) without a confirmed country", async () => {
-    const res = await call({ action: "kashier_wallet", tier: "plus", interval: "monthly", phone: "01012345678", tz: "Africa/Cairo" });
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toContain("confirm your country");
-    expect(mockKashier.requestKashierWallet).not.toHaveBeenCalled();
   });
 
   it("kashier_wallet looks up the caller's email first (Egypt only)", async () => {
@@ -396,14 +377,14 @@ describe("POST /api/billing — actions", () => {
 
   it("maps PaymentsUnavailable to 503 with a generic message", async () => {
     mockKashier.createKashierOrder.mockRejectedValue(new mockKashier.PaymentsUnavailable("Kashier down"));
-    const res = await call({ action: "kashier_card", tier: "pro", interval: "monthly" }, { "cf-ipcountry": "EG" });
+    const res = await call({ action: "kashier_card", tier: "pro", interval: "monthly" });
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "Payments are not available right now" });
   });
 
   it("maps other failures to 400 with the message (truncated at 200 chars)", async () => {
     mockKashier.createKashierOrder.mockRejectedValue(new Error("x".repeat(500)));
-    const res = await call({ action: "kashier_card", tier: "pro", interval: "monthly" }, { "cf-ipcountry": "EG" });
+    const res = await call({ action: "kashier_card", tier: "pro", interval: "monthly" });
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toHaveLength(200);

@@ -15,7 +15,7 @@ the same bots, chats and routines are there.
 
 Plans are Plus ($20/month), Pro ($60/month) and Ultra ($120/month); in
 Egypt they start at EGP 350/month from month four. Ceyo is free to
-start, with no card required. Monthly plans are $1 for month one, $2 for month two and $6 for month three, then the regular price from month four. Subscribe and manage your plan
+start, with no card required. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four. Subscribe and manage your plan
 from the web app settings.
 
 ## Message a bot

@@ -10,6 +10,11 @@ describe("sitemap.xml", () => {
     expect(locs.length).toBeGreaterThan(100);
     expect(locs).toContain("https://ceyo.si/");
     expect(locs).toContain("https://ceyo.si/pricing");
+    expect(locs).toContain("https://ceyo.si/refund");
+    // English canonicals are / and /pricing; /en and /en/pricing are
+    // duplicates that 301-redirect there and stay out of the sitemap.
+    expect(locs).not.toContain("https://ceyo.si/en");
+    expect(locs).not.toContain("https://ceyo.si/en/pricing");
     expect(locs).toContain("https://ceyo.si/countries/egypt");
     for (const loc of locs) expect(loc.startsWith("https://ceyo.si/") || loc === "https://ceyo.si/").toBe(true);
   });
@@ -39,13 +44,16 @@ describe("sitemap.xml", () => {
   });
 
   // Live sync (22 Dec 2026): live ceyo.si/sitemap.xml held 696 URLs —
+  // Dec 24, 2026 SEO pass: -/en/pricing (duplicate of /pricing) +/refund = still 696.
+  // Dec 26, 2026: -/en (301 -> /, recorded in
+  // docs/seo/sitemap-drop-allowlist.txt) = 695.
   // 600 guides (100/day, 2026-12-17..22, recovered by
-  // scripts/seo-sync-live-guides.py) + 96 marketing/doc URLs. Publishing
+  // scripts/seo-sync-live-guides.py) + 95 marketing/doc URLs. Publishing
   // must reproduce that set exactly until a reviewed keep/merge/delete
   // pass records drops in docs/seo/sitemap-drop-allowlist.txt.
-  it("reproduces the synced live sitemap (696 URLs, 600 guides)", () => {
+  it("reproduces the synced live sitemap minus /en (695 URLs, 600 guides)", () => {
     expect(guidePages).toHaveLength(600);
-    expect(locs).toHaveLength(696);
+    expect(locs).toHaveLength(695);
     const perDay = new Map<string, number>();
     for (const g of guidePages) perDay.set(g.date, (perDay.get(g.date) ?? 0) + 1);
     expect([...perDay.entries()].sort()).toEqual([

@@ -1,5 +1,8 @@
-import { Route, Navigate, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Route, Navigate, Link, useLocation } from "react-router-dom";
 import { lazyWithRetry as lazy } from "@/lib/lazyWithRetry";
+import { bootstrapAuth, getAuthState, subscribeAuthState } from "@/lib/authStore";
+import { cachedOwner } from "@/lib/offlineCache";
 import { ProtectedRoute } from "./routeHelpers";
 import { AnimatedShell } from "./AnimatedShell";
 import { OnboardingGate } from "./OnboardingGate";
@@ -34,30 +37,132 @@ const AppSumoRedeemPage = lazy(() => import("@/pages/ceyo/AppSumoRedeemPage"));
 // signup/auth (AuthPage, untouched) and payment (plans checkout + gift
 // redeem via ?real=1). Account deletion keeps its real page for safety.
 const PreviewShellPage = lazy(() => import("@/pages/preview-shell/PreviewShellPage"));
-const realPage = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("real");
+const guard = (el: React.ReactNode, guest?: string) => <ProtectedRoute guestEntry={guest}>{el}</ProtectedRoute>;
 const shell = (screen: string, _legacy?: React.ReactNode) =>
   guard(<OnboardingGate><PreviewShellPage initialScreen={screen} /></OnboardingGate>, "/auth?mode=signup");
-const paymentShell = (screen: string, legacy: React.ReactNode) =>
-  guard(<OnboardingGate>{realPage() ? legacy : <PreviewShellPage initialScreen={screen} />}</OnboardingGate>, "/auth?mode=signup");
-const SECTION_SCREEN: Record<string, string> = {
-  plans: "plans", subscription: "subscription", usage: "usage", "manage-usage": "manageUsage",
-  apps: "connect", connect: "connect", vault: "vault", devices: "devices", permissions: "permissions",
-  computer: "computer", "bot-computer": "botComputer", passkeys: "passkeys", texting: "texting",
-  phone: "texting", memory: "importMemory", referrals: "earn", earn: "earn", "gift-cards": "gift",
-  feedback: "feedback", timezone: "timezone", language: "language", appearance: "appearance",
-  "data-sharing": "dataSharing", "auto-topup": "autoTopup", routines: "routines", library: "library",
-  account: "accountSettings", profile: "accountSettings", help: "helpCenter", legal: "legal",
-};
-function SettingsShell() {
-  const { pathname } = useLocation();
-  const section = pathname.split("/")[2] || "";
-  if ((section === "plans" || section === "gift-cards") && realPage())
-    return guard(<OnboardingGate>{section === "plans" ? <CeyoSettings /> : <GiftCardsPage />}</OnboardingGate>, "/auth?mode=signup");
-  return shell(SECTION_SCREEN[section] || "accountSettings");
+
+/**
+ * The real payment page must render for ?real=1 (the preview shell's
+ * pay/redeem actions) AND for a payment-provider return: Dodo and Kashier
+ * redirect back to /settings/plans?order=<id> (gift cards likewise), and
+ * only the real page verifies/settles that order — the preview shell
+ * would show a mock plans screen and the payment would never confirm.
+ */
+export function shouldRenderRealPaymentPage(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.has("real") || !!params.get("order")?.trim();
 }
 
-const guard = (el: React.ReactNode, guest?: string) => <ProtectedRoute guestEntry={guest}>{el}</ProtectedRoute>;
+export function PaymentShell({ screen, children }: { screen: string; children: React.ReactNode }) {
+  const { search } = useLocation();
+  return guard(
+    <OnboardingGate>{shouldRenderRealPaymentPage(search) ? children : <PreviewShellPage initialScreen={screen} />}</OnboardingGate>,
+    "/auth?mode=signup",
+  );
+}
+const paymentShell = (screen: string, legacy: React.ReactNode) => <PaymentShell screen={screen}>{legacy}</PaymentShell>;
+
+/** /settings/<section> -> preview-shell screen. Every section linked
+ *  anywhere in the app is listed explicitly; anything unlisted is an
+ *  unknown section and redirects to /settings instead of silently
+ *  rendering the account screen under a wrong URL. */
+export const SECTION_SCREEN: Record<string, string> = {
+  plans: "plans", subscription: "subscription", billing: "subscription", usage: "usage", "manage-usage": "manageUsage",
+  apps: "connect", connect: "connect", integrations: "connect", mcp: "connect",
+  vault: "vault", devices: "devices", permissions: "permissions",
+  computer: "computer", "bot-computer": "botComputer", passkeys: "passkeys", texting: "texting",
+  phone: "texting", memory: "importMemory", referrals: "earn", earn: "earn", "gift-cards": "gift",
+  "free-subscription": "freeSub", feedback: "feedback", timezone: "timezone", language: "language",
+  appearance: "appearance", customization: "appearance", notifications: "notif",
+  privacy: "dataSharing", "data-sharing": "dataSharing", "auto-topup": "autoTopup",
+  routines: "routines", library: "library", skills: "skills", payout: "payout", "whats-new": "whatsNew",
+  account: "accountSettings", profile: "accountSettings", general: "accountSettings", overview: "accountSettings",
+  help: "helpCenter", support: "helpCenter", legal: "legal",
+};
+/** Sections with a real page but no preview-shell screen: render the real
+ *  CeyoSettings section (it switches on the URL) instead of a wrong screen. */
+export const REAL_SETTINGS_SECTIONS = new Set(["storage", "report-content", "android"]);
+/** Sub-paths that legitimately render their section's screen. */
+const SECTION_SUBS: Record<string, string[]> = { profile: ["edit"], account: ["edit"] };
+
+/**
+ * /settings/security is the back target of the real change-email /
+ * change-password / two-factor / delete-account pages, but neither the
+ * preview account screen nor the real Account page links back into them.
+ * This hub is that missing index — every row is an existing real route.
+ */
+export function SecuritySettingsHub() {
+  const rows: [string, string, string?][] = [
+    ["Change email", "/settings/change-email"],
+    ["Change password", "/settings/change-password"],
+    ["Two-factor authentication", "/settings/two-factor"],
+    ["Passkeys", "/settings/passkeys"],
+    ["Manage devices", "/settings/devices"],
+    ["Delete account", "/settings/delete-account", "danger"],
+  ];
+  return (
+    <main className="mx-auto min-h-dvh w-full max-w-xl bg-background px-6 py-10 text-foreground">
+      <Link to="/settings" className="text-sm text-muted-foreground">← Settings</Link>
+      <h1 className="mt-4 text-2xl font-bold">Security</h1>
+      <nav aria-label="Security settings" className="mt-6 divide-y divide-border rounded-2xl border border-border">
+        {rows.map(([label, to, tone]) => (
+          <Link key={to} to={to} className={`flex min-h-14 items-center justify-between px-5 py-3 ${tone === "danger" ? "text-destructive" : ""}`}>
+            <span>{label}</span><span aria-hidden="true">›</span>
+          </Link>
+        ))}
+      </nav>
+    </main>
+  );
+}
+
+export function SettingsShell() {
+  const { pathname, search } = useLocation();
+  const [, , section = "", sub = ""] = pathname.split("/");
+  if ((section === "plans" || section === "gift-cards") && shouldRenderRealPaymentPage(search))
+    return guard(<OnboardingGate>{section === "plans" ? <CeyoSettings /> : <GiftCardsPage />}</OnboardingGate>, "/auth?mode=signup");
+  if (section === "security" && !sub)
+    return guard(<OnboardingGate><SecuritySettingsHub /></OnboardingGate>, "/auth?mode=signup");
+  if (REAL_SETTINGS_SECTIONS.has(section) && !sub)
+    return guard(<OnboardingGate><CeyoSettings /></OnboardingGate>, "/auth?mode=signup");
+  const screen = SECTION_SCREEN[section];
+  if (!screen) return <Navigate to="/settings" replace />;
+  if (sub && !SECTION_SUBS[section]?.includes(sub))
+    return <Navigate to={`/settings/${section}`} replace />;
+  return shell(screen);
+}
+
+/**
+ * /landing is an entry alias, not a signup order: a signed-in user goes
+ * home (keeping plan/ref params), a guest goes to signup with those
+ * params preserved, and while the session is still resolving nobody is
+ * bounced to signup on a guess. A cached returning account goes home
+ * immediately, matching ProtectedRoute.
+ */
+export function LandingRedirect({ currentUserId }: { currentUserId?: string | null } = {}) {
+  bootstrapAuth();
+  const [state, setState] = useState(getAuthState);
+  const location = useLocation();
+  useEffect(() => {
+    setState(getAuthState());
+    const unsubscribe = subscribeAuthState(setState);
+    return () => { unsubscribe(); };
+  }, []);
+  if (currentUserId || state.authenticated || (!state.resolved && cachedOwner()))
+    return <Navigate to={`/${location.search}${location.hash}`} replace />;
+  if (!state.resolved)
+    return <div role="status" aria-label="Loading your session" className="grid min-h-dvh place-content-center bg-background text-foreground">One moment…</div>;
+  const params = new URLSearchParams(location.search);
+  params.set("mode", "signup");
+  return <Navigate to={`/auth?${params}${location.hash}`} replace />;
+}
+
 const home = <Navigate to="/" replace />;
+
+/** Redirect that keeps the query string (plan/ref intent) intact. */
+export function SearchPreservingRedirect({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
+}
 
 /**
  * `/chat` is the bot home (the chat itself is `/?chat=bot:<id>`), but the
@@ -74,7 +179,7 @@ export function ChatRedirect() {
 const isComputerHost = () =>
   typeof window !== "undefined" && window.location.hostname === "computer.ceyo.si";
 
-export const AppRoutes = (_props: { currentUserId: string | null }) => (
+export const AppRoutes = (props: { currentUserId: string | null }) => (
   <>
     {/* computer.ceyo.si is the dedicated Agent Computer / pairing surface;
         /computer serves the same page on every host. */}
@@ -83,7 +188,7 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
     <Route path="/index" element={shell("home")} />
     <Route path="/g/:username" element={shell("home")} />
     <Route path="/welcome" element={<FirstOpenGate />} />
-    <Route path="/landing" element={<Navigate to="/auth?mode=signup" replace />} />
+    <Route path="/landing" element={<LandingRedirect currentUserId={props.currentUserId} />} />
     <Route path="/onboarding" element={shell("home")} />
 
     <Route element={<AnimatedShell />}>
@@ -109,7 +214,9 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
     <Route path="/settings/apps/:appId" element={shell("appDetail")} />
     <Route path="/settings/apps/:appId/permissions" element={shell("appDetail")} />
     <Route path="/agents" element={<Navigate to="/" replace />} />
-    <Route path="/wallet" element={<Navigate to="/settings/plans" replace />} />
+    <Route path="/wallet" element={<SearchPreservingRedirect to="/settings/plans" />} />
+    <Route path="/usage" element={<SearchPreservingRedirect to="/settings/usage" />} />
+    <Route path="/integrations" element={<SearchPreservingRedirect to="/settings/apps" />} />
     <Route path="/referrals" element={<Navigate to="/settings/referrals" replace />} />
     <Route path="/referral" element={<Navigate to="/settings/referrals" replace />} />
     <Route path="/settings" element={shell("accountSettings")} />

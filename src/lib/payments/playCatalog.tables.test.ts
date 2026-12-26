@@ -22,9 +22,9 @@ describe("PLAY_CATALOG", () => {
   it.each([
     ["plus", "monthly", "Ceyo Plus", "ceyo_plus_monthly", "P1M", 20, 1],
     ["plus", "yearly", "Ceyo Plus Annual", "ceyo_plus_yearly", "P1Y", 199, null],
-    ["pro", "monthly", "Ceyo Pro", "ceyo_pro_monthly", "P1M", 60, 1],
+    ["pro", "monthly", "Ceyo Pro", "ceyo_pro_monthly", "P1M", 60, 5],
     ["pro", "yearly", "Ceyo Pro Annual", "ceyo_pro_yearly", "P1Y", 599, null],
-    ["ultra", "monthly", "Ceyo Ultra", "ceyo_ultra_monthly", "P1M", 120, 1],
+    ["ultra", "monthly", "Ceyo Ultra", "ceyo_ultra_monthly", "P1M", 120, 10],
     ["ultra", "yearly", "Ceyo Ultra Annual", "ceyo_ultra_yearly", "P1Y", 999, null],
   ])(
     "catalog %s/%s: %s, %s, %s, $%s, intro $%s",
@@ -45,17 +45,17 @@ describe("PLAY_CATALOG", () => {
 });
 
 describe("PLAY_INTRO_LADDER_OFFER", () => {
-  it("is a $1/$2/$6 three-phase offer on the monthly base plan", () => {
-    expect(PLAY_INTRO_LADDER_OFFER.offerId).toBe("intro-ladder-1-2-6usd");
+  it("is a per-tier three-phase offer on the monthly base plan", () => {
+    expect(PLAY_INTRO_LADDER_OFFER.offerId).toBe("intro-ladder-per-tier");
     expect(PLAY_INTRO_LADDER_OFFER.basePlanId).toBe("monthly");
-    expect(PLAY_INTRO_LADDER_OFFER.phases).toEqual([
-      { duration: "P1M", recurrenceCount: 1, introductoryUsd: 1 },
-      { duration: "P1M", recurrenceCount: 1, introductoryUsd: 2 },
-      { duration: "P1M", recurrenceCount: 1, introductoryUsd: 6 },
-    ]);
+    expect(PLAY_INTRO_LADDER_OFFER.phasesByTier).toEqual({
+      plus: [1, 2, 6].map((introductoryUsd) => ({ duration: "P1M", recurrenceCount: 1, introductoryUsd })),
+      pro: [5, 10, 18].map((introductoryUsd) => ({ duration: "P1M", recurrenceCount: 1, introductoryUsd })),
+      ultra: [10, 20, 36].map((introductoryUsd) => ({ duration: "P1M", recurrenceCount: 1, introductoryUsd })),
+    });
     expect(playIntroRelativeDiscount(20, 1)).toBe(0.95);
-    expect(playIntroRelativeDiscount(20, 2)).toBe(0.9);
-    expect(playIntroRelativeDiscount(20, 6)).toBe(0.7);
+    expect(playIntroRelativeDiscount(60, 5)).toBeCloseTo(1 - 5 / 60);
+    expect(playIntroRelativeDiscount(120, 36)).toBe(0.7);
   });
 });
 
@@ -65,7 +65,7 @@ describe("playOfferPayload", () => {
     expect(payload.packageName).toBe("si.ceyo.app");
     expect(payload.productId).toBe("ceyo_plus_monthly");
     expect(payload.basePlanId).toBe("monthly");
-    expect(payload.offerId).toBe("intro-ladder-1-2-6usd");
+    expect(payload.offerId).toBe("intro-ladder-per-tier");
     expect(payload.targeting.acquisitionRule.scope.anySubscriptionInApp).toEqual({});
     expect(payload.regionalConfigs).toEqual([
       { regionCode: "US", newSubscriberAvailability: true },

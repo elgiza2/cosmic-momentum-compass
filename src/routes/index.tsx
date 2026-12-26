@@ -42,14 +42,16 @@ function StaticHomeSeo() {
         Free to start, no card.
       </p>
       <p>
-        Monthly plans are $1 for month one, $2 for month two and $6 for month three, then the
-        regular price from month four: Plus $20, Pro $60, Ultra $120 a month. In Egypt, plans
-        start at EGP 350/month from month four. Cancel anytime.
+        Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10,
+        $18; Ultra $10, $20, $36 — then the regular price from month four: Plus $20, Pro $60,
+        Ultra $120 a month. In Egypt, plans are Plus EGP 350/month or EGP 3,500/year, Pro
+        EGP 1,050/month or EGP 10,500/year and Ultra EGP 2,100/month or EGP 21,000/year.
+        Cancel anytime.
       </p>
       <nav aria-label="Ceyo">
         <a href="/pricing">Pricing</a>{" · "}
         <a href="/docs">Docs</a>{" · "}
-        <a href="/en">English</a>{" · "}
+        <a href="/">English</a>{" · "}
         <a href="/ar">العربية</a>{" · "}
         <a href="/about">About</a>{" · "}
         <a href="/refund">Refund policy</a>
@@ -87,7 +89,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Ceyo personal bots work on complete projects in a cloud workspace, with specialist teams, app connections you approve and voice in the app. Free to start, no card; monthly plans are $1 for month one, then $2, $6 and the regular price from month four.",
+          "Ceyo personal bots work on complete projects in a cloud workspace, with specialist teams, app connections you approve and voice in the app. Free to start, no card; monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four.",
       },
       { property: "og:title", content: "Ceyo — Personal AI Bots That Do Whole Projects" },
       {
@@ -111,7 +113,7 @@ export const Route = createFileRoute("/")({
     ],
     links: [
       { rel: "canonical", href: "https://ceyo.si/" },
-      { rel: "alternate", hrefLang: "en", href: "https://ceyo.si/en" },
+      { rel: "alternate", hrefLang: "en", href: "https://ceyo.si/" },
       { rel: "alternate", hrefLang: "ar", href: "https://ceyo.si/ar" },
       { rel: "alternate", hrefLang: "x-default", href: "https://ceyo.si/" },
     ],

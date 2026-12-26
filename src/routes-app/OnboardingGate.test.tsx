@@ -1,32 +1,22 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
 
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), profile: vi.fn() }));
-vi.mock("@/lib/authStore", () => ({ getAuthState: () => ({ userId: null }), subscribeAuthState: () => () => {} }));
+const mocks = vi.hoisted(() => ({ getSession: vi.fn(), profile: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
-  auth: { getSession: mocks.getUser },
+  auth: { getSession: mocks.getSession },
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.profile }) }) }),
 } }));
 import { OnboardingGate } from "./OnboardingGate";
 
-describe("account loading recovery", () => {
-  afterEach(() => { cleanup(); vi.resetAllMocks(); });
-  it("does not navigate to setup on a profile-read failure and can retry", async () => {
-    mocks.getUser.mockResolvedValue({ data: { session: { user: { id: "test-user" } } }, error: null });
-    mocks.profile.mockResolvedValueOnce({ data: null, error: new Error("Unavailable") })
-      .mockResolvedValueOnce({ data: { onboarding_completed: true, username: "tester" }, error: null });
-    render(<MemoryRouter initialEntries={["/"]}><OnboardingGate><div>Workspace loaded</div></OnboardingGate></MemoryRouter>);
-    await screen.findByRole("alert");
-    expect(screen.queryByText("Workspace loaded")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "جرّب تاني" }));
-    await screen.findByText("Workspace loaded");
-    expect(mocks.profile).toHaveBeenCalledTimes(2);
-  });
-  it("handles an auth rejection without leaving a blank view", async () => {
-    mocks.getUser.mockRejectedValue(new Error("Network unavailable"));
-    render(<MemoryRouter><OnboardingGate><div>Workspace loaded</div></OnboardingGate></MemoryRouter>);
-    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+describe("OnboardingGate — non-blocking", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it("renders children immediately, with no session/profile query", () => {
+    render(<OnboardingGate><div>Workspace loaded</div></OnboardingGate>);
+    expect(screen.getByText("Workspace loaded")).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Preparing workspace" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mocks.getSession).not.toHaveBeenCalled();
     expect(mocks.profile).not.toHaveBeenCalled();
   });
 });

@@ -4,9 +4,9 @@ import { LEGAL_DOCS, documentHead, type LegalSlug } from "./documents";
 const S = (slug: LegalSlug) => LEGAL_DOCS[slug];
 
 describe("LEGAL_DOCS", () => {
-  it("has exactly the seven company/legal documents", () => {
+  it("has exactly the eight company/legal documents", () => {
     expect(Object.keys(LEGAL_DOCS).sort()).toEqual([
-      "about", "contact", "cookies", "privacy", "security", "subscription-terms", "terms",
+      "about", "contact", "cookies", "privacy", "refund", "security", "subscription-terms", "terms",
     ]);
   });
 
@@ -18,6 +18,7 @@ describe("LEGAL_DOCS", () => {
     ["subscription-terms", "Subscription Terms"],
     ["cookies", "Cookies & Local Storage"],
     ["security", "Security"],
+    ["refund", "Refund Policy"],
   ])("%s is titled %s", (slug, title) => {
     expect(S(slug as LegalSlug).title).toBe(title);
   });
@@ -66,8 +67,9 @@ describe("LEGAL_DOCS", () => {
 
   it("every document carries its last-updated date", () => {
     for (const [slug, doc] of Object.entries(LEGAL_DOCS)) {
-      // Subscription terms changed Dec 23, 2026 (intro ladder, no free trial).
-      const date = slug === "subscription-terms" ? "December 23, 2026" : "December 22, 2026";
+      // Subscription terms changed Dec 26, 2026 (per-tier intro ladder);
+      // refund policy page added Dec 24, 2026 (same refund text, own page).
+      const date = slug === "subscription-terms" ? "December 26, 2026" : slug === "refund" ? "December 24, 2026" : "December 22, 2026";
       expect(doc.source, slug).toContain(`_Last updated: ${date}_`);
     }
   });
@@ -94,7 +96,8 @@ describe("LEGAL_DOCS", () => {
     expect(terms).toContain("does **not** cancel a renewing subscription");
     expect(terms).toContain("not on Google Play");
     // Monthly intro ladder, no free trial, yearly/gift not discounted.
-    expect(terms).toContain("$1 for month one, $2 for month two and $6 for month three");
+    expect(terms).toContain("Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36");
+    expect(terms).toContain("EGP 3,500, EGP 10,500 and EGP 21,000 a year");
     expect(terms).toContain("regular monthly price from month four");
     expect(terms).toContain("Yearly plans and gift cards are not discounted");
     expect(terms).not.toMatch(/7-day|free trial/i);

@@ -113,19 +113,20 @@ describe("Egypt landing pricing (EGP 350)", () => {
     expect(html).toContain('"lowPrice":350');
     expect(html).toContain('"priceCurrency":"EGP"');
   });
-  it("main pricing page still shows USD with the Egypt 350 note", () => {
+  it("main pricing page still shows USD with the Egypt monthly+annual note", () => {
     const html = buildLandingHtml({ lang: "en", appLink, mode: "pricing", seo: { origin: "https://ceyo.si", path: "/pricing" } });
     expect(html).toContain("$20");
-    expect(html).toContain("Plus is EGP 350/month, Pro EGP 1,050/month and Ultra EGP 2,100/month from month four");
-    expect(html).not.toMatch(/\d+k tokens|tokens\/day|messages\/day/i);
-    // JSON-LD lowPrice matches the visible $1 intro month one, not regular $20.
+    expect(html).toContain("EGP 350/month or EGP 3,500/year");
+    expect(html).toContain("EGP 1,050/month or EGP 10,500/year");
+    expect(html).toContain("EGP 2,100/month or EGP 21,000/year");
+    // JSON-LD lowPrice matches the visible Plus $1 intro month one, not regular $20.
     expect(html).toContain('"lowPrice":1');
     expect(html).toContain('"highPrice":120');
     expect(html).not.toContain('"lowPrice":20');
   });
-  it("pricing shows the $1/$2/$6 intro ladder, cancel anytime and honest tier limits", () => {
+  it("pricing shows the per-tier intro ladder, cancel anytime and honest tier limits", () => {
     const html = buildLandingHtml({ lang: "en", appLink, mode: "pricing" });
-    expect(html).toContain("Monthly plans are $1 for month one, $2 for month two and $6 for month three, then the regular price from month four");
+    expect(html).toContain("Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four");
     expect(html).not.toMatch(/7-day|free trial|try Plus free/i);
     expect(html).toContain("Cancel anytime");
     expect(html).toContain("no fixed bot limit");
@@ -158,6 +159,8 @@ describe("pricing difference table", () => {
     // Browser minutes free/plus/pro/ultra from BROWSER_MINUTE_LIMITS.
     for (const m of ["30", "120", "300", "600"]) expect(html).toContain(`<td>${m}</td>`);
     expect(html).toContain("$1 → $2 → $6");
+    expect(html).toContain("$5 → $10 → $18");
+    expect(html).toContain("$10 → $20 → $36");
     expect(html).toContain("only Ultra raises the daily usage allowance");
     // No token numbers, no unproven claims on the pricing surface.
     expect(html).not.toMatch(/\d{2,3},000 tokens|1,000\+|crypto wallet|phone calls/i);
@@ -180,15 +183,16 @@ describe("pricing difference table", () => {
 describe("marketing sections inside the site", () => {
   it("shows the ladder, before/after, execution and Comment CEYO in English", () => {
     const html = buildLandingHtml({ lang: "en", appLink });
-    expect(html).toContain("Month one: $1. Month two: $2. Month three: $6.");
+    expect(html).toContain("Plus starts at $1. Pro at $5. Ultra at $10.");
+    expect(html).toContain("Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36");
     expect(html).toContain("Before and after");
     expect(html).toContain("Real execution, not promises");
     expect(html).toContain("Comment CEYO and start");
-    expect(html).toContain("Start for $1");
+    expect(html).toContain("Start Plus for $1");
   });
   it("shows them in Arabic", () => {
     const html = buildLandingHtml({ lang: "ar", appLink });
-    expect(html).toContain("أول شهر بدولار");
+    expect(html).toContain("Plus يبدأ بدولار");
     expect(html).toContain("قبل وبعد");
     expect(html).toContain("اكتب CEYO وابدأ");
   });

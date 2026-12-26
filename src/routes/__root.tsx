@@ -36,11 +36,6 @@ const THEME_BOOT_SCRIPT = `
   h.classList.toggle("dark",t==="dark");
   h.classList.toggle("light",t==="light");
   h.style.colorScheme=t;
-  var lg=(localStorage.getItem("ceyo_language")||localStorage.getItem("app_lang")||localStorage.getItem("language")||"en").toLowerCase();
-  if(lg==="system")lg="en";
-  var base=lg.split("-")[0];
-  h.setAttribute("lang",lg==="ar-eg"?"ar":lg);
-  h.setAttribute("dir",(base==="ar"||base==="fa"||base==="ur")?"rtl":"ltr");
   var a=localStorage.getItem("megsy_accent");if(a==="telegram"||a==="blue"||a==="ocean"){localStorage.removeItem("megsy_accent");a=null;}if(a&&a!=="mono")h.setAttribute("data-accent",a);
 }catch(e){}})();
 `;
@@ -195,7 +190,7 @@ const ORG_JSON_LD = JSON.stringify({
       operatingSystem: "Web",
       url: "https://ceyo.si/",
       description:
-        "Personal AI bots that work on whole projects in a cloud workspace. Free to start, no card; monthly plans are $1 for month one, $2 for month two and $6 for month three, then Plus $20, Pro $60, Ultra $120 a month (Egypt from EGP 350/month).",
+        "Personal AI bots that work on whole projects in a cloud workspace. Free to start, no card; monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then Plus $20, Pro $60, Ultra $120 a month (Egypt Plus EGP 350/month or EGP 3,500/year, Pro EGP 1,050 or EGP 10,500, Ultra EGP 2,100 or EGP 21,000).",
       offers: {
         "@type": "AggregateOffer",
         priceCurrency: "USD",

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  dailyTokenLimitForPlan, FIRST_MONTH_USD, firstMonthDiscountPercent, firstMonthPriceUsd,
-  INTRO_LADDER_USD, introLadderPriceUsd, PLAN_DAILY_TOKEN_LIMITS, PLAN_PRICES,
+  dailyTokenLimitForPlan, INTRO_LADDERS_USD, introLadderPriceUsd,
+  introStepDiscountPercent, PLAN_DAILY_TOKEN_LIMITS, PLAN_PRICES,
   playGiftProductId, playProductId, priceOf,
 } from "./plans";
 
 /**
  * Tests for the pricing page content the live browser tests verified by hand:
  * the three paid tiers are $20 / $60 / $120 per month (free tier is permanent
- * at 500,000 tokens/day; eligible users get a 7-day free Plus trial, no card),
+ * at 500,000 tokens/day; per-tier intro ladder, no free trial, no card),
  * with yearly prices, token caps,
  * Play product ids and promotion math. The server prices every order from
  * here, never from the browser.
@@ -114,32 +114,33 @@ describe("playProductId / playGiftProductId", () => {
   });
 });
 
-describe("firstMonthPriceUsd", () => {
-  it("charges $1 for the first paid month on every tier", () => {
-    expect(firstMonthPriceUsd(20, true)).toBe(1);
-    expect(firstMonthPriceUsd(60, true)).toBe(1);
-    expect(firstMonthPriceUsd(120, true)).toBe(1);
+describe("per-tier intro ladder", () => {
+  it("charges each tier's own first-month price (Plus $1, Pro $5, Ultra $10)", () => {
+    expect(introLadderPriceUsd("plus", 20, 1)).toBe(1);
+    expect(introLadderPriceUsd("pro", 60, 1)).toBe(5);
+    expect(introLadderPriceUsd("ultra", 120, 1)).toBe(10);
   });
-  it("returns the full price when not eligible (month two onwards)", () => {
-    expect(firstMonthPriceUsd(20, false)).toBe(20);
-    expect(firstMonthPriceUsd(120, false)).toBe(120);
+  it("returns the full price when the ladder is exhausted", () => {
+    expect(introLadderPriceUsd("plus", 20, null)).toBe(20);
+    expect(introLadderPriceUsd("ultra", 120, null)).toBe(120);
   });
-  it("records 95/98/99 percent saved for display only", () => {
-    expect([20, 60, 120].map(firstMonthDiscountPercent)).toEqual([95, 98, 99]);
-    expect(firstMonthDiscountPercent(1)).toBe(0);
+  it("records 95/92/92 percent saved at step one for display only", () => {
+    expect([["plus", 20], ["pro", 60], ["ultra", 120]].map(([tier, full]) => introStepDiscountPercent(tier as string, full as number, 1))).toEqual([95, 92, 92]);
+    expect(introStepDiscountPercent("plus", 1, 1)).toBe(0);
   });
   it("rejects a negative or non-finite price", () => {
-    expect(() => firstMonthPriceUsd(-20, true)).toThrow("Invalid subscription promotion");
-    expect(() => firstMonthPriceUsd(NaN, true)).toThrow("Invalid subscription promotion");
-    expect(() => firstMonthPriceUsd(Infinity, true)).toThrow("Invalid subscription promotion");
+    expect(() => introLadderPriceUsd("plus", -20, 1)).toThrow("Invalid subscription promotion");
+    expect(() => introLadderPriceUsd("pro", NaN, 1)).toThrow("Invalid subscription promotion");
+    expect(() => introLadderPriceUsd("ultra", Infinity, 1)).toThrow("Invalid subscription promotion");
   });
 });
 
 describe("intro ladder constants (7-day trial cancelled Dec 23, 2026)", () => {
-  it("Plus pays $1/$2/$6 for three months, then $20", () => {
-    expect([...INTRO_LADDER_USD]).toEqual([1, 2, 6]);
-    expect(FIRST_MONTH_USD).toBe(1);
-    expect([1, 2, 3, null].map((step) => introLadderPriceUsd(priceOf("plus", "monthly")!, step))).toEqual([1, 2, 6, 20]);
+  it("each tier pays its ladder for three months, then its regular price", () => {
+    expect(INTRO_LADDERS_USD).toEqual({ plus: [1, 2, 6], pro: [5, 10, 18], ultra: [10, 20, 36] });
+    expect([1, 2, 3, null].map((step) => introLadderPriceUsd("plus", priceOf("plus", "monthly")!, step))).toEqual([1, 2, 6, 20]);
+    expect([1, 2, 3, null].map((step) => introLadderPriceUsd("pro", priceOf("pro", "monthly")!, step))).toEqual([5, 10, 18, 60]);
+    expect([1, 2, 3, null].map((step) => introLadderPriceUsd("ultra", priceOf("ultra", "monthly")!, step))).toEqual([10, 20, 36, 120]);
     expect(PLAN_DAILY_TOKEN_LIMITS.plus).toBe(250_000);
   });
 });

@@ -1,7 +1,4 @@
-/** Browser-safe bilingual copy for the main Ceyo landing page.
- *  Prices in copy are interpolated from plans.ts (the $1/$2/$6 intro
- *  ladder, then $20/$60/$120) — never handwritten amounts. */
-import { INTRO_LADDER_USD, PLAN_PRICES } from "@/lib/payments/plans";
+/** Browser-safe bilingual copy for the main Ceyo landing page. */
 export type LandingLang = "ar" | "en";
 
 type Row = { title: string; body: string; color: string };
@@ -70,7 +67,7 @@ const en: LandingCopy = {
     { q: "Can a bot work when I'm not in the app?", a: "Yes. Routines let a bot repeat a task every few minutes, daily or weekly and send the result to your chat." },
     { q: "Does Ceyo know my passwords?", a: "No. When a website needs a login, you sign in yourself on a secure screen, the bot never asks for your password." },
     { q: "Is there a phone app?", a: "Yes for Android — download the Android app (APK) from the Android app button at the top of this page. Ceyo is not on Google Play yet, so Android may ask you to allow the install from your browser. There is no iOS app today; on iPhone, open web.ceyo.si in your browser. Ceyo is also available for Windows." },
-    { q: "Is it free?", a: `Yes — free to start with one bot, no card needed. Paid plans remove the one-bot limit: Plus $${PLAN_PRICES.plus.monthly}, Pro $${PLAN_PRICES.pro.monthly}, Ultra $${PLAN_PRICES.ultra.monthly} a month, and only Ultra raises the daily usage allowance. Monthly plans are $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, then the regular price from month four. Cancel anytime. Every paid plan also includes Shodi Plus free.` },
+    { q: "Is it free?", a: "Yes — free to start with one bot, no card needed. Paid plans remove the one-bot limit: Plus $20, Pro $60, Ultra $120 a month, and only Ultra raises the daily usage allowance. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four. Cancel anytime. Every paid plan also includes Shodi Plus free." },
     { q: "Does my subscription include Shodi?", a: "Yes. One account works in both apps: any paid Ceyo plan unlocks Shodi Plus free, and a Shodi Plus subscription unlocks Ceyo Plus free for the same period." },
     { q: "Can it handle a whole project?", a: "Yes. Split a project between bots: one does the research and marketing, one writes the code, one makes the images and videos. They work in a shared cloud workspace at the same time." },
     { q: "Can I talk to my bot by voice?", a: "Yes — talk to any bot by voice in the app, or chat by text in the app or Telegram." },
@@ -134,7 +131,7 @@ const ar: LandingCopy = {
     { q: "الروبوت يقدر يشتغل وانا مش فاتح التطبيق؟", a: "أيوه. المهام المتكررة بتخلي الروبوت يكرر مهمة كل كام دقيقة أو كل يوم أو كل أسبوع ويبعتلك النتيجة في الشات." },
     { q: "Ceyo بيعرف كلمات السر بتاعتي؟", a: "لأ. لما موقع يحتاج تسجيل دخول، انت بتسجل بنفسك من شاشة آمنة، والروبوت عمره ما يطلب كلمة السر." },
     { q: "فيه تطبيق للموبايل؟", a: "أيوه للأندرويد — نزّل تطبيق الأندرويد (APK) من زرار الأندرويد فوق في الصفحة دي. Ceyo مش على Google Play لسه، فالأندرويد ممكن يطلب منك تسمح بالتثبيت من المتصفح. مفيش تطبيق iOS دلوقتي؛ على الآيفون افتح web.ceyo.si من المتصفح." },
-    { q: "هو مجاني؟", a: `أيوه — ابدأ مجانًا بروبوت واحد من غير بطاقة. الباقات المدفوعة بتشيل حد الروبوت الواحد: Plus بـ ${PLAN_PRICES.plus.monthly} دولار، وPro بـ ${PLAN_PRICES.pro.monthly} دولار، وUltra بـ ${PLAN_PRICES.ultra.monthly} دولار في الشهر، وUltra بس هي اللي بترفع حد الاستخدام اليومي. الباقات الشهرية بـ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الثاني، و${INTRO_LADDER_USD[2]} دولار في الثالث، وبعدها السعر المعتاد من الشهر الرابع. الغِ في أي وقت، وكل باقة مدفوعة تشمل شودى Plus مجانًا كمان.` },
+    { q: "هو مجاني؟", a: "أيوه — ابدأ مجانًا بروبوت واحد من غير بطاقة. الباقات المدفوعة بتشيل حد الروبوت الواحد: Plus بـ 20 دولار، وPro بـ 60 دولار، وUltra بـ 120 دولار في الشهر، وUltra بس هي اللي بترفع حد الاستخدام اليومي. أسعار البداية الشهرية حسب الباقة في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع. الغِ في أي وقت، وكل باقة مدفوعة تشمل شودى Plus مجانًا كمان." },
     { q: "اشتراكي يشمل شودى؟", a: "أيوه. حساب واحد بيشتغل في التطبيقين: أي باقة Ceyo مدفوعة تفتح شودى Plus مجانًا، واشتراك شودى Plus يفتح Ceyo Plus مجانًا لنفس المدة." },
     { q: "Ceyo يقدر يخلّص مشروع كامل لوحده ولا لازم أتابعه خطوة بخطوة؟", a: "بتديله المشروع كامل والروبوتات بتخطط وتقسم الشغل بين المتخصصين وتراجع نتائجها وتكمل، وبعدين بتبعتلك النتيجة في الشات. بتتابع وقت ما تحب بدل ما تراقب كل خطوة، ولو خطوة محتاجة قرارك الروبوت بيسألك." },
     { q: "إيه الفرق بين Ceyo وبين إني أكلم ChatGPT أو Claude؟", a: "الشات بوت بيرد وانت بتكلمه. Ceyo بيديك روبوتات شخصية ليها مساحة شغل سحابية: بتكمل شغلها بعد ما تقفل التطبيق، بتفتح المواقع بنفسها، بتشغّل كود، وبتكرر المهام بمواعيد. بتكلمهم من التطبيق أو تيليجرام، كتابة أو صوت." },

@@ -35,10 +35,13 @@ describe("LANDING_I18N", () => {
   it.each(LOCALES.map((l) => [l]))("%s pricing copy has no token numbers or 1,000+ claim", (locale) => {
     const { copy, extra } = LANDING_I18N[locale];
     const all = JSON.stringify({ copy, extra });
-    expect(all).not.toContain("1,000");
+    // No "1,000+" claim; EGP 21,000/year (Egypt Ultra annual) is a price.
+    expect(all).not.toContain("1,000+");
+    expect(extra.note).toContain("21,000");
     expect(extra.plansBody).toContain("20");
-    expect(extra.plansBody).toContain("6");
-    expect(extra.plansBody).not.toMatch(/7[- ]day|free trial/i);
+    // Per-tier ladder is stated, not only Plus prices (Pro ..18, Ultra ..36).
+    expect(extra.plansBody).toContain("18");
+    expect(extra.plansBody).toContain("36");
     expect(extra.featPlus).toContain("{m}");
     expect(extra.featUltra).toContain("{m}");
   });

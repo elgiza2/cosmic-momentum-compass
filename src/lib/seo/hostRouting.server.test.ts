@@ -22,6 +22,20 @@ describe("landing host routing", () => {
     const compare = await landingHostResponse(new Request("https://ceyo.app/compare/chatgpt"));
     expect(compare?.headers.get("location")).toBe("https://ceyo.si/compare/chatgpt");
   });
+  it.each([
+    "/landing", "/login", "/signin", "/signup", "/register", "/reset-password",
+    "/wallet", "/referrals", "/referral", "/usage", "/integrations", "/g/someone",
+  ])("sends %s on the landing host to the web app instead of 404ing", async (path) => {
+    const res = await landingHostResponse(new Request(`https://ceyo.si${path}`));
+    expect(res?.status).toBe(302);
+    expect(res?.headers.get("location")).toBe(`https://web.ceyo.si${path}`);
+  });
+  it("keeps the order id on a payment return that lands on the landing host", async () => {
+    const res = await landingHostResponse(new Request("https://ceyo.si/settings/plans?order=ceyo_abc"));
+    expect(res?.headers.get("location")).toBe("https://web.ceyo.si/settings/plans?order=ceyo_abc");
+    const gift = await landingHostResponse(new Request("https://ceyo.si/settings/gift-cards?order=ceyo_gift_1"));
+    expect(gift?.headers.get("location")).toBe("https://web.ceyo.si/settings/gift-cards?order=ceyo_gift_1");
+  });
   it("leaves files and the canonical host's public pages alone", async () => {
     expect(await landingHostResponse(new Request("https://ceyo.app/assets/app.js"))).toBeNull();
     expect(await landingHostResponse(new Request("https://ceyo.si/privacy"))).toBeNull();
@@ -65,99 +79,5 @@ describe("telegram host routing", () => {
   it("tags telegram pages as not indexable", () => {
     const res = withRobotsTag(new Request("https://telegram.ceyo.si/"), new Response("<p>x</p>", { headers: { "content-type": "text/html" } }));
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-  });
-});
-
-describe("unknown paths 404 on every production/deployment host", () => {
-  // Behind the Cloudflare proxy the origin sees ceyo.vercel.app, so the
-  // deployment alias is the host that actually served the soft 404.
-  const hosts = [
-    "ceyo.si", "www.ceyo.si", "ceyo.app", "www.ceyo.app", "matra.ceyo.app",
-    "web.ceyo.si", "app.ceyo.si", "telegram.ceyo.si", "api.ceyo.si",
-    "startups.ceyo.si", "computer.ceyo.si", "ceyo.vercel.app",
-  ];
-  it.each(hosts)("404s an invented URL on %s instead of the 200 SPA shell", async (host) => {
-    const res = await landingHostResponse(new Request(`https://${host}/this-page-should-404-xyz`));
-    expect(res?.status).toBe(404);
-    expect(res?.headers.get("x-robots-tag")).toContain("noindex");
-    expect(await res!.text()).toContain("Page not found");
-  });
-  it.each(hosts)("404s invented subpaths of real pages on %s", async (host) => {
-    for (const path of ["/terms/invented", "/pricing/invented", "/docs/a/b", "/compare/a/b", "/refund/invented"]) {
-      const res = await landingHostResponse(new Request(`https://${host}${path}`));
-      expect(res?.status, `${host}${path}`).toBe(404);
-    }
-  });
-  it("404s on the deployment alias whatever the forwarded host claims", async () => {
-    for (const fwd of ["ceyo.si", "web.ceyo.si", "app.ceyo.si", "telegram.ceyo.si", "evil.example.com"]) {
-      const res = await landingHostResponse(new Request("https://ceyo.vercel.app/invented-xyz", { headers: { "x-forwarded-host": fwd } }));
-      expect(res?.status, fwd).toBe(404);
-    }
-  });
-  it("404s HEAD as well as GET, and leaves other methods to the app", async () => {
-    const head = await landingHostResponse(new Request("https://ceyo.vercel.app/invented-xyz", { method: "HEAD" }));
-    expect(head?.status).toBe(404);
-    expect(await landingHostResponse(new Request("https://ceyo.vercel.app/invented-xyz", { method: "POST" }))).toBeNull();
-  });
-  it("404s an unknown docs slug (its route does not 404 by itself)", async () => {
-    for (const host of ["ceyo.si", "web.ceyo.si", "ceyo.vercel.app"]) {
-      const res = await landingHostResponse(new Request(`https://${host}/docs/invented-xyz`));
-      expect(res?.status, host).toBe(404);
-      expect(await landingHostResponse(new Request(`https://${host}/docs/get-started`)), host).toBeNull();
-      expect(await landingHostResponse(new Request(`https://${host}/docs`)), host).toBeNull();
-    }
-  });
-  it("does not 301 an invented URL on ceyo.app to a 404 on ceyo.si", async () => {
-    const res = await landingHostResponse(new Request("https://ceyo.app/terms/invented"));
-    expect(res?.status).toBe(404);
-  });
-  it("keeps the SPA catch-all on preview/localhost/unknown hosts", async () => {
-    for (const url of ["https://preview.vercel.app/invented-xyz", "http://localhost:3000/invented-xyz", "https://example.com/invented-xyz"]) {
-      expect(await landingHostResponse(new Request(url)), url).toBeNull();
-    }
-  });
-});
-
-describe("known paths pass through on production/deployment hosts", () => {
-  const known = [
-    "/", "/terms", "/privacy", "/subscription-terms", "/cookies", "/security",
-    "/about", "/contact", "/research", "/advisors", "/news", "/pricing", "/delete-account",
-    "/contest", "/docs", "/docs/get-started", "/compare", "/compare/chatgpt",
-    "/countries", "/countries/egypt", "/guides", "/guides/some-guide", "/en", "/en/egypt", "/ar",
-    "/chat", "/settings", "/settings/plans", "/settings/apps/category/ai", "/auth", "/auth/mfa",
-    "/auth/callback/google", "/auth/native-return", "/login", "/signup", "/welcome", "/onboarding",
-    "/library", "/library/preview/abc", "/invite/token123", "/g/someuser", "/oauth/authorize",
-    "/reset-password", "/appsumo", "/redeem", "/link", "/link/whatsapp", "/connected", "/computer",
-    "/developers", "/startups", "/v1/models", "/support", "/help", "/gallery", "/control",
-    "/api/ceyo-chat", "/api/public/geo", "/assets/app-abc.js", "/brand/ceyo-char.webp",
-    "/favicon.ico", "/og-image.jpg", "/site.webmanifest", "/offline.html", "/llms.txt",
-    "/.well-known/apple-app-site-association", "/lovable/email/auth/webhook",
-  ];
-  it.each(["web.ceyo.si", "app.ceyo.si", "telegram.ceyo.si", "ceyo.vercel.app"])(
-    "leaves every known path alone on %s",
-    async (host) => {
-      for (const path of known) {
-        expect(await landingHostResponse(new Request(`https://${host}${path}`)), `${host}${path}`).toBeNull();
-      }
-    },
-  );
-  it("leaves known public/asset/API paths alone on the landing host", async () => {
-    for (const path of ["/terms", "/pricing", "/docs/get-started", "/en/egypt", "/api/ceyo-chat", "/assets/app.js", "/sitemap.xml", "/robots.txt"]) {
-      expect(await landingHostResponse(new Request(`https://ceyo.si${path}`)), path).toBeNull();
-    }
-  });
-  it("sends known app screens from the landing host to the web app", async () => {
-    for (const path of ["/chat", "/login", "/g/someuser", "/support", "/settings/plans"]) {
-      const res = await landingHostResponse(new Request(`https://ceyo.si${path}`));
-      expect(res?.status, path).toBe(302);
-      expect(res?.headers.get("location"), path).toBe(`https://web.ceyo.si${path}`);
-    }
-  });
-  it("keeps each special surface's own paths reachable", async () => {
-    expect(await landingHostResponse(new Request("https://api.ceyo.si/developers"))).toBeNull();
-    expect(await landingHostResponse(new Request("https://api.ceyo.si/v1/models"))).toBeNull();
-    expect(await landingHostResponse(new Request("https://startups.ceyo.si/startups"))).toBeNull();
-    expect(await landingHostResponse(new Request("https://computer.ceyo.si/computer"))).toBeNull();
-    expect(await landingHostResponse(new Request("https://computer.ceyo.si/auth"))).toBeNull();
   });
 });

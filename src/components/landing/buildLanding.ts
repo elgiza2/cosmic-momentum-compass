@@ -4,7 +4,7 @@ import orbCss from "@/styles/agent.css?raw";
 import skyPainting from "@/assets/landing/sky-painting.jpg";
 import { LANDING_COPY } from "./landingContent";
 import type { PageLang as LandingLang } from "./localePages";
-import { BROWSER_MINUTE_LIMITS, EGYPT_PLAN_PRICES_EGP, INTRO_LADDER_USD, PLAN_PRICES } from "@/lib/payments/plans";
+import { BROWSER_MINUTE_LIMITS, EGYPT_PLAN_PRICES_EGP, INTRO_LADDERS_USD, PLAN_PRICES } from "@/lib/payments/plans";
 import { LANG_NAMES, PAGE_LANGS, countryName, type Country } from "./localePages";
 import { LANDING_I18N } from "./landingI18n";
 import { COUNTRY_PROFILES } from "./countryProfiles";
@@ -27,19 +27,19 @@ type Extra = Record<string, string>;
 export const LANDING_EXTRA: Record<string, Extra> = {
   en: {
     plansTitle: "Plans for your next project",
-    plansBody: `Free to start with one bot, no card. Paid plans remove the one-bot limit: Plus $${PLAN_PRICES.plus.monthly}, Pro $${PLAN_PRICES.pro.monthly}, Ultra $${PLAN_PRICES.ultra.monthly} a month — only Ultra raises the daily usage allowance. Monthly plans are $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, then the regular price from month four. Cancel anytime. Every paid plan includes Shodi Plus free — one account, both apps. In Egypt, pay locally by card or Vodafone Cash.`,
+    plansBody: "Free to start with one bot, no card. Paid plans remove the one-bot limit: Plus $20, Pro $60, Ultra $120 a month — only Ultra raises the daily usage allowance. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four. Cancel anytime. Every paid plan includes Shodi Plus free — one account, both apps.",
     featPlus: "More bots and teams, no fixed bot limit · {m} browser minutes a month",
     featPro: "More bots and teams, no fixed bot limit · {m} browser minutes a month",
     featUltra: "More bots and teams, no fixed bot limit · {m} browser minutes a month · Higher daily usage allowance",
     shodiIncluded: "Shodi Plus included free",
     tblTitle: "Compare plans", tblPrice: "Price", tblBots: "Bots", tblOneBot: "1 bot", tblNoBotLimit: "No fixed bot limit",
     tblBrowser: "Browser minutes / month", tblDaily: "Daily usage allowance", tblStandard: "Standard", tblHigher: "Higher",
-    tblIntro: "Intro pricing", tblIntroPlus: `$${INTRO_LADDER_USD[0]} → $${INTRO_LADDER_USD[1]} → $${INTRO_LADDER_USD[2]}*`, tblShodi: "Shodi Plus included", tblFree: "Free",
-    tblNote: `*Monthly intro pricing on any monthly plan: $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, then the regular price from month four; web checkout charges the EGP equivalent of the current step, shown before you pay. Yearly plans and gift cards are not discounted. Plus and Pro add bots and browser time; only Ultra raises the daily usage allowance.`,
-    note: `Prices in USD. In Egypt, Plus is EGP ${EGYPT_PLAN_PRICES_EGP.plus.monthly}/month, Pro EGP ${EGYPT_PLAN_PRICES_EGP.pro.monthly}/month and Ultra EGP ${EGYPT_PLAN_PRICES_EGP.ultra.monthly}/month from month four, paid locally by card or Vodafone Cash; monthly intro pricing is $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, then the regular price from month four, charged as the EGP equivalent of the current step and shown before you pay. Every plan is also available yearly, without the intro discount. Cancel anytime.`,
+    tblIntro: "Intro pricing", tblIntroPlus: "$1 → $2 → $6*", tblIntroPro: "$5 → $10 → $18*", tblIntroUltra: "$10 → $20 → $36*", tblShodi: "Shodi Plus included", tblFree: "Free",
+    tblNote: "*Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four; web checkout charges the EGP equivalent of the current step, shown before you pay. Yearly plans and gift cards are not discounted. Plus and Pro add bots and browser time; only Ultra raises the daily usage allowance.",
+    note: "Prices in USD. In Egypt, plans are Plus EGP 350/month or EGP 3,500/year, Pro EGP 1,050/month or EGP 10,500/year and Ultra EGP 2,100/month or EGP 21,000/year, paid locally by card or Vodafone Cash; monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four, charged as the EGP equivalent of the current step and shown before you pay. Every plan is also available yearly, without the intro discount. Cancel anytime.",
     month: "/month", yearly: "or ${p}/year, billed annually", monthly: "Billed monthly",
     choose: "Start free",
-    pricingEyebrow: "Plans and free plan", pricingBody: `See everything Ceyo bots can do and pick a plan. Free to start, no card. Monthly plans are $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, then the regular price from month four. In Egypt, pay locally by card or Vodafone Cash — Plus EGP ${EGYPT_PLAN_PRICES_EGP.plus.monthly}, Pro EGP ${EGYPT_PLAN_PRICES_EGP.pro.monthly} and Ultra EGP ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} a month from month four. Cancel anytime.`,
+    pricingEyebrow: "Plans and free plan", pricingBody: "See everything Ceyo bots can do and pick a plan. Free to start, no card. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four. Cancel anytime.",
     inCountry: "Ceyo in {c}",
     countryBody: "Personal AI bots for people and teams in {c}. They browse the web, write code in a cloud workspace and keep working while your phone is off.",
     title: "Ceyo — Personal AI Agents That Do Whole Projects", pricingTitle: "Ceyo Pricing — Plans and free plan",
@@ -49,19 +49,19 @@ export const LANDING_EXTRA: Record<string, Extra> = {
   },
   ar: {
     plansTitle: "باقات لمشروعك الجاي",
-    plansBody: `ابدأ مجانًا بروبوت واحد من غير بطاقة. الباقات المدفوعة بتشيل حد الروبوت الواحد: Plus بـ ${PLAN_PRICES.plus.monthly} دولار، وPro بـ ${PLAN_PRICES.pro.monthly} دولار، وUltra بـ ${PLAN_PRICES.ultra.monthly} دولار في الشهر — وUltra بس هي اللي بترفع حد الاستخدام اليومي. الباقات الشهرية بـ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الشهر الثاني، و${INTRO_LADDER_USD[2]} دولار في الشهر الثالث، وبعدها السعر المعتاد من الشهر الرابع. الغِ في أي وقت. وكل باقة مدفوعة تشمل شودى Plus مجانًا — حساب واحد للتطبيقين. وفي مصر تدفع محليًا بالبطاقة أو فودافون كاش.`,
+    plansBody: "ابدأ مجانًا بروبوت واحد من غير بطاقة. الباقات المدفوعة بتشيل حد الروبوت الواحد: Plus بـ 20 دولار، وPro بـ 60 دولار، وUltra بـ 120 دولار في الشهر — وUltra بس هي اللي بترفع حد الاستخدام اليومي. أسعار البداية الشهرية حسب الباقة في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع. الغِ في أي وقت. وكل باقة مدفوعة تشمل شودى Plus مجانًا — حساب واحد للتطبيقين.",
     featPlus: "بوتات وفرق أكتر، من غير حد ثابت لعدد البوتات · {m} دقيقة تصفح في الشهر",
     featPro: "بوتات وفرق أكتر، من غير حد ثابت لعدد البوتات · {m} دقيقة تصفح في الشهر",
     featUltra: "بوتات وفرق أكتر، من غير حد ثابت لعدد البوتات · {m} دقيقة تصفح في الشهر · حد استخدام يومي أعلى",
     shodiIncluded: "يشمل شودى Plus مجانًا",
     tblTitle: "قارن الباقات", tblPrice: "السعر", tblBots: "البوتات", tblOneBot: "بوت واحد", tblNoBotLimit: "من غير حد ثابت لعدد البوتات",
     tblBrowser: "دقائق التصفح / شهر", tblDaily: "حد الاستخدام اليومي", tblStandard: "الأساسي", tblHigher: "أعلى",
-    tblIntro: "أسعار البداية", tblIntroPlus: `${INTRO_LADDER_USD[0]} ← ${INTRO_LADDER_USD[1]} ← ${INTRO_LADDER_USD[2]} دولار*`, tblShodi: "يشمل شودى Plus", tblFree: "مجاني",
-    tblNote: `*أسعار البداية على أي باقة شهرية: ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الشهر الثاني، و${INTRO_LADDER_USD[2]} دولار في الشهر الثالث، وبعدها السعر المعتاد من الشهر الرابع؛ الدفع على الويب بما يعادل خطوة الشهر الحالي بالجنيه المصري وبيظهر قبل الدفع. الباقات السنوية وبطاقات الهدايا من غير خصم. Plus وPro بيضيفوا بوتات ووقت تصفح، وUltra بس هي اللي بترفع حد الاستخدام اليومي.`,
-    note: `الأسعار بالدولار، وفي مصر Plus بـ${EGYPT_PLAN_PRICES_EGP.plus.monthly} جنيه، وPro بـ${EGYPT_PLAN_PRICES_EGP.pro.monthly} جنيه، وUltra بـ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} جنيه في الشهر من الشهر الرابع، وتدفع محليًا بالبطاقة أو فودافون كاش؛ وأسعار البداية الشهرية ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الثاني، و${INTRO_LADDER_USD[2]} دولار في الثالث، وبعدها السعر المعتاد من الشهر الرابع، وبتتدفع بما يعادل خطوة الشهر الحالي بالجنيه وبيظهر قبل الدفع. كل الباقات متاحة كمان باشتراك سنوي من غير خصم البداية. الغِ في أي وقت.`,
+    tblIntro: "أسعار البداية", tblIntroPlus: "1 ← 2 ← 6 دولار*", tblIntroPro: "5 ← 10 ← 18 دولار*", tblIntroUltra: "10 ← 20 ← 36 دولار*", tblShodi: "يشمل شودى Plus", tblFree: "مجاني",
+    tblNote: "*أسعار البداية الشهرية حسب الباقة في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع؛ الدفع على الويب بما يعادل خطوة الشهر الحالي بالجنيه المصري وبيظهر قبل الدفع. الباقات السنوية وبطاقات الهدايا من غير خصم. Plus وPro بيضيفوا بوتات ووقت تصفح، وUltra بس هي اللي بترفع حد الاستخدام اليومي.",
+    note: "الأسعار بالدولار، وفي مصر Plus بـ350 جنيه في الشهر أو 3,500 في السنة، وPro بـ1,050 في الشهر أو 10,500 في السنة، وUltra بـ2,100 في الشهر أو 21,000 في السنة، وتدفع محليًا بالبطاقة أو فودافون كاش؛ وأسعار البداية الشهرية حسب الباقة في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع، وبتتدفع بما يعادل خطوة الشهر الحالي بالجنيه وبيظهر قبل الدفع. كل الباقات متاحة كمان باشتراك سنوي من غير خصم البداية. الغِ في أي وقت.",
     month: "/شهريًا", yearly: "أو ${p} في السنة", monthly: "بيتجدد شهريًا",
     choose: "ابدأ مجانًا",
-    pricingEyebrow: "الباقات والباقة المجانية", pricingBody: `اتعرف على كل اللي روبوتات Ceyo تقدر تعمله واختار باقتك. ابدأ مجانًا من غير بطاقة. الباقات الشهرية بـ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الثاني، و${INTRO_LADDER_USD[2]} دولار في الثالث، وبعدها السعر المعتاد من الشهر الرابع. وفي مصر تدفع محليًا بالبطاقة أو فودافون كاش — Plus بـ${EGYPT_PLAN_PRICES_EGP.plus.monthly} جنيه، وPro بـ${EGYPT_PLAN_PRICES_EGP.pro.monthly} جنيه، وUltra بـ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} جنيه في الشهر من الشهر الرابع. الغِ في أي وقت.`,
+    pricingEyebrow: "الباقات والباقة المجانية", pricingBody: "اتعرف على كل اللي روبوتات Ceyo تقدر تعمله واختار باقتك. ابدأ مجانًا من غير بطاقة. أسعار البداية الشهرية حسب الباقة في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع. الغِ في أي وقت.",
     inCountry: "Ceyo في {c}",
     countryBody: "روبوتات ذكاء اصطناعي شخصية للأفراد والفرق في {c}. بتتصفح النت وتكتب كود في مساحة شغل سحابية وتكمل شغلها حتى وموبايلك مقفول.",
     title: "Ceyo — روبوتاتك الشخصية ومجموعاتك", pricingTitle: "أسعار Ceyo — الباقات والباقة المجانية",
@@ -73,20 +73,12 @@ export const LANDING_EXTRA: Record<string, Extra> = {
 
 const fill = (v: string, k: string, x: string | number) => v.split(`{${k}}`).join(String(x));
 
-/** Translated copy (landingI18n.ts) carries price placeholders, never
- *  handwritten amounts: {egpPlus} is Egypt's fixed Plus price from
- *  plans.ts. Applied to every extra/copy string so no surface can drift
- *  from the catalogue. */
-const priceFill = (v: string) => fill(v, "egpPlus", EGYPT_PLAN_PRICES_EGP.plus.monthly ?? "");
-
 export function buildLandingHtml(o: LandingOptions): string {
   const { lang } = o;
-  const rawT = LANDING_EXTRA[lang] ?? LANDING_I18N[lang]?.extra ?? LANDING_EXTRA.en;
-  const t: Extra = Object.fromEntries(Object.entries(rawT).map(([k, v]) => [k, priceFill(v)]));
+  const t = LANDING_EXTRA[lang] ?? LANDING_I18N[lang]?.extra ?? LANDING_EXTRA.en;
   const ar = lang === "ar";
   const rtl = ar;
-  const rawCopy = LANDING_COPY[lang as "en" | "ar"] ?? LANDING_I18N[lang]?.copy ?? LANDING_COPY.en;
-  const copy = { ...rawCopy, text: Object.fromEntries(Object.entries(rawCopy.text).map(([k, v]) => [k, priceFill(v)])), faqs: rawCopy.faqs.map((f) => ({ q: priceFill(f.q), a: priceFill(f.a) })) };
+  const copy = LANDING_COPY[lang as "en" | "ar"] ?? LANDING_I18N[lang]?.copy ?? LANDING_COPY.en;
   const cname = o.country ? countryName(o.country, lang, LANDING_I18N[lang]?.countries) : "";
   const values: Record<string, string> = { ...copy.text, skyPainting, appUrl: o.appLink("/welcome") };
   // Accessibility chrome (skip link, nav label, download buttons) in the page
@@ -140,7 +132,7 @@ export function buildLandingHtml(o: LandingOptions): string {
     + tableRow(L("tblBots"), tiers.map((tier) => esc(tier === "free" ? L("tblOneBot") : L("tblNoBotLimit"))))
     + tableRow(L("tblBrowser"), tiers.map((tier) => String(BROWSER_MINUTE_LIMITS[tier])))
     + tableRow(L("tblDaily"), tiers.map((tier) => esc(tier === "ultra" ? L("tblHigher") : L("tblStandard"))))
-    + tableRow(L("tblIntro"), tiers.map((tier) => tier === "free" ? "—" : esc(L("tblIntroPlus"))))
+    + tableRow(L("tblIntro"), tiers.map((tier) => tier === "free" ? "—" : esc((t as Extra)[`tblIntro${tier[0].toUpperCase()}${tier.slice(1)}`] ?? `$${INTRO_LADDERS_USD[tier].join(" → $")}*`)))
     + tableRow(L("tblShodi"), tiers.map((tier) => tier === "free" ? "—" : "✓"))
     + `</tbody></table><p class="pricing-table-note">${esc(L("tblNote"))}</p></div>`;
   const rows = copy.rows.map((r) => `<article class="story-row reveal"><h3>${orb(r.color, 34, "hello")}${esc(r.title)}</h3><div><p>${esc(r.body)}</p></div></article>`).join("");
@@ -148,9 +140,9 @@ export function buildLandingHtml(o: LandingOptions): string {
   // Egypt's page states the fixed local prices everywhere — cards, intro and
   // FAQ (visible + JSON-LD) — never the USD catalogue prices.
   const egyptPlansBody = ar
-    ? `ابدأ مجانًا بروبوت واحد من غير بطاقة. في مصر الباقات المدفوعة: Plus بـ${EGYPT_PLAN_PRICES_EGP.plus.monthly} جنيه، وPro بـ${EGYPT_PLAN_PRICES_EGP.pro.monthly} جنيه، وUltra بـ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} جنيه في الشهر من الشهر الرابع — وUltra بس هي اللي بترفع حد الاستخدام اليومي. أسعار البداية الشهرية: ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الثاني، و${INTRO_LADDER_USD[2]} دولار في الثالث، وبتتدفع بما يعادلها بالجنيه وبيظهر قبل الدفع. الغِ في أي وقت. وكل باقة مدفوعة تشمل شودى Plus مجانًا — حساب واحد للتطبيقين.`
-    : `Free to start with one bot, no card. In Egypt, paid plans are Plus EGP ${EGYPT_PLAN_PRICES_EGP.plus.monthly}, Pro EGP ${EGYPT_PLAN_PRICES_EGP.pro.monthly} and Ultra EGP ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} a month from month four — only Ultra raises the daily usage allowance. Monthly intro pricing is $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, charged as its EGP equivalent and shown before you pay. Cancel anytime. Every paid plan includes Shodi Plus free — one account, both apps.`;
-  const faqList = copy.faqs.map((f) => egypt && /\$20|20 دولار/.test(f.a) ? { ...f, a: ar ? `أيوه — ابدأ مجانًا بروبوت واحد من غير بطاقة. في مصر الباقات المدفوعة: Plus بـ${EGYPT_PLAN_PRICES_EGP.plus.monthly} جنيه، وPro بـ${EGYPT_PLAN_PRICES_EGP.pro.monthly} جنيه، وUltra بـ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} جنيه في الشهر من الشهر الرابع. أسعار البداية الشهرية: ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الثاني، و${INTRO_LADDER_USD[2]} دولار في الثالث، وبتتدفع بما يعادلها بالجنيه وبيظهر قبل الدفع. الغِ في أي وقت، وكل باقة مدفوعة تشمل شودى Plus مجانًا كمان.` : `Yes — free to start with one bot, no card needed. In Egypt, paid plans are Plus EGP ${EGYPT_PLAN_PRICES_EGP.plus.monthly}, Pro EGP ${EGYPT_PLAN_PRICES_EGP.pro.monthly} and Ultra EGP ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} a month from month four. Monthly intro pricing is $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, charged as its EGP equivalent and shown before you pay. Cancel anytime; every paid plan also includes Shodi Plus free.` } : f);
+    ? `ابدأ مجانًا بروبوت واحد من غير بطاقة. في مصر الباقات المدفوعة: Plus بـ${EGYPT_PLAN_PRICES_EGP.plus.monthly} جنيه، وPro بـ${EGYPT_PLAN_PRICES_EGP.pro.monthly} جنيه، وUltra بـ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} جنيه في الشهر من الشهر الرابع — وUltra بس هي اللي بترفع حد الاستخدام اليومي. أسعار البداية الشهرية حسب الباقة في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع، وبتتدفع بما يعادلها بالجنيه وبيظهر قبل الدفع. الغِ في أي وقت. وكل باقة مدفوعة تشمل شودى Plus مجانًا — حساب واحد للتطبيقين.`
+    : `Free to start with one bot, no card. In Egypt, paid plans are Plus EGP ${EGYPT_PLAN_PRICES_EGP.plus.monthly}, Pro EGP ${EGYPT_PLAN_PRICES_EGP.pro.monthly} and Ultra EGP ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} a month from month four — only Ultra raises the daily usage allowance. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four, charged as its EGP equivalent and shown before you pay. Cancel anytime. Every paid plan includes Shodi Plus free — one account, both apps.`;
+  const faqList = copy.faqs.map((f) => egypt && /\$20|20 دولار/.test(f.a) ? { ...f, a: ar ? `أيوه — ابدأ مجانًا بروبوت واحد من غير بطاقة. في مصر الباقات المدفوعة: Plus بـ${EGYPT_PLAN_PRICES_EGP.plus.monthly} جنيه، وPro بـ${EGYPT_PLAN_PRICES_EGP.pro.monthly} جنيه، وUltra بـ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} جنيه في الشهر من الشهر الرابع. أسعار البداية الشهرية حسب الباقة في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع، وبتتدفع بما يعادلها بالجنيه وبيظهر قبل الدفع. الغِ في أي وقت، وكل باقة مدفوعة تشمل شودى Plus مجانًا كمان.` : `Yes — free to start with one bot, no card needed. In Egypt, paid plans are Plus EGP ${EGYPT_PLAN_PRICES_EGP.plus.monthly}, Pro EGP ${EGYPT_PLAN_PRICES_EGP.pro.monthly} and Ultra EGP ${EGYPT_PLAN_PRICES_EGP.ultra.monthly} a month from month four. Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four, charged as its EGP equivalent and shown before you pay. Cancel anytime; every paid plan also includes Shodi Plus free.` } : f);
   const faqs = faqList.map((f, i) => `<details name="faq"><summary>${orb(colors[i % colors.length], 26)}<span class="q">${esc(f.q)}</span></summary><p>${esc(f.a)}</p></details>`).join("");
 
   let html = template
@@ -178,21 +170,21 @@ export function buildLandingHtml(o: LandingOptions): string {
 
   // Crawlable links between every language and country page.
   if (o.seo) {
-    const block = `<div class="f-links">${footerPanels({ labels: { world: ar ? "سيو حول العالم" : "Ceyo around the world", compare: ar ? "المقارنات" : "Comparisons", languages: t.languages }, langs: PAGE_LANGS.map((l) => ({ path: `/${l}${o.mode === "pricing" ? "/pricing" : ""}`, label: LANG_NAMES[l] })) })}</div>`;
+    const block = `<div class="f-links">${footerPanels({ labels: { world: ar ? "سيو حول العالم" : "Ceyo around the world", compare: ar ? "المقارنات" : "Comparisons", languages: t.languages }, langs: PAGE_LANGS.map((l) => ({ path: l === "en" ? (o.mode === "pricing" ? "/pricing" : "/") : `/${l}${o.mode === "pricing" ? "/pricing" : ""}`, label: LANG_NAMES[l] })) })}</div>`;
     html = html.replace("</div>\n</footer>", `</div>\n${block}</footer>`).replace("</style>", ".f-links{position:relative;z-index:2;display:grid;gap:22px;padding:0 clamp(20px,5vw,64px) 40px}.f-links h3{font-size:13px;font-weight:500;opacity:.7;margin:0 0 10px;text-transform:uppercase;letter-spacing:.05em}.f-links div{display:flex;flex-wrap:wrap;gap:6px 18px}.f-links a{font-size:13px;opacity:.85;display:inline-flex;align-items:center;min-height:44px;padding:6px 0}.f-links a:hover{opacity:1;text-decoration:underline}.local-grid{display:grid;gap:32px;align-items:center}@media(min-width:860px){.local-grid{grid-template-columns:1.1fr 1fr}}.local-photo{margin:0;border-radius:24px;overflow:hidden;background:var(--soft)}.local-photo img{width:100%;height:auto;display:block}.local-photo figcaption{padding:10px 14px;font-size:13px;color:var(--muted)}.local-uses{list-style:none;padding:0;margin:20px 0 24px;display:grid;gap:12px}.local-uses li{display:flex;gap:12px;align-items:center;font-size:17px}</style>");
   }
 
 
-  // Marketing sections inside the site (Hamza, Dec 23): the $1/$2/$6 ladder
+  // Marketing sections inside the site (Hamza, Dec 23): the per-tier ladder
   // as the headline offer, before/after vs a plain chatbot, a real-execution
   // walkthrough, and the Comment CEYO / start-for-$1 call. Large, complete
   // sections in the existing design language; en/ar copy, English fallback
   // for other page languages. Illustrative example, no invented customers.
   const mkt = ar ? {
-    ladderEyebrow: "عرض البداية", ladderTitle: "أول شهر بدولار. التاني باتنين. التالت بستة.",
-    ladderBody: `كل الباقات الشهرية تبدأ بسلم أسعار واضح: ${INTRO_LADDER_USD[0]} دولار في الشهر الأول، و${INTRO_LADDER_USD[1]} دولار في الشهر الثاني، و${INTRO_LADDER_USD[2]} دولار في الشهر الثالث، وبعدها السعر المعتاد من الشهر الرابع. في مصر بتدفع بما يعادلها بالجنيه، وبيظهر قبل الدفع. الغِ في أي وقت.`,
-    m1: "الشهر الأول", m2: "الشهر الثاني", m3: "الشهر الثالث", m4: "من الشهر الرابع", regular: "السعر المعتاد",
-    startDollar: "ابدأ بدولار", freeStart: "أو ابدأ مجانًا من غير بطاقة",
+    ladderEyebrow: "عرض البداية", ladderTitle: "Plus يبدأ بدولار. Pro بخمسة. Ultra بعشرة.",
+    ladderBody: "كل باقة شهرية ليها سلم أسعار بداية واضح في أول 3 شهور — Plus بـ1، 2، 6 دولار؛ وPro بـ5، 10، 18 دولار؛ وUltra بـ10، 20، 36 دولار — وبعدها السعر المعتاد من الشهر الرابع. في مصر بتدفع بما يعادلها بالجنيه، وبيظهر قبل الدفع. الغِ في أي وقت.",
+    m1: "Plus — أول 3 شهور", m2: "Pro — أول 3 شهور", m3: "Ultra — أول 3 شهور", m4: "من الشهر الرابع", regular: "السعر المعتاد",
+    startDollar: "ابدأ Plus بدولار", freeStart: "أو ابدأ مجانًا من غير بطاقة",
     baTitle: "قبل وبعد: شات بيرد كلام، وفريق بيخلّص الشغل",
     baBody: "الشات بوت العادي بيرد عليك وانت بتكلمه وبعدين يقف. روبوتات Ceyo بتاخد المشروع كامل: بتخطط، وبتقسم الشغل، وبتشتغل في مساحة سحابية، وبترجعلك بالنتيجة.",
     before: "شات بوت عادي", after: "فريق Ceyo",
@@ -207,13 +199,13 @@ export function buildLandingHtml(o: LandingOptions): string {
       ["المراجعة والتسليم", "الفريق بيراجع شغله وبيبعتلك النتيجة، وانت بتختار وتوافق."],
     ],
     commentTitle: "اكتب CEYO وابدأ",
-    commentBody: "شفتنا على السوشيال؟ اكتب CEYO في التعليقات وهنبعتلك رابط البداية. أو ابدأ هنا دلوقتي: أول شهر بدولار واحد، وقبلها تقدر تبدأ مجانًا من غير بطاقة.",
-    commentCta: "ابدأ بدولار واحد",
+    commentBody: "شفتنا على السوشيال؟ اكتب CEYO في التعليقات وهنبعتلك رابط البداية. أو ابدأ هنا دلوقتي: أول شهر في Plus بدولار واحد، وقبلها تقدر تبدأ مجانًا من غير بطاقة.",
+    commentCta: "ابدأ Plus بدولار واحد",
   } : {
-    ladderEyebrow: "Intro pricing", ladderTitle: "Month one: $1. Month two: $2. Month three: $6.",
-    ladderBody: `Every monthly plan starts on a clear price ladder: $${INTRO_LADDER_USD[0]} for month one, $${INTRO_LADDER_USD[1]} for month two and $${INTRO_LADDER_USD[2]} for month three, then the regular price from month four. In Egypt you pay the EGP equivalent, shown before you pay. Cancel anytime.`,
-    m1: "Month one", m2: "Month two", m3: "Month three", m4: "From month four", regular: "Regular price",
-    startDollar: `Start for $${INTRO_LADDER_USD[0]}`, freeStart: "or start free, no card",
+    ladderEyebrow: "Intro pricing", ladderTitle: "Plus starts at $1. Pro at $5. Ultra at $10.",
+    ladderBody: "Every monthly plan starts on a clear price ladder for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four. In Egypt you pay the EGP equivalent, shown before you pay. Cancel anytime.",
+    m1: "Plus — months 1–3", m2: "Pro — months 1–3", m3: "Ultra — months 1–3", m4: "From month four", regular: "Regular price",
+    startDollar: "Start Plus for $1", freeStart: "or start free, no card",
     baTitle: "Before and after: a chatbot that talks, a crew that finishes",
     baBody: "A plain chatbot answers while you talk to it, then stops. Ceyo bots take the whole project: they plan it, split the work, run it in a cloud workspace and bring you the result.",
     before: "A plain chatbot", after: "Your Ceyo crew",
@@ -228,10 +220,10 @@ export function buildLandingHtml(o: LandingOptions): string {
       ["Review and delivery", "The crew checks its own work and sends you the result to pick and approve."],
     ],
     commentTitle: "Comment CEYO and start",
-    commentBody: "Saw us on social? Comment CEYO and we will send you the start link. Or start right here: your first month is one dollar, and before that you can start free with no card.",
-    commentCta: "Start for one dollar",
+    commentBody: "Saw us on social? Comment CEYO and we will send you the start link. Or start right here: your first month of Plus is one dollar, and before that you can start free with no card.",
+    commentCta: "Start Plus for one dollar",
   };
-  const ladderSteps = [[mkt.m1, `$${INTRO_LADDER_USD[0]}`], [mkt.m2, `$${INTRO_LADDER_USD[1]}`], [mkt.m3, `$${INTRO_LADDER_USD[2]}`], [mkt.m4, mkt.regular]]
+  const ladderSteps = [[mkt.m1, `$${INTRO_LADDERS_USD.plus.join(" → $")}`], [mkt.m2, `$${INTRO_LADDERS_USD.pro.join(" → $")}`], [mkt.m3, `$${INTRO_LADDERS_USD.ultra.join(" → $")}`], [mkt.m4, mkt.regular]]
     .map(([label, price]) => `<div class="mkt-step"><small>${esc(label)}</small><strong>${esc(price)}</strong></div>`).join('<span class="mkt-arrow" aria-hidden="true">→</span>');
   const baCol = (title: string, items: string[], cls: string) =>
     `<article class="mkt-ba ${cls}"><h3>${esc(title)}</h3><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></article>`;
@@ -252,7 +244,7 @@ export function buildLandingHtml(o: LandingOptions): string {
     <h2>${esc(mkt.commentTitle)}</h2><p>${esc(mkt.commentBody)}</p>
     <div class="actions"><a class="btn" href="${esc(o.appLink("/welcome?plan=plus&interval=monthly"))}">${esc(mkt.commentCta)}</a></div>
   </div></div></section>`;
-  const mktCss = ".mkt-ladder{display:flex;align-items:stretch;gap:14px;flex-wrap:wrap;margin-top:8px}.mkt-step{flex:1;min-width:150px;border:1px solid var(--line);border-radius:20px;padding:28px;background:var(--paper)}.mkt-step small{display:block;font-size:14px;color:var(--muted);margin-bottom:10px}.mkt-step strong{font-size:44px;font-weight:500}.mkt-arrow{align-self:center;font-size:24px;color:var(--muted)}[dir=rtl] .mkt-arrow{transform:scaleX(-1)}.mkt-actions{justify-content:flex-start}.mkt-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}.mkt-ba{border:1px solid var(--line);border-radius:24px;padding:34px;background:var(--paper)}.mkt-ba h3{font-size:25px;font-weight:500;margin-bottom:20px}.mkt-ba ul{list-style:none;padding:0;margin:0;display:grid;gap:14px}.mkt-ba li{font-size:17px;line-height:1.6;color:var(--muted);padding-inline-start:26px;position:relative}.mkt-ba li:before{content:'—';position:absolute;inset-inline-start:0}.mkt-ba.is-after{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}.mkt-ba.is-after li{color:inherit;opacity:.85}.mkt-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}.mkt-exec{border-top:1px solid var(--ink);padding-top:24px}.mkt-exec span{font-size:14px;color:var(--muted)}.mkt-exec h3{font-size:22px;font-weight:500;margin:18px 0 12px}.mkt-exec p{font-size:16px;line-height:1.65;color:var(--muted)}@media(max-width:900px){.mkt-grid,.mkt-steps{grid-template-columns:1fr}.mkt-step strong{font-size:34px}}@media(max-width:430px){.mkt-arrow{display:none}.mkt-step{min-width:calc(50% - 7px);padding:20px}.mkt-step strong{font-size:30px}}";
+  const mktCss = ".mkt-ladder{display:flex;align-items:stretch;gap:14px;flex-wrap:wrap;margin-top:8px}.mkt-step{flex:1;min-width:150px;border:1px solid var(--line);border-radius:20px;padding:28px;background:var(--paper)}.mkt-step small{display:block;font-size:14px;color:var(--muted);margin-bottom:10px}.mkt-step strong{font-size:44px;font-weight:500}.mkt-arrow{align-self:center;font-size:24px;color:var(--muted)}[dir=rtl] .mkt-arrow{transform:scaleX(-1)}.mkt-actions{justify-content:flex-start}.mkt-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}.mkt-ba{border:1px solid var(--line);border-radius:24px;padding:34px;background:var(--paper)}.mkt-ba h3{font-size:25px;font-weight:500;margin-bottom:20px}.mkt-ba ul{list-style:none;padding:0;margin:0;display:grid;gap:14px}.mkt-ba li{font-size:17px;line-height:1.6;color:var(--muted);padding-inline-start:26px;position:relative}.mkt-ba li:before{content:'—';position:absolute;inset-inline-start:0}.mkt-ba.is-after{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}.mkt-ba.is-after li{color:inherit;opacity:.85}.mkt-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}.mkt-exec{border-top:1px solid var(--ink);padding-top:24px}.mkt-exec span{font-size:14px;color:var(--muted)}.mkt-exec h3{font-size:22px;font-weight:500;margin:18px 0 12px}.mkt-exec p{font-size:16px;line-height:1.65;color:var(--muted)}@media(max-width:900px){.mkt-grid,.mkt-steps{grid-template-columns:1fr}.mkt-step strong{font-size:34px}}";
   html = html.replace("</style>", `${mktCss}</style>`)
     .replace('<section class="section" id="faq">', `${marketing}<section class="section" id="faq">`);
 
@@ -275,15 +267,16 @@ export function buildLandingHtml(o: LandingOptions): string {
     head += `<meta property="og:site_name" content="Ceyo"><meta property="og:locale" content="${lang === "ar" ? "ar_EG" : "en_US"}"><meta property="og:image" content="${esc(ogImage)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(ogAlt)}"><meta name="twitter:image" content="${esc(ogImage)}"><meta name="twitter:image:alt" content="${esc(ogAlt)}">`;
     head += `<link rel="canonical" href="${esc(abs(o.seo.path))}"><meta property="og:url" content="${esc(abs(o.seo.path))}">`;
     head += (o.seo.alternates || []).map((a) => `<link rel="alternate" hreflang="${a.hreflang}" href="${esc(abs(a.path))}">`).join("");
-    // Structured offers mirror the visible ladder: $1/$2/$6 months 1-3,
-    // then regular $20/$60/$120 (Egypt EGP 350/1050/2100 from month four;
-    // intro months are the EGP equivalent of $1/$2/$6, shown at checkout).
-    const introOffers = INTRO_LADDER_USD.map((price, i) => ({ "@type": "Offer", name: `Intro month ${i + 1}`, price, priceCurrency: "USD", availability: "https://schema.org/InStock" }));
+    // Structured offers mirror the visible per-tier ladder (Plus
+    // $1/$2/$6, Pro $5/$10/$18, Ultra $10/$20/$36 for months 1-3), then
+    // regular $20/$60/$120 (Egypt EGP 350/1050/2100 from month four;
+    // intro months are the EGP equivalent of the step, shown at checkout).
+    const introOffers = (["plus", "pro", "ultra"] as const).flatMap((tier) => INTRO_LADDERS_USD[tier].map((price, i) => ({ "@type": "Offer", name: `Ceyo ${tier} intro month ${i + 1}`, price, priceCurrency: "USD", availability: "https://schema.org/InStock" })));
     const regularOffers = o.country?.code === "eg"
       ? (["plus", "pro", "ultra"] as const).map((tier) => ({ "@type": "Offer", name: `Ceyo ${tier} monthly (Egypt, from month four)`, price: EGYPT_PLAN_PRICES_EGP[tier].monthly, priceCurrency: "EGP", availability: "https://schema.org/InStock" }))
       : (["plus", "pro", "ultra"] as const).map((tier) => ({ "@type": "Offer", name: `Ceyo ${tier} monthly (from month four)`, price: PLAN_PRICES[tier].monthly, priceCurrency: "USD", availability: "https://schema.org/InStock" }));
     const ld = [
-      { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Ceyo", applicationCategory: "BusinessApplication", operatingSystem: "Web, Android", inLanguage: lang, description: desc, areaServed: o.country?.en, offers: { "@type": "AggregateOffer", priceCurrency: o.country?.code === "eg" ? "EGP" : "USD", lowPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.plus.monthly : INTRO_LADDER_USD[0], highPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.ultra.monthly : PLAN_PRICES.ultra.monthly, offerCount: introOffers.length + regularOffers.length, offers: [...introOffers, ...regularOffers] } },
+      { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Ceyo", applicationCategory: "BusinessApplication", operatingSystem: "Web, Android", inLanguage: lang, description: desc, areaServed: o.country?.en, offers: { "@type": "AggregateOffer", priceCurrency: o.country?.code === "eg" ? "EGP" : "USD", lowPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.plus.monthly : 1, highPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.ultra.monthly : PLAN_PRICES.ultra.monthly, offerCount: introOffers.length + regularOffers.length, offers: [...introOffers, ...regularOffers] } },
       // The FAQ is already visible on the page (details elements above); mirror it as structured data.
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqList.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Ceyo", item: abs("/") }, { "@type": "ListItem", position: 2, name: title, item: abs(o.seo.path) }] },

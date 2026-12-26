@@ -37,7 +37,7 @@ import { blockedMessage, usageMessageText } from "@/lib/ceyo/usage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isPlayApp } from "@/lib/native/playBilling";
 import { formatLocalPrice } from "@/lib/payments/localPrices";
-import { BROWSER_MINUTE_LIMITS, dailyTokenLimitForPlan, priceOf } from "@/lib/payments/plans";
+import { BROWSER_MINUTE_LIMITS, dailyTokenLimitForPlan, introLadderUsd, priceOf } from "@/lib/payments/plans";
 import "@/styles/gift-cards.css";
 import { Desktop as PhDesktop, UsersThree as PhUsersThree, Globe as PhGlobe, Plugs as PhPlugs, PhoneCall as PhPhoneCall, MoonStars as PhMoonStars, CaretLeft as PhCaretLeft, Lightning as PhLightning } from "@phosphor-icons/react";
 import { readSetting, saveSetting } from "./settingsStorage";
@@ -514,10 +514,11 @@ function Plans({ nav }: { nav: Nav }) {
   const fmt = (v: number | null) => (v !== null && localPrices.currency ? formatLocalPrice(v, localPrices.currency, ar ? "ar" : "en") : "…");
   const shownPrice = fmt(yearly ? localPrices.yearly : localPrices.monthly);
   const regularMonthly = fmt(localPrices.fullMonthly);
-  // Monthly intro ladder ($1/$2/$6, then the regular price from month
-  // four). The current step and its USD price come from the server quote
-  // when available; otherwise the published ladder text is the fallback.
-  const ladderUsd = localPrices.ladderUsd?.length === 3 ? localPrices.ladderUsd : [1, 2, 6];
+  // Per-tier monthly intro ladder (Plus $1/$2/$6, Pro $5/$10/$18,
+  // Ultra $10/$20/$36, then the regular price from month four). The
+  // current step and its USD price come from the server quote when
+  // available; otherwise this tier's published ladder is the fallback.
+  const ladderUsd = localPrices.ladderUsd?.length === 3 ? localPrices.ladderUsd : [...introLadderUsd(p.id)];
   const introStep = !yearly && localPrices.introEligible ? Math.min(3, Math.max(1, localPrices.introStep ?? 1)) : null;
   const introUsd = localPrices.introUsd ?? (introStep ? ladderUsd[introStep - 1] : null);
   const per = yearly ? (ar ? "/سنة" : "/yr") : (ar ? "/شهر" : "/mo");

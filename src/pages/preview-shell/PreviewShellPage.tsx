@@ -17,7 +17,27 @@ type ShellBot = {
   id: string; name: string; shape: string; color: string; primary?: boolean;
   time: string; preview: string; unread: number; state: string; group?: boolean;
   members?: string[]; description?: string; prompt?: string;
+  persona?: string; instructions?: string;
 };
+
+/** openReal may only navigate to these internal real pages. Anything
+ *  else (external URL, protocol-relative, other route) is refused. */
+export const ALLOWED_REAL_PATHS = ["/settings/plans", "/settings/gift-cards", "/settings/delete-account", "/auth"] as const;
+export function isAllowedRealPath(path: unknown): path is string {
+  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.split("/").includes("..")) return false;
+  try {
+    const u = new URL(path, "https://ceyo.invalid");
+    return u.origin === "https://ceyo.invalid" && (ALLOWED_REAL_PATHS as readonly string[]).includes(u.pathname);
+  } catch { return false; }
+}
+/** Next run + interval for the preview's routine schedule labels. */
+export function routineSchedule(when: string, now = new Date()): { intervalHours: number; nextRunAt: string } {
+  const at = (h: number) => { const d = new Date(now); d.setHours(h, 0, 0, 0); if (d <= now) d.setDate(d.getDate() + 1); return d; };
+  if (/every hour/i.test(when)) return { intervalHours: 1, nextRunAt: new Date(now.getTime() + 3600_000).toISOString() };
+  if (/monday/i.test(when)) { const d = at(9); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return { intervalHours: 168, nextRunAt: d.toISOString() }; }
+  if (/weekday/i.test(when)) { const d = at(9); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return { intervalHours: 24, nextRunAt: d.toISOString() }; }
+  return { intervalHours: 24, nextRunAt: at(/6:00\s*PM/i.test(when) ? 18 : 9).toISOString() };
+}
 
 const SHAPES = ["circle", "cloud", "square", "spark", "flower", "heart", "puff", "drop", "pill", "triangle", "pebble", "star", "hex", "snow"];
 const relTime = (iso?: string) => {
@@ -41,7 +61,7 @@ export function previewBridge(initialScreen: string, topInset = 0): string {
   return `<script>(function(){
 var INITIAL=${JSON.stringify(initialScreen)};var TOP_INSET=${Math.max(0,Math.round(topInset))};
 var app=null,ready=false,pending=null;
-function post(m){try{parent.postMessage(Object.assign({ceyoShell:true},m),'*')}catch(e){}}
+function post(m){try{parent.postMessage(Object.assign({ceyoShell:true},m),/^https?:$/.test(location.protocol)?location.origin:'*')}catch(e){}}
 function ev(code){try{return app.eval(code)}catch(e){return undefined}}
 function applyData(d){
   if(!app||!d)return;
@@ -49,14 +69,14 @@ function applyData(d){
   ev('S.routines='+JSON.stringify(d.routines||[]));
   ev('S.connected='+JSON.stringify(d.connected||{}));
   ev('S.library='+JSON.stringify(d.library||{}));
-  ev('S.approval=null;S.giftCards=[]');
+  ev('S.approval=null;S.giftCards=[];S.earn='+JSON.stringify(d.earn||{earned:0,signups:0,paid:0})+';S.usage='+JSON.stringify(d.usage||{plan:'free',pct:0,voiceMinutes:0})+';S.plan='+JSON.stringify((d.usage&&d.usage.plan)||'free')+';S.subPlan='+JSON.stringify(d.usage&&d.usage.plan?d.usage.plan.charAt(0).toUpperCase()+d.usage.plan.slice(1):'Free')+';S.phoneLinked='+JSON.stringify(!!(d.texting&&d.texting.linked))+';S.botEmail=""');
   if(d.passkeys)ev('S.passkeys='+JSON.stringify(d.passkeys));
   if(d.texting)ev('S.texting='+JSON.stringify(d.texting));
   if(d.autoReview)ev('S.autoReview='+JSON.stringify(d.autoReview));
   if(d.permRules)ev('S.permRules='+JSON.stringify(d.permRules));
   if(d.autoTopup!==undefined)ev('S.autoTopup='+JSON.stringify(!!d.autoTopup)+';S.autoTopupAmt='+JSON.stringify(d.autoTopupAmt||'$10'));
   if(d.computerResetAt)ev('S.computerResetAt='+JSON.stringify(d.computerResetAt));
-  if(d.usage){app.__realUsage=d.usage;if(d.usage.plan)ev('S.subPlan='+JSON.stringify(d.usage.plan))}ev('S.vaultItems='+JSON.stringify(d.vaultItems||[]));ev('S.devices='+JSON.stringify(d.devices||[]));ev('S.memories='+JSON.stringify(d.memories||[]));ev('S.customSkills='+JSON.stringify(d.customSkills||{}));if(d.threads)ev('S.threads='+JSON.stringify(d.threads));
+  app.__realUsage=d.usage||{plan:'free',pct:0};ev('S.vaultItems='+JSON.stringify(d.vaultItems||[]));ev('S.devices='+JSON.stringify(d.devices||[]));ev('S.memories='+JSON.stringify(d.memories||[]));ev('S.customSkills='+JSON.stringify(d.customSkills||{}));if(d.threads)ev('S.threads='+JSON.stringify(d.threads));
   if(d.initials){try{
     var doc=app.document;
     var fix=function(){doc.querySelectorAll('.hw').forEach(function(el){if(el.textContent.trim()==='HW')el.textContent=d.initials})};
@@ -64,7 +84,7 @@ function applyData(d){
   }catch(e){}}
   ev('save();render()');fixReal();
 }
-function fixReal(){try{if(!app)return;var u=app.__realUsage;if(u){var pct=Math.min(100,Math.max(0,Math.round(u.pct||0)));app.document.querySelectorAll('*').forEach(function(el){if(el.children.length===0&&/77% of this week|75% of this week/.test(el.textContent))el.textContent=el.textContent.replace(/7[57]%/,pct+'%')});app.document.querySelectorAll('div[style*="width:77%"]').forEach(function(el){el.style.width=pct+'%'})}}catch(e){}}
+function fixReal(){try{if(!app)return;var u=app.__realUsage||{pct:0};{var pct=Math.min(100,Math.max(0,Math.round(u.pct||0)));app.document.querySelectorAll('*').forEach(function(el){if(el.children.length===0&&/77% of this week|75% of this week/.test(el.textContent))el.textContent=el.textContent.replace(/7[57]%/,pct+'%')});app.document.querySelectorAll('div[style*="width:77%"]').forEach(function(el){el.style.width=pct+'%'})}}catch(e){}}
 function applyThread(t){
   if(!app||!t)return;
   ev('S.threads['+JSON.stringify(t.botId)+']='+JSON.stringify(t.messages||[]));
@@ -73,7 +93,7 @@ function applyThread(t){
 function wire(){
   if(!app||app.__ceyoWired)return;
   try{ if(typeof app.eval('S')!=='object')return; }catch(e){return}
-  app.__ceyoWired=true;try{app.localStorage.clear()}catch(e){} ev('S.bots=[];S.threads={};S.routines=[];render()');var st=app.document.createElement('style');st.textContent=':root{--ceyo-top:'+TOP_INSET+'px}.topbar,.pageHead,.pageHeadLeft,.chatHead{padding-top:calc(14px + var(--ceyo-top))!important}.voiceWrap{padding-top:var(--ceyo-top)}.voiceWrap>button.circle{top:calc(14px + var(--ceyo-top))!important}.drawer{padding-top:var(--ceyo-top)}*{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important}input,textarea{user-select:text!important;-webkit-user-select:text!important}.msg,.bubble,.botMsg{font-size:15px!important;line-height:1.45!important;max-width:82%!important;padding:9px 12px!important}.msg p,.bubble p{font-size:15px!important;margin:0!important}svg,.blob,[class*=blob],[class*=avatar]{animation:ceyoAlive 2.6s ease-in-out infinite;transform-origin:center}@keyframes ceyoAlive{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.03)}}';app.document.head.appendChild(st);app.document.addEventListener('copy',function(e){if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},true);app.document.addEventListener('contextmenu',function(e){if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},true);
+  app.__ceyoWired=true;try{app.localStorage.clear()}catch(e){} ev('S.bots=[];S.threads={};S.routines=[];S.earn={earned:0,signups:0,paid:0};S.plan="free";S.subPlan="Free";S.usage={plan:"free",pct:0};S.devices=[];S.vaultItems=[];S.passkeys=[];S.phoneLinked=false;S.botEmail="";S.connected={};S.library={};S.memories=[];S.customSkills={};S.giftCards=[];render()');var st=app.document.createElement('style');st.textContent=':root{--ceyo-top:'+TOP_INSET+'px}.topbar,.pageHead,.pageHeadLeft,.chatHead{padding-top:calc(14px + var(--ceyo-top))!important}.voiceWrap{padding-top:var(--ceyo-top)}.voiceWrap>button.circle{top:calc(14px + var(--ceyo-top))!important}.drawer{padding-top:var(--ceyo-top)}*{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important}input,textarea{user-select:text!important;-webkit-user-select:text!important}.msg,.bubble,.botMsg{font-size:15px!important;line-height:1.45!important;max-width:82%!important;padding:9px 12px!important}.msg p,.bubble p{font-size:15px!important;margin:0!important}svg,.blob,[class*=blob],[class*=avatar]{animation:ceyoAlive 2.6s ease-in-out infinite;transform-origin:center}@keyframes ceyoAlive{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.03)}}';app.document.head.appendChild(st);app.document.addEventListener('copy',function(e){if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},true);app.document.addEventListener('contextmenu',function(e){if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},true);
   // Real send: keep the file's own optimistic bubble, parent runs the
   // real conversation + /api/ceyo-chat turn and posts the thread back.
   app.sendMsg=function(id){
@@ -81,7 +101,7 @@ function wire(){
     if(!text){var el=app.document.querySelector('#composerInput');text=el?el.value.trim():''}
     if(!text)return;
     ev('S.drafts['+JSON.stringify(id)+']="";thread('+JSON.stringify(id)+').push({id:"m"+Date.now(),from:"user",text:'+JSON.stringify(text)+'});chatForceBottom=true;save();render();scrollChat()');
-    var q=ev('(S.quotes||{})['+JSON.stringify(id)+']||""');var at=app.__realAttach||[];app.__realAttach=[];ev('if(S.quotes)delete S.quotes['+JSON.stringify(id)+'];if(S.attachments)delete S.attachments['+JSON.stringify(id)+']');post({action:'send',botId:id,text:(q?'> '+q+'\n\n':'')+text,images:at.filter(function(a){return a.data&&a.data.indexOf('data:image')===0}).map(function(a){return a.data}),files:at.filter(function(a){return !(a.data&&a.data.indexOf('data:image')===0)})});
+    var q=ev('(S.quotes||{})['+JSON.stringify(id)+']||""');var at=app.__realAttach||[];app.__realAttach=[];ev('if(S.quotes)delete S.quotes['+JSON.stringify(id)+'];if(S.attachments)delete S.attachments['+JSON.stringify(id)+']');post({action:'send',botId:id,text:(q?'> '+q+'\\n\\n':'')+text,images:at.filter(function(a){return a.data&&a.data.indexOf('data:image')===0}).map(function(a){return a.data}),files:at.filter(function(a){return !(a.data&&a.data.indexOf('data:image')===0)})});
   };
   var origOpen=app.openBot;
   app.openBot=function(id){origOpen(id);post({action:'openThread',botId:id})};
@@ -121,7 +141,7 @@ function wire(){
   app.pickAttach=function(id){var inp=app.document.createElement('input');inp.type='file';inp.multiple=true;inp.onchange=function(){app.__realAttach=app.__realAttach||[];Array.prototype.forEach.call(inp.files,function(f){var r=new FileReader();r.onload=function(){app.__realAttach.push({name:f.name,mime:f.type,data:String(r.result)});ev('S.attachments=S.attachments||{};S.attachments['+JSON.stringify(id)+']=(S.attachments['+JSON.stringify(id)+']||[]).concat(['+JSON.stringify(f.name)+']);save();render()')};r.readAsDataURL(f)})};inp.click()};
   app.addAttach=function(x){app.pickAttach(ev('cur().params.id'))};
   app.setApproval=function(v){post({action:'approval',value:v,botId:ev('cur().params.id')});ev('S.approval=null;save();render();toast("Sent")')};
-  app.toggleMsgPin19=function(id,i){var m=ev('thread('+JSON.stringify(id)+')['+i+']');if(m)post({action:'pin',messageId:m.id});ev('closeCxSheet19&&closeCxSheet19()')};
+  app.toggleMsgPin19=function(id,i){var m=ev('thread('+JSON.stringify(id)+')['+i+']');if(m&&m.id)post({action:'pin',messageId:m.id,pinned:!ev('!!(S.msgPins&&S.msgPins['+JSON.stringify(id+':')+'+'+JSON.stringify(String(m.id))+'])')});else ev('toast("That message is not available")');ev('closeCxSheet19&&closeCxSheet19()')};
   app.createRoutine26=function(botId){var name=(app.document.querySelector('#routineName26')||{}).value||'';var when=(app.document.querySelector('#routineWhen26')||{}).value||'';if(!name.trim()){ev('toast("Name the routine first")');return}post({action:'routineCreate',botId:botId,name:name.trim(),when:when})};
   app.runRoutineNow=function(i){var r=ev('S.routines['+i+']');if(r)post({action:'routineRun',id:r.id,botId:r.botId,name:r.name})};
   app.deleteRoutine=function(i){var r=ev('S.routines['+i+']');if(r)post({action:'routineDelete',id:r.id})};
@@ -129,19 +149,24 @@ function wire(){
   app.saveGroupEdit26=function(){var d=ev('groupEditDraft26');if(d)post({action:'groupEdit',id:d.id,name:d.name,memberIds:d.members});ev('groupEditDraft26=null;back()')};
   app.deleteGroup26=function(id){post({action:'groupDelete',id:id});ev('nav("home",{},true)')};
   app.confirmDeleteGroup26=function(id){app.deleteGroup26(id)};
-  app.groupInstructions26=function(id){var v=app.prompt('Group instructions');if(v!=null)post({action:'groupInstructions',id:id,text:v})};
-  app.saveGroupInstructions26=app.groupInstructions26;
+  app.groupInstructions26=function(id){var cur='';try{cur=(ev('S.bots')||[]).filter(function(b){return b.id===id})[0].instructions||''}catch(e){}app.__groupInstrId=id;if(app.dialog){app.dialog('<h3>Instructions</h3><div class="field"><label>How this group should work</label><textarea id="groupInstr" rows="4" maxlength="1000"></textarea></div><div class="btns"><button class="cancel" onclick="closeDialog()">Cancel</button><button class="cont" onclick="saveGroupInstructions26()\">Save</button></div>');var el=app.document.querySelector('#groupInstr');if(el)el.value=cur}else{var v=app.prompt('Group instructions',cur);if(v!=null)post({action:'groupInstructions',id:id,text:v})}};
+  app.saveGroupInstructions26=function(id){id=id||app.__groupInstrId;var el=app.document.querySelector('#groupInstr');if(!el)return;post({action:'groupInstructions',id:id,text:el.value.trim()});ev('closeDialog()')};
   app.saveCustomSkill=function(id){var n=(app.document.querySelector('#csName')||{}).value||'',b=(app.document.querySelector('#csBody')||{}).value||'',w=(app.document.querySelector('#csWhen')||{}).value||'';post({action:'skillSave',botId:id,name:n,body:b,when:w});ev('skillEditor=null;render()')};
   app.toggleSkill18=function(id,i){var c=ev('(S.customSkills['+JSON.stringify(id)+']||[])['+i+']');if(c)post({action:'skillToggle',id:c.id})};
   app.deleteSkill18=function(id,i){var c=ev('(S.customSkills['+JSON.stringify(id)+']||[])['+i+']');if(c)post({action:'skillDelete',id:c.id})};
   app.saveSkillDesc18=function(id,i){var c=ev('(S.customSkills['+JSON.stringify(id)+']||[])['+i+']');var el=app.document.querySelector('#skillDescInput');if(c&&el)post({action:'skillDesc',id:c.id,text:el.value});ev('closeDialog();render()')};
-  app.deleteFile26=function(id){post({action:'fileDelete',id:id})};app.finishDeleteFile26=app.deleteFile26;
-  app.deleteVault26=function(id){post({action:'vaultDelete',id:id})};app.deleteVaultItem=app.deleteVault26;
+  app.deleteFile26=function(botId,name){var f=(ev('S.library['+JSON.stringify(botId)+']')||[]).filter(function(x){return x[0]===name})[0];if(!f||!f[2]){ev('toast("This file cannot be deleted here")');return}if(app.showMenu)ev('showMenu(null,[{label:"Delete this file?",danger:true,fn:"closeMenu();finishDeleteFile26('+JSON.stringify(botId)+','+JSON.stringify(name)+')"} ,{label:"Cancel",fn:"closeMenu()"}],true)');else app.finishDeleteFile26(botId,name)};
+  app.finishDeleteFile26=function(botId,name){var f=(ev('S.library['+JSON.stringify(botId)+']')||[]).filter(function(x){return x[0]===name})[0];if(!f||!f[2]){ev('toast("This file cannot be deleted here")');return}post({action:'fileDelete',id:f[2],botId:botId});ev('back()')};
+  app.deleteVault26=function(id){if(!id){ev('toast("This vault item cannot be deleted here")');return}post({action:'vaultDelete',id:id})};
+  app.deleteVaultItem=function(i){var x=ev('S.vaultItems['+i+']');if(!x||!x.id){ev('toast("This vault item cannot be deleted here")');return}post({action:'vaultDelete',id:x.id})};
   app.addVault26=function(){var name=app.prompt('Vault item name');if(!name)return;var detail=app.prompt('Detail (label only, no password)')||'';post({action:'vaultAdd',name:name,detail:detail})};
   app.addVaultDialog=app.addVault26;app.finishVault26=app.addVault26;
+  app.finishAddVault=function(){var n=(app.document.querySelector('#vaultName')||{}).value||'';if(!n.trim()){ev('toast("Give it a name first")');return}var t=(app.document.querySelector('#vaultType')||{}).value||'contact';var d=(app.document.querySelector('#vaultDetail')||{}).value||'';post({action:'vaultAdd',name:n.trim(),detail:d.trim(),kind:t});ev('closeDialog()')};
   app.saveSecret=function(){var el=app.document.querySelector('#secretInput');var v=el?el.value.trim():'';if(!v){ev('toast("Paste a key first")');return}post({action:'vaultAdd',name:'API key',detail:'Saved key ••••'+v.slice(-4)})};
-  app.signOutDevice=function(i){var d=ev('S.devices['+i+']');post({action:'deviceSignOut',index:i,current:!!(d&&d.this)});if(!(d&&d.this))ev('S.devices.splice('+i+',1);save();render()')};
-  app.signOutOthers=function(){post({action:'deviceSignOutOthers'});ev('S.devices=S.devices.filter(function(d){return d.this});save();render()')};
+  app.signOutDevice=function(i){var d=ev('S.devices['+i+']');post({action:'deviceSignOut',index:i,id:d&&d.id||null,current:!!(d&&d.this)});};
+  app.signOutOthers=function(){post({action:'deviceSignOutOthers'})};
+  app.signOutDevice26=function(i){var d=ev('S.devices['+i+']');if(!d){ev('toast("That device is not available")');return}post({action:'deviceSignOut',index:i,id:d.id||null,current:!!d.this})};
+  app.saveEditBot=function(id){var d=ev('editDraft')||{};var pe=app.document.querySelector('#persona26');var name=String(d.name||'').trim();if(!name){ev('toast("Give your Bot a name")');return}post({action:'editBotFull',botId:id,name:name,persona:pe?pe.value.trim():null,voice:d.voice||null,speed:d.speed||null,language:d.language||null});ev('editDraft=null;back()')};
   app.finishPermRule=function(kind){var el=app.document.querySelector('#permRuleText');var v=el?el.value.trim():'';if(!v){ev('toast("Describe the rule first")');return}post({action:'permRuleAdd',kind:kind,text:v});ev('closeDialog()')};
   app.removePermRule=function(kind,i){var r=ev('S.permRules['+JSON.stringify(kind)+']['+i+']');post({action:'permRuleRemove',kind:kind,text:r})};
   app.toolPermMenu=function(){ev('nav("connect")')};
@@ -150,7 +175,7 @@ function wire(){
   app.computerAction26=app.resetComputerConfirm;
   // Passkeys: real WebAuthn in the parent frame, record stored server-side.
   app.addPasskeyDialog=function(){post({action:'passkeyAdd'})};
-  app.finishAddPasskey=app.addPasskeyDialog;
+  app.finishAddPasskey=app.addPasskeyDialog;app.addPasskey26=app.addPasskeyDialog;
   app.deletePasskey=function(i){var k=ev('S.passkeys['+i+']');post({action:'passkeyDelete',id:k&&k.id})};
   // Texting: phone number is real (profiles.phone_e164, used for agent
   // calls); SMS/RCS and bot email have no provider — say so, never fake.
@@ -159,7 +184,7 @@ function wire(){
   app.unlinkPhone=function(){post({action:'textingUnlink'})};
   app.rcsDialog=function(){ev('toast("Texting by SMS/RCS is not available yet")')};
   app.botEmailDialog=function(){ev('toast("Bot email is not available yet")')};
-  app.finishBotEmail=app.botEmailDialog;
+  app.finishBotEmail=app.botEmailDialog;app.botEmail26=app.botEmailDialog;app.linkPhone26=app.linkPhoneDialog;app.finishLinkPhone26=function(){var el=app.document.querySelector('#phone26')||app.document.querySelector('#linkPhone');var v=el?el.value.trim():'';if(v.replace(/\D/g,'').length<9){ev('toast("Enter your phone number")');return}post({action:'textingLink',phone:v});ev('closeDialog()')};
   // Auto-review mode + auto top-up are inline onclick in the file;
   // intercept the taps and persist them for real in the parent.
   app.document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('button'):null;if(!t)return;var label=(t.textContent||'');var scr=ev('cur().screen');
@@ -177,12 +202,21 @@ function wire(){
   app.deleteAccountConfirm=app.deleteAccount26;
   app.sendFeedback=function(){var el=app.document.querySelector('#fbText');var v=el?el.value.trim():'';if(!v)return;post({action:'feedback',text:v})};
   app.endVoiceChat=function(id){app.endVoice(id)};app.minimizeVoice=function(){ev('back()')};
-  // edit/delete own message via menu labels
-  app.document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('button'):null;if(!t)return;var label=(t.textContent||'').trim();if(!/^(Edit|Delete|Pin|Unpin)$/.test(label))return;var id=ev('cur().params.id');var msgs=ev('thread('+JSON.stringify(id)+')')||[];var m=msgs[msgs.length-1];if(!m)return;if(label==='Edit'){var v=app.prompt('Edit message',m.text);if(v)post({action:'msgEdit',messageId:m.id,text:v,botId:id})}if(label==='Delete')post({action:'msgDelete',messageId:m.id,botId:id});if(label==='Pin'||label==='Unpin')post({action:'pin',messageId:m.id})},true);
+  // Record the actually-tapped message (data-lp="msg:<botId>:<index>")
+  // and the long-press sheet target; Edit/Delete/Pin act on that message
+  // only — never on the last message in the thread.
+  function recordTap(el){try{var lp=el&&el.getAttribute&&el.getAttribute('data-lp');if(!lp||lp.indexOf('msg:')!==0)return;var rest=lp.slice(4);var cut=rest.lastIndexOf(':');var botId=rest.slice(0,cut),idx=+rest.slice(cut+1);var m=(ev('thread('+JSON.stringify(botId)+')')||[])[idx];if(m&&m.id)app.__tappedMsg={botId:botId,index:idx,id:m.id,text:m.text||'',from:m.from}}catch(e){}}
+  ['pointerdown','contextmenu','click'].forEach(function(type){app.document.addEventListener(type,function(e){var el=e.target&&e.target.closest?e.target.closest('[data-lp^="msg:"]'):null;if(el)recordTap(el)},true)});
+  if(typeof app.cxSheet19==='function'){var origCx=app.cxSheet19;app.cxSheet19=function(id,i){var m=(ev('thread('+JSON.stringify(id)+')')||[])[i];if(m&&m.id)app.__tappedMsg={botId:id,index:i,id:m.id,text:m.text||'',from:m.from};origCx(id,i);try{if(m&&m.from==='user'){var sheet=app.document.querySelector('.cxSheet19');if(sheet&&!sheet.querySelector('[data-ceyo-edit]')){var grp=app.document.createElement('div');grp.className='cxGroup19';grp.innerHTML='<button data-ceyo-edit="1">Edit</button><button data-ceyo-delete="1" style="color:#ff3b30">Delete</button>';sheet.appendChild(grp)}}}catch(e){}};app.showMsgMenu=app.cxSheet19}
+  app.document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('button'):null;if(!t)return;var label=(t.textContent||'').trim();var isEdit=t.hasAttribute('data-ceyo-edit')||label==='Edit';var isDelete=t.hasAttribute('data-ceyo-delete')||label==='Delete';if(!isEdit&&!isDelete&&label!=='Pin'&&label!=='Unpin')return;var tap=app.__tappedMsg;var curId=ev('cur().params.id');var m=tap&&(ev('thread('+JSON.stringify(tap.botId)+')')||[]).filter(function(x){return x.id===tap.id})[0];if(!tap||!m||tap.botId!==curId){ev('toast("Long-press the message first")');return}if(isEdit){if(m.from!=='user'){ev('toast("Only your own messages can be edited")');return}var v=app.prompt('Edit message',m.text);if(v&&v.trim())post({action:'msgEdit',messageId:m.id,text:v.trim(),botId:tap.botId});ev('closeCxSheet19&&closeCxSheet19()')}else if(isDelete){if(m.from!=='user'){ev('toast("Only your own messages can be deleted")');return}post({action:'msgDelete',messageId:m.id,botId:tap.botId});ev('closeCxSheet19&&closeCxSheet19()')}else{post({action:'pin',messageId:m.id,pinned:label==='Pin'});ev('closeCxSheet19&&closeCxSheet19()')}},true);
   // Sign out inside the file must really sign out, never mock-welcome.
   app.document.addEventListener('click',function(e){
     var t=e.target&&e.target.closest?e.target.closest('button,.row'):null;
-    if(t&&/sign out/i.test(t.textContent||'')){e.preventDefault();e.stopPropagation();post({action:'signOut'})}
+    if(!t||!/sign out/i.test(t.textContent||''))return;
+    var oc=t.getAttribute&&t.getAttribute('onclick')||'';
+    var scr='';try{scr=ev('cur().screen')}catch(e2){}
+    if(scr==='devices'||scr==='deviceDetail'||/signOutDevice|signOutOthers/.test(oc)||/sign out (this|other) device/i.test(t.textContent||''))return;
+    e.preventDefault();e.stopPropagation();post({action:'signOut'})
   },true);
   if(INITIAL&&INITIAL!=='home')ev('stack=[{screen:"home",params:{}},{screen:'+JSON.stringify(INITIAL)+',params:{id:(S.bots.find(function(b){return b.primary})||S.bots[0]||{}).id}}];render()');
   ready=true;post({action:'ready'});
@@ -202,10 +236,12 @@ function openApp(){
 var iv=setInterval(function(){openApp();if(ready)clearInterval(iv)},250);
 setTimeout(function(){clearInterval(iv)},30000);
 addEventListener('message',function(e){
+  if(e.source!==parent)return;
+  if(/^https?:$/.test(location.protocol)&&e.origin!==location.origin)return;
   var m=e.data;if(!m||!m.ceyoShellData)return;
   if(m.kind==='data'){if(ready)applyData(m.data);else pending=m.data}
   if(m.kind==='thread')applyThread(m.data);
-  if(m.kind==='library'&&app)ev('S.library='+JSON.stringify(m.data||{})+';save();render()');
+  if(m.kind==='library'&&app)ev('S.library=Object.assign({},S.library,'+JSON.stringify(m.data||{})+');save();render()');
   if(m.kind==='toast'&&app)ev('toast('+JSON.stringify(String(m.data||''))+')');
 });
 })();</script>`;
@@ -253,8 +289,19 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
   useEffect(() => {
     let alive = true;
     const send = (kind: string, data: unknown) =>
-      frameRef.current?.contentWindow?.postMessage({ ceyoShellData: true, kind, data }, "*");
+      frameRef.current?.contentWindow?.postMessage({ ceyoShellData: true, kind, data }, window.location.origin);
     const toast = (t: string) => send("toast", t);
+    const requireUser = async () => {
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) throw new Error("Sign in again");
+      return data.user;
+    };
+    /** Run a user-scoped update/delete; success only if a row changed. */
+    const checked = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string) => {
+      const { data, error } = await q;
+      if (error) throw new Error(error.message || `Could not ${what}`);
+      if (!Array.isArray(data) || data.length === 0) throw new Error(`Nothing was ${what} — it may already be gone`);
+    };
 
     async function loadData() {
       const [{ agents }, groups, { sessions }] = await Promise.all([
@@ -263,16 +310,23 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
       const latest = new Map<string, { title: string; at?: string }>();
       for (const s of sessions) if (s.agentId && !latest.has(s.agentId)) latest.set(s.agentId, { title: s.title, at: s.updatedAt });
       const bots: ShellBot[] = agents.map((a, i) => ({
-        id: a.id, name: a.name, description: a.description, prompt: a.prompt,
+        id: a.id, name: a.name, description: a.description, prompt: a.prompt, persona: a.prompt || "",
         shape: a.look?.shape && SHAPES.includes(a.look.shape) ? a.look.shape : SHAPES[i % SHAPES.length],
         color: a.look?.hex || (a.isDefault ? "#000000" : "#9159fe"),
         primary: a.isDefault, time: relTime(latest.get(a.id)?.at),
         preview: latest.get(a.id)?.title || a.description || "", unread: 0, state: "idle",
       }));
       if (bots.length && !bots.some((b) => b.primary)) bots[0].primary = true;
-      for (const g of groups as Array<{ id: string; name: string; memberIds: string[] }>) {
+      for (const g of groups as Array<{ id: string; name: string; memberIds: string[]; description?: string }>) {
         bots.push({ id: g.id, name: g.name, shape: "puff", color: "#1084fe", time: "", preview: "Group chat",
-          unread: 0, state: "idle", group: true, members: g.memberIds });
+          unread: 0, state: "idle", group: true, members: g.memberIds, instructions: g.description || "" });
+      }
+      // agentApi.groups() does not return description; read it owner-scoped.
+      if (groups.length) {
+        const { data: gRows } = await (supabase as any).from("bot_groups").select("id,description").in("id", bots.filter((b) => b.group).map((b) => b.id));
+        for (const r of (gRows || []) as Array<{ id: string; description?: string }>) {
+          const b = bots.find((x) => x.id === r.id); if (b) b.instructions = r.description || "";
+        }
       }
       botsRef.current = bots;
       const { data: userData } = await supabase.auth.getUser();
@@ -285,11 +339,20 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
       }
       let routines: unknown[] = [];
       if (userData.user) {
-        const { data } = await supabase.from("agent_routines")
-          .select("id,title,goal,active,next_run_at,interval_hours")
+        const { data, error: rErr } = await supabase.from("agent_routines")
+          .select("id,title,goal,active,next_run_at,interval_hours,conversation_id")
           .eq("user_id", userData.user.id).order("next_run_at").limit(100);
+        if (rErr) throw rErr;
+        const convBot = new Map<string, string>();
+        const convIds = [...new Set((data || []).map((r: any) => r.conversation_id).filter(Boolean))];
+        if (convIds.length) {
+          const { data: convs } = await supabase.from("conversations").select("id,bot_id,group_id").eq("user_id", userData.user.id).in("id", convIds);
+          for (const c of (convs || []) as any[]) convBot.set(c.id, c.group_id || c.bot_id || "");
+        }
         routines = (data || []).map((r: Record<string, unknown>) => ({
-          id: r.id, name: r.title || r.goal || "Routine", on: !!r.active, 
+          id: r.id, name: r.title || r.goal || "Routine", on: !!r.active,
+          botId: convBot.get(String(r.conversation_id)) || "",
+          when: r.interval_hours === 1 ? "Every hour" : r.interval_hours === 168 ? "Every Monday · 9:00 AM" : "Every day",
           sub: r.next_run_at ? `Next ${new Date(String(r.next_run_at)).toLocaleString()}` : "",
         }));
       }
@@ -298,10 +361,11 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
       if (userData.user) {
         const [v, mem, sk] = await Promise.all([
           supabase.from("vault_items").select("id,kind,title,detail").eq("user_id", userData.user.id).limit(100),
-          supabase.from("agent_memories").select("id,content").order("created_at",{ascending:false}).limit(100),
+          supabase.from("agent_memories").select("id,content").eq("user_id", userData.user.id).order("created_at",{ascending:false}).limit(100),
           supabase.from("bot_skills").select("id,bot_id,name,description,instructions,enabled").eq("user_id", userData.user.id).limit(200),
         ]);
-        vaultItems = (v.data||[]).map((x:any)=>({id:x.id,name:x.title||x.kind,sub:x.detail||x.kind}));
+        if (v.error || mem.error || sk.error) throw (v.error || mem.error || sk.error);
+        vaultItems = (v.data||[]).map((x:any)=>({id:x.id,type:x.kind||"Contact info",title:x.title||x.kind,name:x.title||x.kind,sub:x.detail||x.kind,detail:x.detail||""}));
         memories = (mem.data||[]).map((x:any)=>({id:x.id,text:x.content}));
         for (const x of (sk.data||[]) as any[]) (customSkills[x.bot_id]=customSkills[x.bot_id]||[]).push({id:x.id,name:x.name,when:x.description||"",body:x.instructions||"",on:x.enabled!==false});
         try { const { integrationAccounts } = await import("@/lib/ceyo/integrations.functions"); const accts:any = await (integrationAccounts as any)({data:{}}); for (const a of (accts?.accounts||accts||[])) connected[String(a.toolkit||a.slug||a.name||"").toLowerCase().replace(/\s/g,"")]=true; } catch {}
@@ -334,7 +398,18 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           extra.usage = { plan: u.plan, pct: u.tokenLimit > 0 ? (u.tokensToday / u.tokenLimit) * 100 : 0, voiceMinutes: u.voiceMinutesToday ?? 0 };
         } catch { /* usage unavailable: preview number replaced only with real data */ }
       }
-      if (alive) send("data", { bots, routines, connected, library: {}, initials, vaultItems, memories, customSkills, devices, ...extra });
+      let library: Record<string, string[][]> = {};
+      for (const b of bots) library[b.id] = [];
+      if (userData.user) {
+        const { data: docs, error: dErr } = await supabase.from("agent_documents")
+          .select("id,name,created_at,bot_id").eq("user_id", userData.user.id).order("created_at", { ascending: false }).limit(200);
+        if (dErr) throw dErr;
+        for (const d of (docs || []) as Array<Record<string, unknown>>) {
+          const key = String(d.bot_id || bots.find((b) => b.primary)?.id || "");
+          if (key) (library[key] = library[key] || []).push([String(d.name || "file"), new Date(String(d.created_at)).toLocaleDateString(), String(d.id)]);
+        }
+      }
+      if (alive) send("data", { bots, routines, connected, library, initials, vaultItems, memories, customSkills, devices, earn: { earned: 0, signups: 0, paid: 0 }, ...extra });
     }
 
     async function loadThread(botId: string) {
@@ -367,6 +442,8 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
     }
 
     const onMessage = async (e: MessageEvent) => {
+      if (e.source !== frameRef.current?.contentWindow) return;
+      if (e.origin !== window.location.origin && e.origin !== "null") return;
       const m = e.data as Record<string, unknown> | null;
       if (!m?.ceyoShell) return;
       try {
@@ -380,8 +457,9 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             if (!sessionId) { toast("Couldn't open this chat"); break; }
             
             for (const f of ((m.files as Array<Record<string,unknown>>)||[])) {
-              const { data: u } = await supabase.auth.getUser();
-              if (u.user) await supabase.from("agent_documents").insert({ user_id: u.user.id, bot_id: botId, name: String(f.name||"file"), mime: String(f.mime||"application/octet-stream"), content: String(f.data||"") });
+              const u = await requireUser();
+              const { error } = await supabase.from("agent_documents").insert({ user_id: u.id, bot_id: botsRef.current.some((b) => b.id === botId && !b.group) ? botId : null, name: String(f.name||"file"), mime: String(f.mime||"application/octet-stream"), content: String(f.data||"") });
+              if (error) throw new Error(`Could not save ${String(f.name || "file")}`);
             }
             await agentApi.send(sessionId, String(m.text || ""), (m.images as string[])||[]);
             // Reply streams server-side and is saved; refresh the thread
@@ -399,11 +477,16 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             await loadData(); toast("Bot created");
             void agent; break;
           }
-          case "editBot": {
+          case "editBot": case "editBotFull": {
             const cur = botsRef.current.find((b) => b.id === m.botId);
+            if (!cur || cur.group) { toast("That Bot is not available"); break; }
+            const persona = typeof m.persona === "string" && m.persona.trim() ? m.persona.trim() : null;
             await agentApi.updateAgent(String(m.botId), {
-              name: String(m.name), description: cur?.description || "", prompt: cur?.prompt || "",
-              color: "aurora" as never, look: { shape: String(m.shape || "circle"), hex: String(m.color || "#ff309b") },
+              name: String(m.name || cur.name), description: cur.description || "",
+              // Empty persona in the avatar sheet means "unchanged", never wipe the prompt.
+              prompt: persona ?? cur.prompt ?? "",
+              color: "aurora" as never,
+              look: { shape: String(m.shape || cur.shape || "circle"), hex: String(m.color || cur.color || "#ff309b") },
             });
             await loadData(); toast("Saved"); break;
           }
@@ -421,37 +504,65 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             break;
           }
           case "library": {
-            const { data: docs } = await supabase.from("agent_documents").select("id,name,created_at,bot_id").order("created_at",{ascending:false}).limit(100);
-            const lib: Record<string, string[][]> = {};
-            for (const d of (docs||[]) as Array<Record<string,unknown>>) {
-              const key=String(d.bot_id||m.botId);(lib[key]=lib[key]||[]).push([String(d.name||"file"),new Date(String(d.created_at)).toLocaleDateString()]);
-            }
-            send("library",lib);
+            const u = await requireUser();
+            const { data: docs, error } = await supabase.from("agent_documents").select("id,name,created_at,bot_id")
+              .eq("user_id", u.id).eq("bot_id", String(m.botId)).order("created_at",{ascending:false}).limit(100);
+            if (error) throw error;
+            send("library", { [String(m.botId)]: ((docs||[]) as Array<Record<string,unknown>>).map((d) =>
+              [String(d.name||"file"), new Date(String(d.created_at)).toLocaleDateString(), String(d.id)]) });
             break;
           }
           case "skills": {
-            const { data: skills } = await supabase.from("bot_skills").select("id,name,description,instructions,enabled").eq("bot_id",String(m.botId)).limit(100);
+            const u = await requireUser();
+            const { data: skills, error } = await supabase.from("bot_skills").select("id,name,description,instructions,enabled")
+              .eq("user_id", u.id).eq("bot_id",String(m.botId)).limit(100);
+            if (error) throw error;
+            await loadData();
             toast(skills?.length?`${skills.length} custom skill(s) on this bot`:"No custom skills yet");
             break;
           }
 
           case "refresh": await loadData(); break;
           case "approval": { const botId=String(m.botId||botsRef.current.find(b=>b.primary)?.id||""); if(botId){ if(!sessionByBot.current.has(botId)) await loadThread(botId).catch(()=>{}); const sid=sessionByBot.current.get(botId); if(sid) await agentApi.sendInternal(sid, m.value==="deny"?"I deny this action. Do not proceed.":m.value==="always"?"I approve this and similar actions in future.":"I approve this action once. Proceed."); } toast("Approval sent"); break; }
-          case "pin": await agentApi.setMessagePinned(String(m.messageId), true).catch(async()=>agentApi.setMessagePinned(String(m.messageId), false)); toast("Updated"); break;
+          case "pin": await agentApi.setMessagePinned(String(m.messageId), m.pinned !== false); toast(m.pinned === false ? "Unpinned" : "Pinned"); break;
           case "msgEdit": await agentApi.editMessage(String(m.messageId), String(m.text)); await loadThread(String(m.botId)); break;
           case "msgDelete": await agentApi.deleteMessage(String(m.messageId)); await loadThread(String(m.botId)); break;
-          case "groupEdit": { const g=botsRef.current.find(b=>b.id===m.id); const members=(m.memberIds as string[])||[]; await agentApi.saveGroup({id:String(m.id),name:String(m.name||g?.name||"Group"),coordinatorId:members[0],memberIds:members,category:""}); await loadData(); toast("Group saved"); break; }
+          case "groupEdit": { const g=botsRef.current.find(b=>b.id===m.id); const members=(m.memberIds as string[])||[]; if(members.length<2){toast("Pick at least two Bots");break;} await agentApi.saveGroup({id:String(m.id),name:String(m.name||g?.name||"Group"),coordinatorId:members[0],memberIds:members,category:""});
+            if (g?.instructions) { const u=await requireUser(); await checked((supabase as any).from("bot_groups").update({description:g.instructions}).eq("id",String(m.id)).eq("owner_id",u.id).select("id"), "saved"); }
+            await loadData(); toast("Group saved"); break; }
           case "groupDelete": await agentApi.deleteGroup(String(m.id)); await loadData(); toast("Group deleted"); break;
-          case "groupInstructions": { const g=botsRef.current.find(b=>b.id===m.id); if(g?.members?.[0]) await agentApi.updateAgent(g.members[0],{name:botsRef.current.find(b=>b.id===g.members![0])?.name||"Bot",description:"",prompt:String(m.text||""),color:"aurora" as never}); toast("Instructions saved"); break; }
-          case "routineCreate": { const {data:u}=await supabase.auth.getUser(); if(u.user){ const {error}=await supabase.from("agent_routines").insert({user_id:u.user.id,bot_id:String(m.botId||botsRef.current.find(b=>b.primary)?.id||""),title:String(m.name),goal:String(m.name),active:true,interval_hours:24,next_run_at:new Date(Date.now()+86400000).toISOString()} as never); if(error) throw error; } await loadData(); toast("Routine added"); break; }
+          case "groupInstructions": {
+            // Stored on the group itself — never overwrites a member Bot's prompt.
+            const u = await requireUser();
+            await checked((supabase as any).from("bot_groups").update({ description: String(m.text || "").slice(0, 1000) })
+              .eq("id", String(m.id)).eq("owner_id", u.id).select("id"), "saved");
+            await loadData(); toast("Instructions saved"); break; }
+          case "routineCreate": {
+            const u = await requireUser();
+            const botId = String(m.botId || botsRef.current.find((b) => b.primary)?.id || "");
+            const bot = botsRef.current.find((b) => b.id === botId);
+            if (!bot) { toast("Pick a Bot for this routine"); break; }
+            if (!sessionByBot.current.has(botId)) await loadThread(botId).catch(() => {});
+            const conversationId = sessionByBot.current.get(botId);
+            if (!conversationId) throw new Error("Could not open this Bot's chat for the routine");
+            const sched = routineSchedule(String(m.when || ""));
+            const { error } = await supabase.from("agent_routines").insert({
+              user_id: u.id, conversation_id: conversationId, title: String(m.name).slice(0, 80),
+              goal: String(m.name), active: true, interval_hours: sched.intervalHours, next_run_at: sched.nextRunAt,
+            } as never);
+            if (error) throw error;
+            await loadData(); toast("Routine added"); break; }
           case "routineRun": { const botId=String(m.botId||botsRef.current.find(b=>b.primary)?.id||""); if(botId){ if(!sessionByBot.current.has(botId)) await loadThread(botId).catch(()=>{}); const sid=sessionByBot.current.get(botId); if(sid) await agentApi.send(sid,`Run this routine now: ${String(m.name||"")}`); } toast("Routine started"); break; }
-          case "routineDelete": await supabase.from("agent_routines").delete().eq("id",String(m.id)); await loadData(); toast("Routine deleted"); break;
-          case "skillSave": { const {data:u}=await supabase.auth.getUser(); if(u.user) await supabase.from("bot_skills").insert({user_id:u.user.id,bot_id:String(m.botId),name:String(m.name),description:String(m.when||""),instructions:String(m.body||""),enabled:true}); await loadData(); toast("Skill saved"); break; }
-          case "skillToggle": { const {data}=await supabase.from("bot_skills").select("enabled").eq("id",String(m.id)).maybeSingle(); await supabase.from("bot_skills").update({enabled:!(data as any)?.enabled}).eq("id",String(m.id)); await loadData(); break; }
-          case "skillDelete": await supabase.from("bot_skills").delete().eq("id",String(m.id)); await loadData(); toast("Skill deleted"); break;
-          case "skillDesc": await supabase.from("bot_skills").update({description:String(m.text||"")}).eq("id",String(m.id)); await loadData(); break;
-          case "fileDelete": await supabase.from("agent_documents").delete().eq("id",String(m.id)); toast("File deleted"); break;
-          case "vaultDelete": await supabase.from("vault_items").delete().eq("id",String(m.id)); await loadData(); toast("Vault item deleted"); break;
+          case "routineDelete": { const u=await requireUser(); await checked(supabase.from("agent_routines").delete().eq("id",String(m.id)).eq("user_id",u.id).select("id"), "deleted"); await loadData(); toast("Routine deleted"); break; }
+          case "skillSave": { const u=await requireUser(); if(!String(m.name||"").trim()){toast("Name the skill first");break;} const {error}=await supabase.from("bot_skills").insert({user_id:u.id,bot_id:String(m.botId),name:String(m.name).trim(),description:String(m.when||""),instructions:String(m.body||""),enabled:true}); if(error) throw error; await loadData(); toast("Skill saved"); break; }
+          case "skillToggle": { const u=await requireUser(); const {data,error}=await supabase.from("bot_skills").select("enabled").eq("id",String(m.id)).eq("user_id",u.id).maybeSingle(); if(error) throw error; if(!data) throw new Error("Skill not found"); await checked(supabase.from("bot_skills").update({enabled:!(data as any).enabled}).eq("id",String(m.id)).eq("user_id",u.id).select("id"), "updated"); await loadData(); break; }
+          case "skillDelete": { const u=await requireUser(); await checked(supabase.from("bot_skills").delete().eq("id",String(m.id)).eq("user_id",u.id).select("id"), "deleted"); await loadData(); toast("Skill deleted"); break; }
+          case "skillDesc": { const u=await requireUser(); await checked(supabase.from("bot_skills").update({description:String(m.text||"")}).eq("id",String(m.id)).eq("user_id",u.id).select("id"), "saved"); await loadData(); toast("Saved"); break; }
+          case "fileDelete": { const u=await requireUser(); await checked(supabase.from("agent_documents").delete().eq("id",String(m.id)).eq("user_id",u.id).select("id"), "deleted");
+            if (m.botId) { const { data: docs } = await supabase.from("agent_documents").select("id,name,created_at").eq("user_id",u.id).eq("bot_id",String(m.botId)).order("created_at",{ascending:false}).limit(100);
+              send("library", { [String(m.botId)]: ((docs||[]) as any[]).map((d) => [String(d.name||"file"), new Date(String(d.created_at)).toLocaleDateString(), String(d.id)]) }); }
+            toast("File deleted"); break; }
+          case "vaultDelete": { const u=await requireUser(); await checked(supabase.from("vault_items").delete().eq("id",String(m.id)).eq("user_id",u.id).select("id"), "deleted"); await loadData(); toast("Vault item deleted"); break; }
           case "voiceEnd": window.dispatchEvent(new CustomEvent("ceyo-voice-end")); break;
           case "voiceMute": window.dispatchEvent(new CustomEvent("ceyo-voice-mute", { detail: { muted: !!m.muted } })); break;
           case "connectApp": {
@@ -473,18 +584,19 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           case "vaultAdd": {
             const { data: u } = await supabase.auth.getUser();
             if (!u.user) throw new Error("Sign in again");
-            const { error } = await (supabase as any).from("vault_items").insert({ user_id: u.user.id, kind: "contact", title: String(m.name).slice(0, 100), detail: String(m.detail || "").slice(0, 160) });
+            const { error } = await (supabase as any).from("vault_items").insert({ user_id: u.user.id, kind: String(m.kind || "Contact info").slice(0, 40), title: String(m.name).slice(0, 100), detail: String(m.detail || "").slice(0, 160) });
             if (error) throw error;
             await loadData(); toast("Saved to vault"); break;
           }
           case "memoryImport": {
-            const { error } = await (supabase as any).from("agent_memories").insert({ content: String(m.text).slice(0, 8000) });
+            const u = await requireUser();
+            const { error } = await (supabase as any).from("agent_memories").insert({ user_id: u.id, content: String(m.text).slice(0, 8000) });
             if (error) throw error;
             await loadData(); toast("Memory imported"); break;
           }
           case "feedback": {
-            const { data: u } = await supabase.auth.getUser();
-            const { error } = await (supabase as any).from("agent_documents").insert({ user_id: u.user?.id, name: "Feedback", mime: "text/plain", content: String(m.text).slice(0, 4000) });
+            const u = await requireUser();
+            const { error } = await (supabase as any).from("agent_documents").insert({ user_id: u.id, name: "Feedback", mime: "text/plain", content: String(m.text).slice(0, 4000) });
             if (error) throw error;
             toast("Feedback sent. Thank you"); break;
           }
@@ -538,14 +650,14 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             const { normalizeE164 } = await import("@/lib/phone/phoneRules");
             const value = normalizeE164(String(m.phone));
             if (!value) throw new Error("Use international format, e.g. +20 101 234 5678");
-            const { data: u } = await supabase.auth.getUser();
-            const { error } = await supabase.from("profiles").update({ phone_e164: value } as never).eq("id", u.user?.id || "");
+            const u = await requireUser();
+            const { error } = await supabase.from("profiles").update({ phone_e164: value } as never).eq("id", u.id);
             if (error) throw error;
             await loadData(); toast("Phone number saved — your Bots can call you"); break;
           }
           case "textingUnlink": {
-            const { data: u } = await supabase.auth.getUser();
-            const { error } = await supabase.from("profiles").update({ phone_e164: null } as never).eq("id", u.user?.id || "");
+            const u = await requireUser();
+            const { error } = await supabase.from("profiles").update({ phone_e164: null } as never).eq("id", u.id);
             if (error) throw error;
             await loadData(); toast("Phone number removed"); break;
           }
@@ -615,7 +727,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             toast(`Computer erased: ${contexts.data?.length || 0} browser profile(s), ${docs.data?.length || 0} file(s), ${revoked} paired computer(s)`);
             break;
           }
-          case "openReal": window.location.assign(String(m.path)); break;
+          case "openReal": if (isAllowedRealPath(m.path)) window.location.assign(m.path); else toast("That page is not available here"); break;
           case "signOut": await supabase.auth.signOut(); window.location.assign("/auth?mode=signup"); break;
           default: break;
         }

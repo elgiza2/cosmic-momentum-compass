@@ -28,7 +28,7 @@ function originOf(request: Request) {
 }
 
 function footerLinks(current: string, label: (k: string, f: string) => string) {
-  return footerPanels({ current, labels: { world: label("countries", "Ceyo around the world"), compare: "Ceyo vs AI tools" }, langs: PAGE_LANGS.map((l) => ({ path: `/${l}`, label: LANG_NAMES[l] })) });
+  return footerPanels({ current, labels: { world: label("countries", "Ceyo around the world"), compare: "Ceyo vs AI tools" }, langs: PAGE_LANGS.map((l) => ({ path: l === "en" ? "/" : `/${l}`, label: LANG_NAMES[l] })) });
 }
 
 export async function countryPageResponse(request: Request, slug: string): Promise<Response> {

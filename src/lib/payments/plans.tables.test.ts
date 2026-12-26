@@ -6,8 +6,8 @@ import {
   playGiftProductId,
   playProductId,
   priceOf,
-  firstMonthDiscountPercent,
-  firstMonthPriceUsd,
+  introLadderPriceUsd,
+  introStepDiscountPercent,
 } from "./plans";
 
 describe("PLAN_PRICES", () => {
@@ -112,22 +112,19 @@ describe("playProductId / playGiftProductId", () => {
   });
 });
 
-describe("firstMonthPriceUsd", () => {
+describe("per-tier intro ladder", () => {
   it.each([
-    [20, true, 1],
-    [60, true, 1],
-    [120, true, 1],
-    [20, false, 20],
-    [60, false, 60],
-    [120, false, 120],
-  ])("firstMonthPriceUsd(%s, %s) = %s", (full, eligible, expected) => {
-    expect(firstMonthPriceUsd(full as number, eligible as boolean)).toBe(expected);
+    ["plus", 20, 1, 1], ["plus", 20, 2, 2], ["plus", 20, 3, 6], ["plus", 20, null, 20],
+    ["pro", 60, 1, 5], ["pro", 60, 2, 10], ["pro", 60, 3, 18], ["pro", 60, null, 60],
+    ["ultra", 120, 1, 10], ["ultra", 120, 2, 20], ["ultra", 120, 3, 36], ["ultra", 120, null, 120],
+  ])("introLadderPriceUsd(%s, %s, %s) = %s", (tier, full, step, expected) => {
+    expect(introLadderPriceUsd(tier as string, full as number, step as number | null)).toBe(expected);
   });
-  it.each([[20, 95], [60, 98], [120, 99], [1, 0]])(
-    "firstMonthDiscountPercent(%s) = %s", (full, expected) => {
-      expect(firstMonthDiscountPercent(full as number)).toBe(expected);
+  it.each([["plus", 20, 1, 95], ["pro", 60, 1, 92], ["ultra", 120, 1, 92], ["plus", 1, 1, 0]])(
+    "introStepDiscountPercent(%s, %s, %s) = %s", (tier, full, step, expected) => {
+      expect(introStepDiscountPercent(tier as string, full as number, step as number)).toBe(expected);
     });
-  it.each([-1, 0, NaN, Infinity])("firstMonthPriceUsd(%s, true) throws", (full) => {
-    expect(() => firstMonthPriceUsd(full as number, true)).toThrow("Invalid subscription promotion");
+  it.each([-1, 0, NaN, Infinity])("introLadderPriceUsd(plus, %s, 1) throws", (full) => {
+    expect(() => introLadderPriceUsd("plus", full as number, 1)).toThrow("Invalid subscription promotion");
   });
 });

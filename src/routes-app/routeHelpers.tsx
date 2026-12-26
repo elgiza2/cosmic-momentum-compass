@@ -240,6 +240,7 @@ export const ProtectedRoute = ({ children, guestEntry }: { children: React.React
     );
   }
   if (!state.authenticated) {
+    const returnTo = `${location.pathname}${location.search}${location.hash}`;
     if (guestEntry) {
       // Guests go to the guest entry (signup; first visits already rewrote
       // "/" to /welcome in spaBoot). Never bounce them to /pricing: that
@@ -247,9 +248,17 @@ export const ProtectedRoute = ({ children, guestEntry }: { children: React.React
       // above all one with a stale cached session — looped
       // / -> /pricing -> /welcome -> / -> /pricing without ever reaching
       // signup or chat (Dec 24, 2026).
-      return <Navigate to={guestEntry} replace />;
+      // A deep link must survive signup: /settings/plans?order=…,
+      // /library, /g/<user>, /?plan=… etc. carry a redirect back to
+      // themselves (AuthPage only follows safe internal paths). The bare
+      // home/auth entries need none — post-auth already lands home, and a
+      // redirect to an auth path would loop.
+      const bareEntry = returnTo === "/" || returnTo === "/index" || /^\/(auth|login|signin|signup|register)(\?|#|$)/.test(returnTo);
+      const target = bareEntry || /[?&]redirect=/.test(guestEntry)
+        ? guestEntry
+        : `${guestEntry}${guestEntry.includes("?") ? "&" : "?"}redirect=${encodeURIComponent(returnTo)}`;
+      return <Navigate to={target} replace />;
     }
-    const returnTo = `${location.pathname}${location.search}${location.hash}`;
     const authPath = pathForZone("/auth", location.pathname);
     return <Navigate to={`${authPath}?redirect=${encodeURIComponent(returnTo)}`} replace />;
   }

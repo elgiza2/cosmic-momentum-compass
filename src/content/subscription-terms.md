@@ -1,12 +1,12 @@
 # Subscription Terms
 
-_Last updated: December 23, 2026_
+_Last updated: December 26, 2026_
 
 These terms apply when you buy a paid plan or credits for Ceyo from **Megsy LLC** ("Megsy", "we"). They add to the [Terms of Service](/terms).
 
 ## 1. Plans and prices
 - Ceyo is free to start, no card required. Paid plans are Plus $20, Pro $60 and Ultra $120 per month; where a yearly period or a local-currency price is offered, it is shown before you pay. Current plans, prices and what each includes are shown on the pricing page before you pay. The price shown at checkout is the price you pay.
-- Monthly intro pricing: a monthly subscription (Plus, Pro or Ultra) is $1 for month one, $2 for month two and $6 for month three, then the regular monthly price from month four (Plus $20, Pro $60, Ultra $120; in Egypt Plus EGP 350, Pro EGP 1,050 and Ultra EGP 2,100 from month four). The full ladder and the regular price are shown before you pay. Yearly plans and gift cards are not discounted. Web checkout charges the Egyptian-pound (EGP) equivalent of the current step through Kashier, and the exact amount is shown before you pay; on Google Play, Google Play's confirmation shows the exact local prices for each step and the regular price.
+- Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular monthly price from month four (Plus $20, Pro $60, Ultra $120; in Egypt Plus EGP 350, Pro EGP 1,050 and Ultra EGP 2,100 a month from month four, or EGP 3,500, EGP 10,500 and EGP 21,000 a year). The full ladder and the regular price are shown before you pay. Yearly plans and gift cards are not discounted. Web checkout charges the Egyptian-pound (EGP) equivalent of the current step through Kashier, and the exact amount is shown before you pay; on Google Play, Google Play's confirmation shows the exact local prices for each step and the regular price.
 - Only features and allowances explicitly included in your purchase are covered. A plan listing does not establish that a payment method or every displayed feature is active.
 - Any credit allowance, deduction, expiry or limitation must be disclosed in the applicable purchase flow; no universal credit formula is established by this page.
 

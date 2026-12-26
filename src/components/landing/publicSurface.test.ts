@@ -15,7 +15,7 @@ describe("llms.txt / llms-full.txt (AI-facing public copy)", () => {
     expect(t.startsWith("# Ceyo")).toBe(true);
     expect(t).toContain("ceyo.si");
     for (const price of ["$20", "$60", "$120", "EGP 350"]) expect(t).toContain(price);
-    expect(t).toContain("Monthly plans are $1 for month one, $2 for month two and $6 for month three, then the regular price from month four");
+    expect(t).toContain("Monthly intro pricing by plan for months one to three — Plus $1, $2, $6; Pro $5, $10, $18; Ultra $10, $20, $36 — then the regular price from month four");
     expect(t).not.toMatch(/7-day|free trial|try Plus free/i);
     expect(t).toContain("https://ceyo.si/guides");
     expect(t).toContain("https://ceyo.si/pricing");

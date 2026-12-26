@@ -1,27 +1,35 @@
-import { INTRO_LADDER_USD, priceOf, playProductId, playGiftProductId, type Tier, type BillingInterval } from "./plans";
+import { INTRO_LADDERS_USD, introLadderUsd, priceOf, playProductId, playGiftProductId, type Tier, type BillingInterval } from "./plans";
 
-/** Intro ladder on Google Play (owner, Dec 23, 2026): new monthly
- * subscribers pay $1, then $2, then $6 for their first three months,
- * then the regular monthly price from month four. Play prices are
- * regional: each phase is a relative discount off the region's base
- * price sized so the USD reference price lands on that step's price;
- * Google Play's own sheet shows the exact local prices before purchase.
- * This is a NEW offer id — existing subscribers keep the terms they
- * accepted, and the old first-month-1usd / first-month-half /
+/** Intro ladder on Google Play (per tier; supersedes the Dec 23, 2026
+ * single $1/$2/$6 offer): new monthly subscribers pay their tier's
+ * ladder for the first three months — Plus $1/$2/$6, Pro $5/$10/$18,
+ * Ultra $10/$20/$36 — then the regular monthly price from month four.
+ * Play prices are regional: each phase is a relative discount off the
+ * region's base price sized so the USD reference price lands on that
+ * tier's step price; Google Play's own sheet shows the exact local
+ * prices before purchase. This is a NEW offer id (one per product, so
+ * the same id carries different phases on Plus/Pro/Ultra) — existing
+ * subscribers keep the terms they accepted, and the old
+ * intro-ladder-1-2-6usd / first-month-1usd / first-month-half /
  * first-two-months offers must be deactivated in Play Console by the
  * operator so the app can never sell them again. Creating/activating
  * this offer (and deactivating the old ones) is an operator step
  * (scripts/configure-play-products.ts); this file alone changes nothing
  * in Play Console. */
 export const PLAY_INTRO_LADDER_OFFER = {
-  offerId: "intro-ladder-1-2-6usd", basePlanId: "monthly",
-  phases: INTRO_LADDER_USD.map((introductoryUsd) => ({
-    duration: "P1M", recurrenceCount: 1, introductoryUsd,
-  })),
+  offerId: "intro-ladder-per-tier", basePlanId: "monthly",
+  phasesByTier: Object.fromEntries(
+    (Object.keys(INTRO_LADDERS_USD) as Tier[]).map((tier) => [
+      tier,
+      INTRO_LADDERS_USD[tier].map((introductoryUsd) => ({
+        duration: "P1M", recurrenceCount: 1, introductoryUsd,
+      })),
+    ]),
+  ) as Record<Tier, { duration: string; recurrenceCount: number; introductoryUsd: number }[]>,
 } as const;
 
 /** Relative discount that takes a monthly USD reference price to one
- * ladder step's USD price ($1, $2 or $6). */
+ * ladder step's USD price (the tier's step price from plans.ts). */
 export function playIntroRelativeDiscount(recurringUsd: number, stepUsd: number): number {
   if (!Number.isFinite(recurringUsd) || !Number.isFinite(stepUsd) || stepUsd <= 0 || recurringUsd <= stepUsd) throw new Error("No monthly introductory offer for this product");
   return 1 - stepUsd / recurringUsd;
@@ -36,8 +44,8 @@ export const PLAY_CATALOG = ([
   productId: playProductId(tier, interval), basePlanId: interval,
   billingPeriodDuration: interval === "monthly" ? "P1M" : "P1Y",
   recurringUsd: priceOf(tier, interval) ?? 0,
-  ladderUsd: interval === "monthly" ? [...INTRO_LADDER_USD] : null,
-  introductoryUsd: interval === "monthly" ? INTRO_LADDER_USD[0] : null,
+  ladderUsd: interval === "monthly" ? [...introLadderUsd(tier)] : null,
+  introductoryUsd: interval === "monthly" ? introLadderUsd(tier)[0] : null,
 }));
 
 export function playOfferPayload(productId: string, regions: string[]) {
@@ -49,9 +57,9 @@ export function playOfferPayload(productId: string, regions: string[]) {
     offerId: PLAY_INTRO_LADDER_OFFER.offerId,
     targeting: { acquisitionRule: { scope: { anySubscriptionInApp: {} } } },
     regionalConfigs: regions.map(regionCode => ({ regionCode, newSubscriberAvailability: true })),
-    // Three one-month phases ($1, $2, $6 at the USD reference price),
+    // Three one-month phases at this tier's ladder prices (USD reference),
     // then Play falls back to the base plan's regular price on its own.
-    phases: PLAY_INTRO_LADDER_OFFER.phases.map((phase) => ({
+    phases: PLAY_INTRO_LADDER_OFFER.phasesByTier[product.tier].map((phase) => ({
       duration: phase.duration, recurrenceCount: phase.recurrenceCount,
       regionalConfigs: regions.map(regionCode => ({
         regionCode,

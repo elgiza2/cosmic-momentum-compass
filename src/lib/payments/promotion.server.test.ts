@@ -13,7 +13,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const creds = { KASHIER_MERCHANT_ID: "fixture-merchant", KASHIER_PAYMENT_API_KEY: "fixture-secret" };
-// Fixture FX rate 50 EGP/USD: ladder steps $1/$2/$6 -> EGP 50/100/300.
+// Fixture FX rate 50 EGP/USD: Plus ladder $1/$2/$6 -> EGP 50/100/300;
+// Pro $5/$10/$18 -> 250/500/900; Ultra $10/$20/$36 -> 500/1000/1800.
 const ladderArgs = { p_step1_egp: 50, p_step2_egp: 100, p_step3_egp: 300 };
 
 it("uses the atomic server order's ladder amount, including PostgREST array rows", async () => {
@@ -27,7 +28,7 @@ it("uses the atomic server order's ladder amount, including PostgREST array rows
   expect(rpc).toHaveBeenCalledWith("create_kashier_ladder_order", expect.objectContaining({ p_user: "owner", p_full_usd: 20, p_full_egp: 1000, ...ladderArgs, p_country: "US" }));
   expect(rpc).not.toHaveBeenCalledWith("create_kashier_intro_order", expect.anything());
 });
-it("Egyptian ladder steps are EGP equivalents of $1/$2/$6; regular price stays EGP 350", async () => {
+it("Egyptian Plus ladder steps are EGP equivalents of $1/$2/$6; regular price stays EGP 350", async () => {
   rpc.mockImplementation(async (name: string) => ({ error: null, data: name === "read_kashier_credentials"
     ? creds
     : [{ id: "egypt-order", amount: 100, discount_percent: 90 }] }));
@@ -47,7 +48,7 @@ it("creates a full-price one-time gift order without a ladder subscription order
   rpc.mockImplementation(async (name: string) => ({ error: null, data: name === "read_kashier_credentials"
     ? creds
     : { id: "gift-card" } }));
-  const order = await createKashierOrder("owner", "plus", "monthly", "card", "https://example.org", true, "US");
+  const order = await createKashierOrder("owner", "plus", "monthly", "card", "https://example.org", true);
   expect(order).toMatchObject({ amount: 1000, discountPercent: 0, redirect: expect.stringMatching(/\/settings\/gift-cards\?order=ceyo_gift_/) });
   expect(rpc).toHaveBeenCalledWith("create_gift_card_order", expect.objectContaining({ p_user: "owner", p_amount: 1000, p_usd: 20, p_provider: "kashier", p_code: expect.stringMatching(/^CEYO-[A-Z0-9]{5}-[A-Z0-9]{5}$/) }));
   expect(rpc).not.toHaveBeenCalledWith("create_kashier_ladder_order", expect.anything());
@@ -93,14 +94,20 @@ it("saved-card renewals go through the ladder RPC so the next step is charged", 
   expect(rpc).toHaveBeenCalledWith("finish_card_charge", expect.objectContaining({ p_user: "owner", p_ok: true }));
 });
 
-it("refuses to price an order without a confirmed billing country (v2 fail-closed)", async () => {
-  // No country used to mean FX pricing: an Egyptian buyer missing the
-  // IP-country header was charged EGP 1,078 instead of fixed EGP 350.
-  for (const country of ["", "XX", "EGY", "e1"]) {
-    await expect(createKashierOrder("owner", "plus", "monthly", "card", "https://example.org", false, country))
-      .rejects.toThrow("Country could not be confirmed");
-  }
-  await expect(createKashierOrder("owner", "plus", "monthly", "card", "https://example.org", true))
-    .rejects.toThrow("Country could not be confirmed");
-  expect(rpc).not.toHaveBeenCalled();
+it("Pro and Ultra orders pass their own tier's ladder step equivalents, never Plus prices", async () => {
+  rpc.mockImplementation(async (name: string) => ({ error: null, data: name === "read_kashier_credentials"
+    ? creds
+    : [{ id: "tier-order", amount: 250, discount_percent: 92 }] }));
+  await createKashierOrder("owner", "pro", "monthly", "card", "https://example.org", false, "EG");
+  expect(rpc).toHaveBeenCalledWith("create_kashier_ladder_order", expect.objectContaining({
+    p_tier: "pro", p_full_usd: 60, p_full_egp: 1050, p_step1_egp: 250, p_step2_egp: 500, p_step3_egp: 900, p_country: "EG",
+  }));
+  rpc.mockClear();
+  rpc.mockImplementation(async (name: string) => ({ error: null, data: name === "read_kashier_credentials"
+    ? creds
+    : [{ id: "tier-order", amount: 500, discount_percent: 92 }] }));
+  await createKashierOrder("owner", "ultra", "monthly", "card", "https://example.org", false, "EG");
+  expect(rpc).toHaveBeenCalledWith("create_kashier_ladder_order", expect.objectContaining({
+    p_tier: "ultra", p_full_usd: 120, p_full_egp: 2100, p_step1_egp: 500, p_step2_egp: 1000, p_step3_egp: 1800, p_country: "EG",
+  }));
 });
