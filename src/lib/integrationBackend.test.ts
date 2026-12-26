@@ -127,6 +127,18 @@ describe("canonical identity + search (Dec 19 audit)", () => {
     expect(catalog.filter((i) => i.name === "Vercel")).toHaveLength(1);
     expect(catalog[0].app).toBe("vercel_token_auth");
   });
+  it("dedupes live brand variants that share a display name", async () => {
+    toolkitsFn.mockResolvedValueOnce({ toolkits: [
+      { slug: "slack", name: "Slack", description: "", categories: [], authType: "managed" },
+      { slug: "slack_v2", name: "Slack", description: "", categories: [], authType: "managed" },
+      { slug: "zoom_admin", name: "Zoom", description: "", categories: [], authType: "oauth_app" },
+      { slug: "zoom", name: "Zoom", description: "", categories: [], authType: "managed" },
+    ] });
+    const catalog = await loadToolkitCatalog([]);
+    expect(catalog.filter((i) => i.name === "Slack")).toHaveLength(1);
+    expect(catalog.filter((i) => i.name === "Zoom")).toHaveLength(1);
+    expect(catalog.find((i) => i.name === "Zoom")?.app).toBe("zoom");
+  });
   it("search matches reordered words and categories", () => {
     const sheets = { ...gmail, id: "googlesheets", name: "Google Sheets", app: "googlesheets", description: "Spreadsheets", categories: ["productivity"] } as Integration;
     expect(integrationMatchesQuery(sheets, "sheets google")).toBe(true);

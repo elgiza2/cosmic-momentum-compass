@@ -610,3 +610,9 @@ html:root .agent-hub.ceyo-page.ceyo-memory-space .st-memory-list .ceyo-row-label
   font-size: 15px; font-weight: 400; line-height: 1.65;
 }
 html:root .agent-hub.ceyo-page.ceyo-memory-space .st-empty { padding: 36px 24px; text-align: center; font-size: 15px; }
+
+/* Fixed bottom search (Vault, time zones) must never cover the last rows or
+   form fields: the subpage scroll area clears the 44px bar + its 16px offset,
+   and focused fields scroll clear of it too. */
+html:root .agent-hub.ceyo-page.ceyo-settings:not(.ceyo-settings-main):has(.ceyo-bottom-search) .ceyo-scroll { padding-bottom: calc(env(safe-area-inset-bottom) + 92px); scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 92px); }
+html:root .agent-hub.ceyo-page .ceyo-scroll { scroll-padding-bottom: 24px; }

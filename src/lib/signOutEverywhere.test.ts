@@ -34,7 +34,7 @@ describe("signOutEverywhere", () => {
       "sb-proj-auth-token", "supabase.auth.token", "megsy_last_user_id",
       "megsy_cache_user-1:chats", "megsy_conv_cache_x", "ceyo_my_profile_v1",
       "megsy:active-account", "ceyo_pp_cache_v1:user-1:t1", "ceyo:page-state:v1:user-1:/",
-      "megsy:pagesnap:v1:/", "ceyo-native-google", "ceyo_ref", "ceyo_anon_id",
+      "megsy:pagesnap:v1:/", "ceyo-native-google", "ceyo_ref", "ceyo_anon_id", "ceyoPreviewV20",
     ]) localStorage.setItem(key, "x");
     localStorage.setItem("ceyo_language", "ar-eg");
     localStorage.setItem("theme", "dark");

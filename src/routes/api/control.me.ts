@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PLAN_PRICES } from "@/lib/payments/plans";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Untyped owner-scoped client, same as usage.server's entitlement reads:
@@ -98,7 +99,7 @@ async function handle(request: Request) {
     trialActive: usage.trialActive,
     trialEndsAt: usage.trialEndsAt,
     usagePercent,
-    pricing: { plus: 20, pro: 60, ultra: 120 },
+    pricing: { plus: PLAN_PRICES.plus.monthly, pro: PLAN_PRICES.pro.monthly, ultra: PLAN_PRICES.ultra.monthly },
     app: { package: "si.ceyo.control", minAndroid: 12 },
   }, { headers: noStore });
 }

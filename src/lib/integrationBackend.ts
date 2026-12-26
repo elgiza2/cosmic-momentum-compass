@@ -47,13 +47,21 @@ export async function loadToolkitCatalog(staticCatalog: Integration[]): Promise<
   // connecting one never marked the other connected). Prefer the row that
   // connects without the user's own developer app, then the plain slug.
   const rank = (i: Integration) => (i.authType === "oauth_app" ? 2 : 0) + (i.app.endsWith("_mcp") ? 1 : 0);
+  // Brand variants also arrive under unrelated slugs with the same display
+  // name (slack_v2, zoom_admin…), so identity is canonical slug OR brand
+  // name — otherwise the directory shows the same app twice and any count
+  // derived from it is wrong.
+  const brandKey = (i: Integration) => `name:${i.name.trim().toLowerCase().replace(/\s+/g, " ")}`;
   const deduped = new Map<string, Integration>();
   for (const row of mapped) {
-    const key = canonicalAppSlug(row.app);
-    const prev = deduped.get(key);
-    if (!prev || rank(row) < rank(prev)) deduped.set(key, row);
+    const keys = [canonicalAppSlug(row.app), brandKey(row)];
+    const prev = keys.map((k) => deduped.get(k)).find(Boolean);
+    if (!prev || rank(row) < rank(prev)) {
+      if (prev) for (const [k, v] of deduped) if (v === prev) deduped.delete(k);
+      for (const k of keys) deduped.set(k, row);
+    }
   }
-  const rows = [...deduped.values()];
+  const rows = [...new Set(deduped.values())];
   // Vercel must always be listed/searchable even if the live catalog only
   // returns it under a variant slug or drops it between pages.
   if (!rows.some((r) => /vercel/i.test(`${r.id} ${r.name}`))) {

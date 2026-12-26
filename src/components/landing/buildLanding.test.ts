@@ -39,6 +39,12 @@ describe("buildLandingHtml", () => {
     expect(html).toContain("ابدأ مع Ceyo");
     expect(html).toContain("fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic");
   });
+  it("fixed header never covers anchored sections on mobile", () => {
+    const html = buildLandingHtml({ lang: "en", appLink });
+    expect(html).toContain("html{scroll-padding-top:76px}");
+    expect(html).toContain("section[id]{scroll-margin-top:76px}");
+    for (const price of ["$22", "$72", "$144"]) expect(html).not.toContain(price);
+  });
   it("includes all three plan prices", () => {
     const html = buildLandingHtml({ lang: "en", appLink });
     expect(html).toContain("$20");

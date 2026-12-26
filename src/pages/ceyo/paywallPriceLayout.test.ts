@@ -15,6 +15,12 @@ describe("paywall price layout", () => {
     expect(css).toContain(".ceyo-paywall .paywall-price-per{white-space:nowrap}");
   });
 
+  it("shows the per-tier intro ladder and the regular price from month four", () => {
+    expect(settings).toContain('className="paywall-fine paywall-ladder"');
+    expect(settings).toContain("intro: $${ladderUsd[0]} month 1, $${ladderUsd[1]} month 2, $${ladderUsd[2]} month 3, then ${regularMonthly}${per} from month 4");
+    expect(settings).toContain("introLadderUsd(p.id)");
+  });
+
   it("keeps the usage pill in flow and the discount badge readable", () => {
     expect(css).toContain(".ceyo-paywall .paywall-card-head .paywall-usage{flex:none");
     expect(css).toContain(".ceyo-paywall .paywall-discount{");

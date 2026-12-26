@@ -2,6 +2,7 @@
 // Clearbit returns the real, color-accurate logo for nearly every public company.
 
 import { generatedIntegrations } from "./integrationsCatalog.generated";
+import { canonicalAppSlug } from "./ceyo/toolkitSlug";
 
 export type IntegrationType = "oauth" | "notification" | "service" | "pipedream";
 
@@ -1102,23 +1103,31 @@ export const curatedIntegrations: Integration[] = [
 
 // The long tail (1000 of the most widely used business apps) is generated from
 // the public Pipedream component registry, so each entry already has ready-made
-// actions and triggers behind the same connect flow.
+// actions and triggers behind the same connect flow. One row per brand: the
+// registry also lists variants of curated apps under other slugs (slack_v2,
+// zoom_admin, telegram_bot_api, vercel variants…), which rendered as duplicate
+// Slack/Zoom/Telegram/Vercel rows and inflated the catalogue count. Dedupe by
+// canonical slug AND brand name, curated row first.
+const brandKey = (item: Integration) => item.name.trim().toLowerCase().replace(/\s+/g, " ");
 const seen = new Set<string>();
-for (const item of curatedIntegrations) {
+const remember = (item: Integration) => {
   seen.add(item.app);
-  if (item.pipedreamSlug) seen.add(item.pipedreamSlug);
+  seen.add(canonicalAppSlug(item.app));
+  if (item.pipedreamSlug) { seen.add(item.pipedreamSlug); seen.add(canonicalAppSlug(item.pipedreamSlug)); }
   seen.add(item.id);
-}
+  seen.add(`name:${brandKey(item)}`);
+};
+for (const item of curatedIntegrations) remember(item);
 
 export const integrations: Integration[] = [
   ...curatedIntegrations,
   ...generatedIntegrations.filter((item) => {
-    if (seen.has(item.app) || seen.has(item.id) || (item.pipedreamSlug && seen.has(item.pipedreamSlug))) {
+    if (seen.has(item.app) || seen.has(canonicalAppSlug(item.app)) || seen.has(item.id)
+      || (item.pipedreamSlug && (seen.has(item.pipedreamSlug) || seen.has(canonicalAppSlug(item.pipedreamSlug))))
+      || seen.has(`name:${brandKey(item)}`)) {
       return false;
     }
-    seen.add(item.app);
-    seen.add(item.id);
-    if (item.pipedreamSlug) seen.add(item.pipedreamSlug);
+    remember(item);
     return true;
   }),
 ];

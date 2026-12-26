@@ -46,6 +46,7 @@ export type MediaModelInfo = {
 export type SessionInfo = {
   id: string;
   agentId: string;
+  groupId?: string;
   title: string;
   status: string;
   createdAt: string;
@@ -97,7 +98,7 @@ function toAgent(b: any, primary: string | null): AgentInfo {
   const color = COLORS.includes(b.look?.color) ? b.look.color : "aurora";
   return { id: b.id, name: b.name, description: b.description || "", color, prompt: b.instructions || "", isDefault: b.id === primary, createdAt: b.created_at, voiceSettings: b.look?.voiceSettings, look: b.look?.shape ? { shape: b.look.shape, hex: b.look.hex } : undefined };
 }
-const toSession = (c: any): SessionInfo => ({ id: c.id, agentId: c.bot_id || "", title: c.title || "Ceyo", status: running.has(c.id) ? "running" : "idle", createdAt: c.created_at, updatedAt: c.updated_at || c.created_at });
+const toSession = (c: any): SessionInfo => ({ id: c.id, agentId: c.bot_id || "", groupId: c.group_id || undefined, title: c.title || "Ceyo", status: running.has(c.id) ? "running" : "idle", createdAt: c.created_at, updatedAt: c.updated_at || c.created_at });
 
 /* Live replies: one in-flight request per conversation, with buffered events for late subscribers. */
 type Live = { ctl: AbortController; events: RawEvent[]; subs: Set<(e: RawEvent) => void> };

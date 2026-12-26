@@ -26,10 +26,14 @@ const hasSeenFirstOpen = () => {
  *  old WelcomeGate used. */
 const hasCachedSession = () => {
   try {
+    // OAuth/magic-link return in flight: wait for the exchange instead of
+    // deciding "guest" and redirecting to signup without the hash tokens.
+    if (/access_token=|refresh_token=/.test(window.location.hash)) return true;
+    if (new URLSearchParams(window.location.search).has("code")) return true;
     if (localStorage.getItem("megsy_last_user_id")) return true;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k?.startsWith("sb-") && k.endsWith("-auth-token") && localStorage.getItem(k)) return true;
+      if (k && /^sb-.*-auth-token(\.\d+)?$/.test(k) && localStorage.getItem(k)) return true;
     }
   } catch { /* storage unavailable */ }
   return false;
@@ -88,7 +92,7 @@ export function FirstOpenGate() {
 
   if (!show) return null;
   const signupPath = signupPathFromSearch(window.location.search);
-  const bridge = `<script>addEventListener("message",function(e){if(e.data!=="ceyo-signup")return;try{localStorage.setItem(${JSON.stringify(FIRST_OPEN_SEEN_KEY)},"1");localStorage.setItem("ceyo.welcome.v1","1");localStorage.setItem("megsy_seen_welcome_v2","1")}catch(err){}window.top.location.assign(${JSON.stringify(signupPath)});});</script>`;
+  const bridge = `<script>addEventListener("message",function(e){if(e.origin!==location.origin&&e.origin!=="null")return;if(e.data!=="ceyo-signup")return;try{localStorage.setItem(${JSON.stringify(FIRST_OPEN_SEEN_KEY)},"1");localStorage.setItem("ceyo.welcome.v1","1");localStorage.setItem("megsy_seen_welcome_v2","1")}catch(err){}window.top.location.assign(${JSON.stringify(signupPath)});});</script>`;
   const html = fullPreviewHtml.includes("</body>")
     ? fullPreviewHtml.replace("</body>", `${bridge}</body>`)
     : fullPreviewHtml + bridge;

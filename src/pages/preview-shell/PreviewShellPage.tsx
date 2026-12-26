@@ -16,7 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 type ShellBot = {
   id: string; name: string; shape: string; color: string; primary?: boolean;
   time: string; preview: string; unread: number; state: string; group?: boolean;
-  members?: string[]; description?: string; prompt?: string;
+  members?: string[]; description?: string; prompt?: string; agentColor?: string;
   persona?: string; instructions?: string;
 };
 
@@ -39,6 +39,42 @@ export function routineSchedule(when: string, now = new Date()): { intervalHours
   return { intervalHours: 24, nextRunAt: at(/6:00\s*PM/i.test(when) ? 18 : 9).toISOString() };
 }
 
+/** Preview hex -> real AgentColor family (nearest hue; exact signup hexes
+ *  alone missed the preview palette: #9159fe, #00bca6, #ff9800, #1484ff). */
+export function agentColorForPreviewHex(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return "aurora";
+  const n = parseInt(m[1], 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (max - min < 24) return "mono";
+  let h = max === r ? ((g - b) / (max - min)) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 15 || h >= 345) return "ember";
+  if (h < 45) return "ember";
+  if (h < 70) return "sun";
+  if (h < 185) return "mint";
+  if (h < 255) return "ocean";
+  if (h < 320) return "aurora";
+  return "rose";
+}
+/** Real thread messages for the preview chat. `ts` is the persisted
+ *  message time (events carry `at`): dropping it made the preview invent
+ *  dates (its thread() wrapper back-dates ts-less messages by days). */
+export function shellMessagesFromEvents(events: Array<Record<string, unknown>>): Array<{ id: string; from: string; text: string; ts?: number }> {
+  return events.flatMap((e) => {
+    const ts = typeof e.at === "string" && Number.isFinite(Date.parse(e.at)) ? Date.parse(e.at) : undefined;
+    if (e.type === "user.message") {
+      const text = ((e.content as Array<{ text?: string }>) || []).map((c) => c.text || "").join("");
+      return text ? [{ id: String(e.id), from: "user", text, ...(ts ? { ts } : {}) }] : [];
+    }
+    if (e.type === "agent.message") {
+      const text = ((e.parts as Array<{ type?: string; text?: string }>) || [])
+        .filter((x) => x.type === "text").map((x) => x.text || "").join("");
+      return text ? [{ id: String(e.id), from: "bot", text, ...(ts ? { ts } : {}) }] : [];
+    }
+    return [];
+  });
+}
 const SHAPES = ["circle", "cloud", "square", "spark", "flower", "heart", "puff", "drop", "pill", "triangle", "pebble", "star", "hex", "snow"];
 const relTime = (iso?: string) => {
   if (!iso) return "";
@@ -57,50 +93,101 @@ const relTime = (iso?: string) => {
  *  auto-top-up preference, computer reset/erase, devices and usage are
  *  wired to real backends; SMS/RCS, bot email and credit charging have
  *  no provider yet and say so instead of simulating. */
-export function previewBridge(initialScreen: string, topInset = 0): string {
+export function previewBridge(initialScreen: string, topInset = 0, bottomInset = 0, initialParams: Record<string, string> = {}): string {
   return `<script>(function(){
-var INITIAL=${JSON.stringify(initialScreen)};var TOP_INSET=${Math.max(0,Math.round(topInset))};
+var INITIAL=${JSON.stringify(initialScreen)};var TOP_INSET=${Math.max(0,Math.round(topInset))};var BOTTOM_INSET=${Math.max(0,Math.round(bottomInset))};var INITIAL_PARAMS=${JSON.stringify(initialParams)};
 var app=null,ready=false,pending=null;
+// The file seeds mock bots/chats and paints them before the bridge wires
+// real data in: keep it invisible until wire() has replaced that state.
+try{['signup','onboarding'].forEach(function(id){var el=document.getElementById(id);if(el)el.style.visibility='hidden'})}catch(e){}
 function post(m){try{parent.postMessage(Object.assign({ceyoShell:true},m),/^https?:$/.test(location.protocol)?location.origin:'*')}catch(e){}}
 function ev(code){try{return app.eval(code)}catch(e){return undefined}}
 function applyData(d){
   if(!app||!d)return;
+  // Local work (drafts/threads/pins/prefs in ceyoPreviewV20) is owner-bound:
+  // a different account on this device must never inherit it. Legacy state
+  // has no owner stamp (the old bridge wiped storage every mount, so none
+  // of it is real persisted work) and is reset once, then stamped.
+  if(d.ownerId){try{var owner=ev('S.__ceyoOwner||""');if(owner!==d.ownerId)ev('S.drafts={};S.threads={};S.quotes={};S.attachments={};S.pinned={};S.hidden={};S.muted={};S.reactions={};S.msgPins={};S.sections=[];S.libStar={}');ev('S.__ceyoOwner='+JSON.stringify(d.ownerId))}catch(e){}}
   ev('S.bots='+JSON.stringify(d.bots||[]));
   ev('S.routines='+JSON.stringify(d.routines||[]));
   ev('S.connected='+JSON.stringify(d.connected||{}));
   ev('S.library='+JSON.stringify(d.library||{}));
   ev('S.approval=null;S.giftCards=[];S.earn='+JSON.stringify(d.earn||{earned:0,signups:0,paid:0})+';S.usage='+JSON.stringify(d.usage||{plan:'free',pct:0,voiceMinutes:0})+';S.plan='+JSON.stringify((d.usage&&d.usage.plan)||'free')+';S.subPlan='+JSON.stringify(d.usage&&d.usage.plan?d.usage.plan.charAt(0).toUpperCase()+d.usage.plan.slice(1):'Free')+';S.phoneLinked='+JSON.stringify(!!(d.texting&&d.texting.linked))+';S.botEmail=""');
-  if(d.passkeys)ev('S.passkeys='+JSON.stringify(d.passkeys));
-  if(d.texting)ev('S.texting='+JSON.stringify(d.texting));
-  if(d.autoReview)ev('S.autoReview='+JSON.stringify(d.autoReview));
-  if(d.permRules)ev('S.permRules='+JSON.stringify(d.permRules));
-  if(d.autoTopup!==undefined)ev('S.autoTopup='+JSON.stringify(!!d.autoTopup)+';S.autoTopupAmt='+JSON.stringify(d.autoTopupAmt||'$10'));
-  if(d.computerResetAt)ev('S.computerResetAt='+JSON.stringify(d.computerResetAt));
+  // Unconditional: when a parent read fails the field is absent, and the
+  // preview's seeded value (mock passkeys, phone, rules, reset date)
+  // must not survive as if it were the user's.
+  ev('S.passkeys='+JSON.stringify(d.passkeys||[]));
+  ev('S.texting='+JSON.stringify(d.texting||{linked:false,phone:'',email:''}));
+  ev('S.autoReview='+JSON.stringify(d.autoReview||'on'));
+  ev('S.permRules='+JSON.stringify(d.permRules||{alwaysAsk:[],allow:[]}));
+  ev('S.autoTopup='+JSON.stringify(!!d.autoTopup)+';S.autoTopupAmt='+JSON.stringify(d.autoTopupAmt||'$10'));
+  ev('S.computerResetAt='+JSON.stringify(d.computerResetAt||''));
+  // Usage card reads S.usagePct (seeded 75), not S.usage: feed it the real
+  // pct. Referral code is the real one or empty — never the generated
+  // CEYO-XXXXXX the file invents. connectCount mirrors real connections.
+  ev('S.usagePct='+JSON.stringify(Math.min(100,Math.max(0,Math.round((d.usage&&d.usage.pct)||0)))));
+  app.__realRefCode=(d.earn&&d.earn.code)||'';ev('S.refCode='+JSON.stringify(app.__realRefCode||null));
+  ev('S.connectCount='+Object.keys(d.connected||{}).filter(function(k){return d.connected[k]}).length);
   app.__realUsage=d.usage||{plan:'free',pct:0};ev('S.vaultItems='+JSON.stringify(d.vaultItems||[]));ev('S.devices='+JSON.stringify(d.devices||[]));ev('S.memories='+JSON.stringify(d.memories||[]));ev('S.customSkills='+JSON.stringify(d.customSkills||{}));if(d.threads)ev('S.threads='+JSON.stringify(d.threads));
   if(d.initials){try{
     var doc=app.document;
     var fix=function(){doc.querySelectorAll('.hw').forEach(function(el){if(el.textContent.trim()==='HW')el.textContent=d.initials})};
     fix();new MutationObserver(fix).observe(doc.body,{childList:true,subtree:true});
   }catch(e){}}
-  ev('save();render()');fixReal();
+  if(!app.__ceyoInitialApplied){app.__ceyoInitialApplied=true;if(INITIAL&&INITIAL!=='home'){var pid=INITIAL_PARAMS.id||(S0primary());ev('stack=[{screen:"home",params:{}},{screen:'+JSON.stringify(INITIAL)+',params:Object.assign({},'+JSON.stringify(INITIAL_PARAMS)+',{id:'+JSON.stringify(pid)+'})}];render()')}}
+ev('save();render()');fixReal();
 }
-function fixReal(){try{if(!app)return;var u=app.__realUsage||{pct:0};{var pct=Math.min(100,Math.max(0,Math.round(u.pct||0)));app.document.querySelectorAll('*').forEach(function(el){if(el.children.length===0&&/77% of this week|75% of this week/.test(el.textContent))el.textContent=el.textContent.replace(/7[57]%/,pct+'%')});app.document.querySelectorAll('div[style*="width:77%"]').forEach(function(el){el.style.width=pct+'%'})}}catch(e){}}
+function S0primary(){try{var bs=ev('S.bots')||[];var pr=bs.filter(function(b){return b.primary})[0]||bs[0];return pr?pr.id:undefined}catch(e){return undefined}}
+function fixReal(){try{if(!app)return;app.document.querySelectorAll('.cTitle,.cSub,.subText,.usagePinned span,.card span').forEach(function(el){if(el.children.length)return;var t=el.textContent;var n=t.replace(/of this week/g,'of today').replace(/Weekly usage/g,"Today's usage").replace(/الأسبوع ده/g,'النهاردة');if(n!==t)el.textContent=n})}catch(e){}}
 function applyThread(t){
   if(!app||!t)return;
-  ev('S.threads['+JSON.stringify(t.botId)+']='+JSON.stringify(t.messages||[]));
-  ev('save();if(cur().screen==="chat"&&cur().params.id==='+JSON.stringify(t.botId)+'){render();scrollChat()}');
+  // Keep optimistic user bubbles the server list does not contain yet
+  // (send in flight / just saved): replacing the thread wholesale made
+  // sent messages vanish until a later refresh. Deduped by text once the
+  // persisted copy arrives under its real id.
+  var incoming=t.messages||[];var local=[];
+  try{local=(ev('S.threads['+JSON.stringify(t.botId)+']')||[]).filter(function(m){return m&&m.from==='user'&&/^m\d+$/.test(String(m.id))&&!incoming.some(function(x){return x.from==='user'&&x.text===m.text})})}catch(e){}
+  ev('S.threads['+JSON.stringify(t.botId)+']='+JSON.stringify(incoming.concat(local)));
+  ev('save();if(cur().screen==="chat"&&cur().params.id==='+JSON.stringify(t.botId)+'){render();scrollChat()}');fixReal();
 }
 function wire(){
   if(!app||app.__ceyoWired)return;
+  // Wait until the inner app document has finished parsing: S exists from
+  // its first script block, but later blocks re-assign sendMsg (canned
+  // botReply/reply26 answers), createGroup, nav, scrComputer (fake live
+  // desktop) etc. Wiring early let those overwrites win.
+  try{ if(!app.document||app.document.readyState==='loading')return; }catch(e){return}
   try{ if(typeof app.eval('S')!=='object')return; }catch(e){return}
-  app.__ceyoWired=true;try{app.localStorage.clear()}catch(e){} ev('S.bots=[];S.threads={};S.routines=[];S.earn={earned:0,signups:0,paid:0};S.plan="free";S.subPlan="Free";S.usage={plan:"free",pct:0};S.devices=[];S.vaultItems=[];S.passkeys=[];S.phoneLinked=false;S.botEmail="";S.connected={};S.library={};S.memories=[];S.customSkills={};S.giftCards=[];render()');var st=app.document.createElement('style');st.textContent=':root{--ceyo-top:'+TOP_INSET+'px}.topbar,.pageHead,.pageHeadLeft,.chatHead{padding-top:calc(14px + var(--ceyo-top))!important}.voiceWrap{padding-top:var(--ceyo-top)}.voiceWrap>button.circle{top:calc(14px + var(--ceyo-top))!important}.drawer{padding-top:var(--ceyo-top)}*{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important}input,textarea{user-select:text!important;-webkit-user-select:text!important}.msg,.bubble,.botMsg{font-size:15px!important;line-height:1.45!important;max-width:82%!important;padding:9px 12px!important}.msg p,.bubble p{font-size:15px!important;margin:0!important}svg,.blob,[class*=blob],[class*=avatar]{animation:ceyoAlive 2.6s ease-in-out infinite;transform-origin:center}@keyframes ceyoAlive{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.03)}}';app.document.head.appendChild(st);app.document.addEventListener('copy',function(e){if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},true);app.document.addEventListener('contextmenu',function(e){if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},true);
+  app.__ceyoWired=true;
+  // NEVER clear() localStorage here: the nested srcDoc frame shares the
+  // app origin's storage, so clearing wiped the Supabase session token
+  // (signed out on every reload), megsy_seen_welcome_v3 (welcome/onboarding
+  // loop) and ceyoPreviewV20 itself (drafts/work lost). Reset only the
+  // server-owned/mock fields below; local work and device prefs in S
+  // (drafts, threads, pins, theme, lang) persist, owner-checked in applyData.
+  ev('S.bots=[];S.routines=[];S.earn={earned:0,signups:0,paid:0};S.plan="free";S.subPlan="Free";S.usage={plan:"free",pct:0};S.devices=[];S.vaultItems=[];S.passkeys=[];S.phoneLinked=false;S.botEmail="";S.connected={};S.library={};S.memories=[];S.customSkills={};S.giftCards=[];S.connectCount=0;S.secretSaved=false;S.choice=null;S.appAccounts={};S.authEmail="";S.invitesLeft=0;S.usagePct=0;S.refCode=null;S.toolPerm={};S.androidPerms={};S.appSetup={};S.extraAccounts=[];S.importedMemory=0;S.importDraft="";S.payoutDest="";S.payoutMethod="";S.period="monthly";S.dataSharing=null;S.permissionRules=null;S.skillsByBot={};S.signupApps=[];S.signupConnected=[];S.signupAnnounced=false;S.voiceActive=null;S.texting={linked:false,phone:"",email:""};S.autoReview="on";S.permRules={alwaysAsk:[],allow:[]};S.autoTopup=false;S.computerResetAt="";render()');
+  try{var su=document.getElementById('signup');if(su)su.style.visibility='visible'}catch(e){}
+  // thread(): the file's version seeds a fake greeting/conversation for
+  // any bot without a loaded thread and its wrapper invents timestamps
+  // for ts-less messages (last=today, then yesterday, then days ago).
+  // Real threads only: empty until the parent posts the persisted one.
+  ev('thread=function(id){if(!S.threads[id])S.threads[id]=[];return S.threads[id]}');
+  // Canned-answer generators and other mock mutations: unreachable even
+  // if some control still calls them directly.
+  ev('try{botReply=function(){return{text:"",rtl:false}}}catch(e){}try{reply26=function(){return{text:"",rtl:false}}}catch(e){}');
+  app.buildTemplateInChat=function(){ev('toast("Sharing a Bot template is not available yet")')};
+  app.refCode=function(){return app.__realRefCode||''};
+  app.refLink=function(){return app.__realRefCode?location.origin+'/auth?mode=signup&ref='+app.__realRefCode:''};
+  ev('try{nextSunday=function(){return (typeof isAr==="function"&&isAr())?"بكرة":"tomorrow"}}catch(e){}');var st=app.document.createElement('style');var copyRestricted=(location.hostname==='app.ceyo.si'&&window.innerWidth<=860);st.textContent=':root{--ceyo-top:'+TOP_INSET+'px;--ceyo-bottom:'+BOTTOM_INSET+'px}.bottomBar{padding-bottom:calc(14px + var(--ceyo-bottom))!important}.composerWrap{padding-bottom:calc(12px + var(--ceyo-bottom))!important}.topbar,.pageHead,.pageHeadLeft,.chatHead{padding-top:calc(14px + var(--ceyo-top))!important}.voiceWrap{padding-top:var(--ceyo-top)}.voiceWrap>button.circle{top:calc(14px + var(--ceyo-top))!important}.drawer{padding-top:var(--ceyo-top)}'+(copyRestricted?'*{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important}input,textarea,[contenteditable]{user-select:text!important;-webkit-user-select:text!important}':'')+'.msg,.bubble,.botMsg{font-size:15px!important;line-height:1.45!important;max-width:82%!important;padding:9px 12px!important}.msg p,.bubble p{font-size:15px!important;margin:0!important}svg,.blob,[class*=blob],[class*=avatar]{animation:ceyoAlive 2.6s ease-in-out infinite;transform-origin:center}@keyframes ceyoAlive{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.03)}}';app.document.head.appendChild(st);if(copyRestricted){var editable=function(e){return e.target&&e.target.closest&&e.target.closest('input,textarea,[contenteditable]')};app.document.addEventListener('copy',function(e){if(!editable(e))e.preventDefault()},true);app.document.addEventListener('contextmenu',function(e){if(!editable(e))e.preventDefault()},true)}
   // Real send: keep the file's own optimistic bubble, parent runs the
   // real conversation + /api/ceyo-chat turn and posts the thread back.
   app.sendMsg=function(id){
     var text=String(ev('(S.drafts['+JSON.stringify(id)+']||"")')||'').trim();
     if(!text){var el=app.document.querySelector('#composerInput');text=el?el.value.trim():''}
     if(!text)return;
-    ev('S.drafts['+JSON.stringify(id)+']="";thread('+JSON.stringify(id)+').push({id:"m"+Date.now(),from:"user",text:'+JSON.stringify(text)+'});chatForceBottom=true;save();render();scrollChat()');
+    ev('S.drafts['+JSON.stringify(id)+']="";thread('+JSON.stringify(id)+').push({id:"m"+Date.now(),from:"user",text:'+JSON.stringify(text)+',ts:Date.now()});chatForceBottom=true;save();render();scrollChat()');
+    try{var slot=app.document.querySelector('#typingSlot');if(slot)slot.innerHTML='<div class="msg bot typing"><i></i><i></i><i></i></div>';ev('scrollChat()')}catch(e){}
     var q=ev('(S.quotes||{})['+JSON.stringify(id)+']||""');var at=app.__realAttach||[];app.__realAttach=[];ev('if(S.quotes)delete S.quotes['+JSON.stringify(id)+'];if(S.attachments)delete S.attachments['+JSON.stringify(id)+']');post({action:'send',botId:id,text:(q?'> '+q+'\\n\\n':'')+text,images:at.filter(function(a){return a.data&&a.data.indexOf('data:image')===0}).map(function(a){return a.data}),files:at.filter(function(a){return !(a.data&&a.data.indexOf('data:image')===0)})});
   };
   var origOpen=app.openBot;
@@ -133,9 +220,51 @@ function wire(){
     if(screen==='voice'&&params&&params.id)post({action:'voice',botId:params.id});
     if(screen==='search')post({action:'searchReady'});
     if(screen==='library'&&params&&params.id)post({action:'library',botId:params.id});
-    if(screen==='skills'&&params&&params.id)post({action:'skills',botId:params.id});if(['routines','earn','usage','vault','devices','deviceDetail','permissions','computer','connect','search','passkeys','texting','autoTopup','manageUsage'].indexOf(screen)>=0)post({action:'refresh'});
+    if(screen==='skills'&&params&&params.id)post({action:'skills',botId:params.id});
+    if(screen==='computer'&&params&&params.id){app.__realComputer={status:'checking',botId:params.id};post({action:'computer',botId:params.id})}
+    if(['routines','earn','usage','vault','devices','deviceDetail','permissions','connect','search','passkeys','texting','autoTopup','manageUsage'].indexOf(screen)>=0)post({action:'refresh'});
   };
   app.endVoice=function(id){post({action:'voiceEnd',botId:id});ev('back()')};
+  // --- Bot computer: honest screen over the real browser session ---
+  // The file's scrComputer flips starting->live on a 1.6s timer and
+  // draws a fake desktop with a fake Take-control toggle. Replace it:
+  // only a verified live session (parent-checked) shows a screen, and
+  // that screen is the real live view iframe.
+  function escHtml(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function computerScreen(p){
+    var b={};try{b=ev('bot('+JSON.stringify(p&&p.id)+')')||{}}catch(e){}
+    var st=app.__realComputer||{status:'checking'};
+    if(st.botId&&p&&st.botId!==p.id)st={status:'checking'};
+    var center='';
+    if(st.status==='live'&&st.liveUrl&&st.liveUrl.indexOf('https://')===0){
+      center='<iframe title="Bot computer live view" src="'+escHtml(st.liveUrl)+'" style="width:100%;height:62dvh;border:0;border-radius:14px;background:#111"></iframe>'
+        +'<div class="compNote">Live screen — tap inside it to take control for passwords, 2FA and CAPTCHAs.'
+        +(st.expiresAt?' Session ends '+escHtml(new Date(st.expiresAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))+'.':'')+'</div>';
+    }else if(st.status==='live'){
+      center='<div style="font-size:17px">Your Bot\\'s browser is running</div><div class="compNote">A live view is not available for this session. Your Bot keeps working; approvals still appear in chat.</div>'
+        +'<button class="compRetry" onclick="compRetry()">Check again</button>';
+    }else if(st.status==='idle'){
+      center='<div style="font-size:17px">No computer session is running</div><div class="compNote">It starts when your Bot uses its browser during a task — then the real live screen appears here.</div>'
+        +'<button class="compRetry" onclick="compRetry()">Check again</button>';
+    }else if(st.status==='unavailable'){
+      center='<div style="font-size:17px">Computer status is unavailable</div><div class="compNote">We could not verify the session just now. Nothing is shown rather than a simulated screen.</div>'
+        +'<button class="compRetry" onclick="compRetry()">Try again</button>';
+    }else{
+      center='<div class="spinner" style="margin:0 auto 18px"></div><div style="font-size:17px">Checking your Bot\\'s computer…</div>';
+    }
+    return '<div class="computer"><div class="compHead"><button class="darkCircle" aria-label="Back" onclick="back()"><svg width="11" height="18" viewBox="0 0 12 20" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M10 2L2 10l8 8"/></svg></button>'
+      +'<span style="flex:1;font-size:17px;font-weight:500">'+escHtml(b.name||'Bot')+'</span></div>'
+      +'<div style="position:absolute;top:16%;left:16px;right:16px;text-align:center" id="compCenter16">'+center+'</div></div>';
+  }
+  app.scrComputer=computerScreen;
+  try{var screens=ev('SCREENS');if(screens){screens.computer=computerScreen;
+    // Bot's-computer settings: "Disk space: Normal" is invented; blank it.
+    var origBotComputer=screens.botComputer;
+    if(typeof origBotComputer==='function')screens.botComputer=function(p){return String(origBotComputer(p)).replace('>Normal<','>—<')};
+  }}catch(e){}
+  app.compRetry=function(){var id=ev('cur().params.id');app.__realComputer={status:'checking',botId:id};ev('render()');post({action:'computer',botId:id})};
+  app.compPreviewState=function(){app.compRetry()};
+  app.compToggleControl=function(){var f=app.document.querySelector('iframe[title="Bot computer live view"]');if(f){f.focus();ev('toast("You are in control — tap inside the live screen")')}else ev('toast("No live screen to control right now")')};
 
   // --- real wiring for every remaining preview control ---
   app.pickAttach=function(id){var inp=app.document.createElement('input');inp.type='file';inp.multiple=true;inp.onchange=function(){app.__realAttach=app.__realAttach||[];Array.prototype.forEach.call(inp.files,function(f){var r=new FileReader();r.onload=function(){app.__realAttach.push({name:f.name,mime:f.type,data:String(r.result)});ev('S.attachments=S.attachments||{};S.attachments['+JSON.stringify(id)+']=(S.attachments['+JSON.stringify(id)+']||[]).concat(['+JSON.stringify(f.name)+']);save();render()')};r.readAsDataURL(f)})};inp.click()};
@@ -218,7 +347,7 @@ function wire(){
     if(scr==='devices'||scr==='deviceDetail'||/signOutDevice|signOutOthers/.test(oc)||/sign out (this|other) device/i.test(t.textContent||''))return;
     e.preventDefault();e.stopPropagation();post({action:'signOut'})
   },true);
-  if(INITIAL&&INITIAL!=='home')ev('stack=[{screen:"home",params:{}},{screen:'+JSON.stringify(INITIAL)+',params:{id:(S.bots.find(function(b){return b.primary})||S.bots[0]||{}).id}}];render()');
+  // Initial screen stack is applied in applyData, once real bots exist.
   ready=true;post({action:'ready'});
   if(pending){applyData(pending);pending=null}
 }
@@ -234,7 +363,6 @@ function openApp(){
   }catch(e){}
 }
 var iv=setInterval(function(){openApp();if(ready)clearInterval(iv)},250);
-setTimeout(function(){clearInterval(iv)},30000);
 addEventListener('message',function(e){
   if(e.source!==parent)return;
   if(/^https?:$/.test(location.protocol)&&e.origin!==location.origin)return;
@@ -243,6 +371,8 @@ addEventListener('message',function(e){
   if(m.kind==='thread')applyThread(m.data);
   if(m.kind==='library'&&app)ev('S.library=Object.assign({},S.library,'+JSON.stringify(m.data||{})+');save();render()');
   if(m.kind==='toast'&&app)ev('toast('+JSON.stringify(String(m.data||''))+')');
+  if(m.kind==='computer'&&app){app.__realComputer=m.data||{status:'unavailable'};ev('if(cur().screen==="computer")render()')}
+  if(m.kind==='draft'&&app&&m.data)ev('S.drafts=S.drafts||{};if(!S.drafts['+JSON.stringify(String(m.data.botId))+'])S.drafts['+JSON.stringify(String(m.data.botId))+']='+JSON.stringify(String(m.data.text||''))+';save();render()');
 });
 })();</script>`;
 }
@@ -269,22 +399,48 @@ const fromB64url = (v: string) => Uint8Array.from(atob(v.replace(/-/g, "+").repl
  *  headers only pad 14px and env(safe-area-inset-top) is 0 inside the
  *  nested srcDoc frame on Android. Measure the real inset in the parent
  *  and pass it into the bridge; native/standalone gets a status-bar floor. */
-export function measureTopInset(): number {
-  if (typeof window === "undefined") return 0;
+export function measureSafeInsets(): { top: number; bottom: number } {
+  if (typeof window === "undefined") return { top: 0, bottom: 0 };
   const probe = document.createElement("div");
-  probe.style.cssText = "position:fixed;top:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden";
+  probe.style.cssText = "position:fixed;top:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden";
   document.body.appendChild(probe);
-  const env = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+  const cs = getComputedStyle(probe);
+  const envTop = parseFloat(cs.paddingTop) || 0;
+  const envBottom = parseFloat(cs.paddingBottom) || 0;
   probe.remove();
   const native = !!(window as any).Capacitor?.isNativePlatform?.() || !!(window as any).MegsyAndroid;
   const standalone = window.matchMedia?.("(display-mode: standalone)").matches || (navigator as any).standalone;
-  return Math.round(Math.max(env, native ? 28 : 0, standalone ? 14 : 0));
+  // env() is 0 inside the nested srcDoc frame on Android, so native gets a
+  // floor on BOTH edges: status bar on top, gesture/home bar at the bottom
+  // (the preview's .bottomBar/.composerWrap env() padding collapses there).
+  return {
+    top: Math.round(Math.max(envTop, native ? 28 : 0, standalone ? 14 : 0)),
+    bottom: Math.round(Math.max(envBottom, native ? 18 : 0, standalone ? 14 : 0)),
+  };
+}
+export function measureTopInset(): number { return measureSafeInsets().top; }
+
+/** Deep-link params the route shell used to drop: app id/slug, library file,
+ *  public username, and /?chat=bot:<id> (the documented chat URL). */
+export function initialParamsFromLocation(pathname: string, search: string): { screen?: string; params: Record<string, string> } {
+  const params: Record<string, string> = {};
+  const app = pathname.match(/^\/settings\/apps\/(?:category\/)?([^/]+)/);
+  if (app) params.id = decodeURIComponent(app[1]);
+  const lib = pathname.match(/^\/library\/preview\/([^/]+)/);
+  if (lib) params.id = decodeURIComponent(lib[1]);
+  const pub = pathname.match(/^\/g\/([^/]+)/);
+  if (pub) params.username = decodeURIComponent(pub[1]);
+  const chat = new URLSearchParams(search).get("chat");
+  if (chat?.startsWith("bot:") && chat.length > 4) return { screen: "chat", params: { id: chat.slice(4) } };
+  return { params };
 }
 
 export default function PreviewShellPage({ initialScreen = "home" }: { initialScreen?: string }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const sessionByBot = useRef(new Map<string, string>());
   const botsRef = useRef<ShellBot[]>([]);
+  const loadSeq = useRef(0);
+  const threadSeq = useRef(new Map<string, number>());
 
   useEffect(() => {
     let alive = true;
@@ -304,21 +460,22 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
     };
 
     async function loadData() {
+      const seq = ++loadSeq.current;
       const [{ agents }, groups, { sessions }] = await Promise.all([
         agentApi.bootstrap(), agentApi.groups().catch(() => []), agentApi.sessions().catch(() => ({ sessions: [] })),
       ]);
       const latest = new Map<string, { title: string; at?: string }>();
-      for (const s of sessions) if (s.agentId && !latest.has(s.agentId)) latest.set(s.agentId, { title: s.title, at: s.updatedAt });
+      for (const s of sessions) { const k = (s as { groupId?: string }).groupId || s.agentId; if (k && !latest.has(k)) latest.set(k, { title: s.title, at: s.updatedAt }); }
       const bots: ShellBot[] = agents.map((a, i) => ({
         id: a.id, name: a.name, description: a.description, prompt: a.prompt, persona: a.prompt || "",
-        shape: a.look?.shape && SHAPES.includes(a.look.shape) ? a.look.shape : SHAPES[i % SHAPES.length],
+        shape: a.look?.shape && SHAPES.includes(a.look.shape) ? a.look.shape : SHAPES[i % SHAPES.length], agentColor: a.color,
         color: a.look?.hex || (a.isDefault ? "#000000" : "#9159fe"),
         primary: a.isDefault, time: relTime(latest.get(a.id)?.at),
         preview: latest.get(a.id)?.title || a.description || "", unread: 0, state: "idle",
       }));
       if (bots.length && !bots.some((b) => b.primary)) bots[0].primary = true;
       for (const g of groups as Array<{ id: string; name: string; memberIds: string[]; description?: string }>) {
-        bots.push({ id: g.id, name: g.name, shape: "puff", color: "#1084fe", time: "", preview: "Group chat",
+        bots.push({ id: g.id, name: g.name, shape: "puff", color: "#1084fe", time: relTime(latest.get(g.id)?.at), preview: latest.get(g.id)?.title || "Group chat",
           unread: 0, state: "idle", group: true, members: g.memberIds, instructions: g.description || "" });
       }
       // agentApi.groups() does not return description; read it owner-scoped.
@@ -409,36 +566,50 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           if (key) (library[key] = library[key] || []).push([String(d.name || "file"), new Date(String(d.created_at)).toLocaleDateString(), String(d.id)]);
         }
       }
-      if (alive) send("data", { bots, routines, connected, library, initials, vaultItems, memories, customSkills, devices, earn: { earned: 0, signups: 0, paid: 0 }, ...extra });
+      let earn: { earned: number; signups: number; paid: number; code?: string } = { earned: 0, signups: 0, paid: 0 };
+      if (userData.user) {
+        try {
+          const { data: summary } = await (supabase as any).rpc("my_referral_summary");
+          if (summary && typeof summary.signups === "number") earn = {
+            signups: summary.signups, paid: summary.paid || 0,
+            earned: Array.isArray(summary.earnings) ? summary.earnings.reduce((n: number, e: any) => n + (Number(e?.share) || 0), 0) : 0,
+            code: typeof summary.code === "string" ? summary.code : undefined,
+          };
+        } catch { /* earn stays zeroed rather than invented */ }
+      }
+      // A slower earlier loadData must not overwrite a newer one (e.g. a
+      // refresh started before a bot delete resurrecting the deleted bot).
+      if (alive && seq === loadSeq.current) send("data", { bots, routines, connected, library, initials, vaultItems, memories, customSkills, devices, earn, ownerId: userData.user?.id || "", ...extra });
     }
 
     async function loadThread(botId: string) {
+      const tSeq = (threadSeq.current.get(botId) || 0) + 1;
+      threadSeq.current.set(botId, tSeq);
       const bot = botsRef.current.find((b) => b.id === botId);
       let sessionId = sessionByBot.current.get(botId);
       if (!sessionId) {
         if (bot?.group) {
           const { sessions } = await agentApi.sessions();
-          sessionId = sessions.find((s) => s.agentId === bot.members?.[0])?.id;
-          if (!sessionId) return;
+          sessionId = sessions.find((s) => (s as { groupId?: string }).groupId === botId)?.id;
+          if (!sessionId) {
+            // Older groups may predate the welcome conversation; create the
+            // group conversation itself (same shape saveGroup creates).
+            const u = await requireUser();
+            const { data, error } = await (supabase as any).from("conversations")
+              .insert({ user_id: u.id, group_id: botId, bot_id: bot.members?.[0] || null, title: bot.name })
+              .select("id").single();
+            if (error) throw error;
+            sessionId = data.id;
+          }
         } else {
           sessionId = (await agentApi.openBotThread(botId)).session.id;
         }
         sessionByBot.current.set(botId, sessionId);
       }
       const { events } = await agentApi.events(sessionId, { botIdHint: bot?.group ? undefined : botId });
-      const messages = (events as Array<Record<string, unknown>>).flatMap((e) => {
-        if (e.type === "user.message") {
-          const text = ((e.content as Array<{ text?: string }>) || []).map((c) => c.text || "").join("");
-          return text ? [{ id: String(e.id), from: "user", text }] : [];
-        }
-        if (e.type === "agent.message") {
-          const text = ((e.parts as Array<{ type?: string; text?: string }>) || [])
-            .filter((p) => p.type === "text").map((p) => p.text || "").join("");
-          return text ? [{ id: String(e.id), from: "bot", text }] : [];
-        }
-        return [];
-      });
-      if (alive) send("thread", { botId, messages });
+      const messages = shellMessagesFromEvents(events as Array<Record<string, unknown>>);
+      if (alive && threadSeq.current.get(botId) === tSeq) send("thread", { botId, messages });
+      return messages;
     }
 
     const onMessage = async (e: MessageEvent) => {
@@ -448,7 +619,14 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
       if (!m?.ceyoShell) return;
       try {
         switch (m.action) {
-          case "ready": await loadData(); break;
+          case "ready": {
+            // One retry: a transient bootstrap failure left an empty shell
+            // that looked like all the user's work was gone.
+            await loadData().catch(async () => { await new Promise((r) => setTimeout(r, 1500)); await loadData(); });
+            const chatBot = initialParamsFromLocation(window.location.pathname, window.location.search).params.id;
+            if (window.location.search.includes("chat=bot") && chatBot) await loadThread(chatBot).catch(() => {});
+            break;
+          }
           case "openThread": await loadThread(String(m.botId)); break;
           case "send": {
             const botId = String(m.botId);
@@ -456,23 +634,38 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             const sessionId = sessionByBot.current.get(botId);
             if (!sessionId) { toast("Couldn't open this chat"); break; }
             
+            try {
             for (const f of ((m.files as Array<Record<string,unknown>>)||[])) {
               const u = await requireUser();
               const { error } = await supabase.from("agent_documents").insert({ user_id: u.id, bot_id: botsRef.current.some((b) => b.id === botId && !b.group) ? botId : null, name: String(f.name||"file"), mime: String(f.mime||"application/octet-stream"), content: String(f.data||"") });
               if (error) throw new Error(`Could not save ${String(f.name || "file")}`);
             }
+            const sentAt = Date.now();
             await agentApi.send(sessionId, String(m.text || ""), (m.images as string[])||[]);
-            // Reply streams server-side and is saved; refresh the thread
-            // a few times so the real answer lands in the file's chat.
-            for (const wait of [4000, 9000, 18000, 35000]) {
-              setTimeout(() => { if (alive) void loadThread(botId).catch(() => {}); }, wait);
+            // agentApi.send resolves on insert; the reply streams
+            // server-side and is saved async. Poll the thread until a
+            // bot message newer than this send is persisted (cap ~3min
+            // for long tool turns), instead of stopping at 35s.
+            void (async () => {
+              for (const delay of [3000, 2000, 3000, 4000, 6000, 7000, 10000, 15000, 20000, 25000, 30000, 35000]) {
+                await new Promise((r) => setTimeout(r, delay));
+                if (!alive) return;
+                const msgs = await loadThread(botId).catch(() => null);
+                if (msgs?.some((x) => x.from === "bot" && (x.ts || 0) >= sentAt - 5000)) return;
+              }
+            })();
+            } catch (err) {
+              // Draft was cleared optimistically in the shell; give the
+              // text back instead of losing the user's work on a failure.
+              send("draft", { botId, text: String(m.text || "") });
+              throw err;
             }
             break;
           }
           case "createBot": {
             const { agent } = await agentApi.createAgent({
               name: String(m.name), description: String(m.persona || ""), prompt: String(m.persona || ""),
-              color: "aurora" as never, look: { shape: String(m.shape || "circle"), hex: String(m.color || "#ff309b") },
+              color: agentColorForPreviewHex(String(m.color || "")) as never, look: { shape: String(m.shape || "circle"), hex: String(m.color || "#ff309b") },
             });
             await loadData(); toast("Bot created");
             void agent; break;
@@ -485,22 +678,41 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
               name: String(m.name || cur.name), description: cur.description || "",
               // Empty persona in the avatar sheet means "unchanged", never wipe the prompt.
               prompt: persona ?? cur.prompt ?? "",
-              color: "aurora" as never,
+              color: (m.color ? agentColorForPreviewHex(String(m.color)) : cur.agentColor || "aurora") as never,
               look: { shape: String(m.shape || cur.shape || "circle"), hex: String(m.color || cur.color || "#ff309b") },
             });
             await loadData(); toast("Saved"); break;
           }
-          case "deleteBot": await agentApi.deleteAgent(String(m.botId)); await loadData(); toast("Bot deleted"); break;
-          case "makePrimary": await agentApi.makePrimary(String(m.botId)); await loadData(); toast("Primary Bot updated"); break;
+          case "deleteBot": {
+            const victim = botsRef.current.find((b) => b.id === m.botId && !b.group);
+            if (!victim) { toast("That Bot is not available"); break; }
+            await agentApi.deleteAgent(victim.id);
+            sessionByBot.current.delete(victim.id);
+            if (victim.primary) {
+              const next = botsRef.current.find((b) => !b.group && b.id !== victim.id);
+              // Promote for real; loadData's local bots[0].primary fallback
+              // alone left profiles.primary_bot_id pointing at a deleted bot.
+              if (next) await agentApi.makePrimary(next.id).catch(() => {});
+            }
+            await loadData(); toast("Bot deleted"); break;
+          }
+          case "makePrimary": {
+            const target = botsRef.current.find((b) => b.id === m.botId && !b.group);
+            if (!target) { toast("That Bot is not available"); break; }
+            await agentApi.makePrimary(target.id); await loadData(); toast("Primary Bot updated"); break;
+          }
           case "createGroup": {
-            const members = (m.memberIds as string[]) || [];
-            if (!members.length) { toast("Pick at least one bot"); break; }
+            const members = ((m.memberIds as string[]) || []).filter((id) => botsRef.current.some((b) => b.id === id && !b.group));
+            if (members.length < 2) { toast("Pick at least two Bots"); break; }
             await agentApi.saveGroup({ name: String(m.name || "Group"), coordinatorId: members[0], memberIds: members, category: "" });
             await loadData(); toast("Group created"); break;
           }
           case "voice": {
             // Real LiveKit call via CallHost's invoke event (primary bot).
-            localStorage.setItem("ceyo_primary_bot", JSON.stringify({id:String(m.botId),name:botsRef.current.find(b=>b.id===m.botId)?.name||"Ceyo",isDefault:true})); window.dispatchEvent(new CustomEvent("ceyo-voice-invoke", { detail: { invokedAt: Date.now(), botId:String(m.botId) } }));
+            { const vb = botsRef.current.find((b) => b.id === m.botId);
+              if (!vb || vb.group) { toast("Voice calls need a single Bot, not a group"); break; }
+              if (vb.primary) localStorage.setItem("ceyo_primary_bot", JSON.stringify({ id: vb.id, name: vb.name, isDefault: true }));
+              window.dispatchEvent(new CustomEvent("ceyo-voice-invoke", { detail: { invokedAt: Date.now(), botId: vb.id } })); }
             break;
           }
           case "library": {
@@ -522,8 +734,35 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             break;
           }
 
+          case "computer": {
+            const botId = String(m.botId || "");
+            const bot = botsRef.current.find((b) => b.id === botId);
+            if (!bot || bot.group) { send("computer", { status: "unavailable", botId }); break; }
+            try {
+              const { data: sess } = await supabase.auth.getSession();
+              const token = sess.session?.access_token;
+              if (!token) throw new Error("Sign in again");
+              const res = await fetch("/api/bot-profile", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ botId }),
+                signal: AbortSignal.timeout(8000),
+              });
+              if (!res.ok) throw new Error("unavailable");
+              const json = await res.json().catch(() => null);
+              const c = json?.computer;
+              if (c && typeof c.live === "boolean") {
+                send("computer", { status: c.live ? "live" : "idle", botId,
+                  liveUrl: c.live && typeof c.liveUrl === "string" && c.liveUrl.startsWith("https://") ? c.liveUrl : undefined,
+                  expiresAt: typeof c.expiresAt === "string" ? c.expiresAt : undefined });
+              } else if (Array.isArray(json?.browserSession)) {
+                send("computer", { status: json.browserSession.length ? "live" : "idle", botId });
+              } else send("computer", { status: "unavailable", botId });
+            } catch { send("computer", { status: "unavailable", botId }); }
+            break;
+          }
           case "refresh": await loadData(); break;
-          case "approval": { const botId=String(m.botId||botsRef.current.find(b=>b.primary)?.id||""); if(botId){ if(!sessionByBot.current.has(botId)) await loadThread(botId).catch(()=>{}); const sid=sessionByBot.current.get(botId); if(sid) await agentApi.sendInternal(sid, m.value==="deny"?"I deny this action. Do not proceed.":m.value==="always"?"I approve this and similar actions in future.":"I approve this action once. Proceed."); } toast("Approval sent"); break; }
+          case "approval": { const botId=String(m.botId||botsRef.current.find(b=>b.primary)?.id||""); let sent=false; if(botId){ if(!sessionByBot.current.has(botId)) await loadThread(botId).catch(()=>{}); const sid=sessionByBot.current.get(botId); if(sid){ await agentApi.sendInternal(sid, m.value==="deny"?"I deny this action. Do not proceed.":m.value==="always"?"I approve this and similar actions in future.":"I approve this action once. Proceed."); sent=true; } } toast(sent?"Approval sent":"Could not send the approval — open the chat and try again"); break; }
           case "pin": await agentApi.setMessagePinned(String(m.messageId), m.pinned !== false); toast(m.pinned === false ? "Unpinned" : "Pinned"); break;
           case "msgEdit": await agentApi.editMessage(String(m.messageId), String(m.text)); await loadThread(String(m.botId)); break;
           case "msgDelete": await agentApi.deleteMessage(String(m.messageId)); await loadThread(String(m.botId)); break;
@@ -552,7 +791,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             } as never);
             if (error) throw error;
             await loadData(); toast("Routine added"); break; }
-          case "routineRun": { const botId=String(m.botId||botsRef.current.find(b=>b.primary)?.id||""); if(botId){ if(!sessionByBot.current.has(botId)) await loadThread(botId).catch(()=>{}); const sid=sessionByBot.current.get(botId); if(sid) await agentApi.send(sid,`Run this routine now: ${String(m.name||"")}`); } toast("Routine started"); break; }
+          case "routineRun": { const botId=String(m.botId||botsRef.current.find(b=>b.primary)?.id||""); let started=false; if(botId){ if(!sessionByBot.current.has(botId)) await loadThread(botId).catch(()=>{}); const sid=sessionByBot.current.get(botId); if(sid){ await agentApi.send(sid,`Run this routine now: ${String(m.name||"")}`); started=true; } } toast(started?"Routine started":"Could not start the routine — open the Bot chat and try again"); break; }
           case "routineDelete": { const u=await requireUser(); await checked(supabase.from("agent_routines").delete().eq("id",String(m.id)).eq("user_id",u.id).select("id"), "deleted"); await loadData(); toast("Routine deleted"); break; }
           case "skillSave": { const u=await requireUser(); if(!String(m.name||"").trim()){toast("Name the skill first");break;} const {error}=await supabase.from("bot_skills").insert({user_id:u.id,bot_id:String(m.botId),name:String(m.name).trim(),description:String(m.when||""),instructions:String(m.body||""),enabled:true}); if(error) throw error; await loadData(); toast("Skill saved"); break; }
           case "skillToggle": { const u=await requireUser(); const {data,error}=await supabase.from("bot_skills").select("enabled").eq("id",String(m.id)).eq("user_id",u.id).maybeSingle(); if(error) throw error; if(!data) throw new Error("Skill not found"); await checked(supabase.from("bot_skills").update({enabled:!(data as any).enabled}).eq("id",String(m.id)).eq("user_id",u.id).select("id"), "updated"); await loadData(); break; }
@@ -601,10 +840,14 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             toast("Feedback sent. Thank you"); break;
           }
           case "referralLink": {
-            const { data: u } = await supabase.auth.getUser();
-            const link = `https://ceyo.si/r/${u.user?.id?.slice(0, 8) || ""}`;
-            await navigator.clipboard?.writeText(link).catch(() => {});
-            toast("Referral link copied"); break;
+            // Real owner-bound code (same RPC as CeyoSettings Referrals);
+            // the old ceyo.si/r/<uid8> link matched no route and no code.
+            const { data: summary, error } = await (supabase as any).rpc("my_referral_summary");
+            if (error || !summary?.code) throw new Error("Referral link is not available yet");
+            const link = `${window.location.origin}/auth?mode=signup&ref=${summary.code}`;
+            try { await navigator.clipboard.writeText(link); toast("Referral link copied"); }
+            catch { toast(`Copy your referral link: ${link}`); }
+            break;
           }
           case "deleteAccount": window.location.assign("/settings/delete-account?real=1"); break;
           case "deviceSignOutOthers": {
@@ -612,7 +855,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             await revokeOtherDeviceSessions(); await loadData(); toast("Other devices signed out"); break;
           }
           case "deviceSignOut": {
-            if (m.current) { await supabase.auth.signOut(); window.location.assign("/auth?mode=signup"); }
+            if (m.current) { const { signOutEverywhere } = await import("@/lib/signOutEverywhere"); await signOutEverywhere("/auth?mode=signup"); }
             else {
               const { revokeOtherDeviceSessions } = await import("@/pages/ceyo/deviceSessions");
               await revokeOtherDeviceSessions(); await loadData();
@@ -728,7 +971,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             break;
           }
           case "openReal": if (isAllowedRealPath(m.path)) window.location.assign(m.path); else toast("That page is not available here"); break;
-          case "signOut": await supabase.auth.signOut(); window.location.assign("/auth?mode=signup"); break;
+          case "signOut": { const { signOutEverywhere } = await import("@/lib/signOutEverywhere"); await signOutEverywhere("/auth?mode=signup"); break; }
           default: break;
         }
       } catch (err) {
@@ -739,9 +982,14 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
     return () => { alive = false; window.removeEventListener("message", onMessage); };
   }, []);
 
+  const insets = measureSafeInsets();
+  const deep = typeof window !== "undefined"
+    ? initialParamsFromLocation(window.location.pathname, window.location.search)
+    : { params: {} as Record<string, string> };
+  const bridge = previewBridge(deep.screen || initialScreen, insets.top, insets.bottom, deep.params);
   const html = fullPreviewHtml.includes("</body>")
-    ? fullPreviewHtml.replace("</body>", `${previewBridge(initialScreen, measureTopInset())}</body>`)
-    : fullPreviewHtml + previewBridge(initialScreen);
+    ? fullPreviewHtml.replace("</body>", `${bridge}</body>`)
+    : fullPreviewHtml + bridge;
   return (
     <iframe ref={frameRef} title="Ceyo" srcDoc={html}
       style={{ display: "block", width: "100%", height: "100dvh", border: 0, background: "#fcfcfc" }} />

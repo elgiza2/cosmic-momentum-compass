@@ -71,11 +71,14 @@ export function useLocalPlanPrices(tier: Tier, hasYearly: boolean) {
     const m = priceOf(tier, "monthly"), y = hasYearly ? priceOf(tier, "yearly") : null;
     if (m !== null) return { monthly: m, fullMonthly: m, discountPercent: 0, introEligible: false, firstMonthUsd: null, introStep: null, introUsd: null, ladderUsd: null, yearly: y, currency: "USD", country: displayCountry, methods: displayCountry ? methodsFor(displayCountry) : (monthly.data?.methods ?? []), provider: monthly.data?.provider ?? null, approximate: true, error: false, ready: false, retry: () => { void monthly.refetch(); if (hasYearly) void yearly.refetch(); if (needsConversion) void rates.refetch(); } };
   }
-  // When the local quote or exchange rates fail, show the catalogue USD price instead of "…".
+  // When the local quote or exchange rates fail, show the catalogue USD price
+  // instead of "…" or an FX-derived amount: Plus $20 / Pro $60 / Ultra $120
+  // exactly, never an inflated conversion. Checkout re-quotes on the server
+  // before any charge, so the CTA stays usable on a quote error.
   const fallback = !monthly.isFetching && !rates.isFetching && (month === null || (hasYearly && year === null));
   if (fallback) {
     const m = priceOf(tier, "monthly"), y = hasYearly ? priceOf(tier, "yearly") : null;
-    if (m !== null) return { monthly: m, fullMonthly: m, discountPercent: 0, introEligible: false, firstMonthUsd: null, introStep: null, introUsd: null, ladderUsd: null, yearly: y, currency: "USD", country: displayCountry, methods: displayCountry ? methodsFor(displayCountry) : (monthly.data?.methods ?? []), provider: monthly.data?.provider ?? null, approximate: false, error: false, ready: !hasYearly || y !== null, retry: () => { void monthly.refetch(); if (hasYearly) void yearly.refetch(); if (needsConversion) void rates.refetch(); } };
+    if (m !== null) return { monthly: m, fullMonthly: m, discountPercent: 0, introEligible: false, firstMonthUsd: null, introStep: null, introUsd: null, ladderUsd: null, yearly: y, currency: "USD", country: displayCountry, methods: displayCountry ? methodsFor(displayCountry) : (monthly.data?.methods ?? []), provider: monthly.data?.provider ?? null, approximate: false, error: false, ready: true, retry: () => { void monthly.refetch(); if (hasYearly) void yearly.refetch(); if (needsConversion) void rates.refetch(); } };
   }
   // Yearly quote (or the FX rates it needs) still in flight after the monthly
   // price resolved: keep the catalogue yearly price as the placeholder instead

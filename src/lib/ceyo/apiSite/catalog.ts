@@ -1,5 +1,6 @@
 export const API_HOST="api.ceyo.si";
-export const PLANS=[{id:"plus",name:"Plus",price:20},{id:"pro",name:"Pro",price:60},{id:"ultra",name:"Ultra",price:120}] as const;
+import { PLAN_PRICES } from "@/lib/payments/plans";
+export const PLANS=([{id:"plus",name:"Plus"},{id:"pro",name:"Pro"},{id:"ultra",name:"Ultra"}] as const).map((p)=>({...p,price:PLAN_PRICES[p.id].monthly ?? 0}));
 export const MODELS=[
  {id:"ceyo-text",kind:"text",name:"Ceyo Text",desc:"Chat and reasoning, OpenAI-compatible"},
  {id:"ceyo-voice",kind:"voice",name:"Ceyo Voice",desc:"Speech to text and text to speech"},

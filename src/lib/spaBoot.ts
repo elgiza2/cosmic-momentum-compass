@@ -20,10 +20,15 @@ import "@/lib/routePrefetch.registry";
 // old tour. Runs before the router mounts so no chat frame paints first.
 const __hasSession = () => {
   try {
+    // OAuth/magic-link return: tokens land in the hash (or ?code=) before
+    // Supabase exchanges them and before any cached hint exists. Rewriting
+    // to /welcome here dropped the hash on the seen-guest signup redirect.
+    if (/access_token=|refresh_token=/.test(window.location.hash)) return true;
+    if (new URLSearchParams(window.location.search).has("code")) return true;
     if (localStorage.getItem("megsy_last_user_id")) return true;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith("sb-") && k.endsWith("-auth-token") && localStorage.getItem(k)) {
+      if (k && /^sb-.*-auth-token(\.\d+)?$/.test(k) && localStorage.getItem(k)) {
         return true;
       }
     }

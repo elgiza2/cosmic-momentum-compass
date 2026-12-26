@@ -105,11 +105,13 @@ export const Route = createFileRoute("/api/bot-profile")({
           botId,
           new Set((conversations ?? []).map((c: { id: string }) => c.id)),
         );
-        // Live browser session: agent_browser_contexts is service-only and
-        // holds session URLs, so only its liveness is projected here.
+        // Live browser session: agent_browser_contexts is service-only.
+        // Ownership was verified above, so the owner may see their own
+        // session's live-view URL (the same URL chat computer cards show
+        // them); connect/lease credentials never leave the server.
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { data: session } = await supabaseAdmin.from("agent_browser_contexts")
-          .select("bot_id,session_id,session_expires_at,lease_until,updated_at")
+          .select("bot_id,session_id,session_live_url,session_expires_at,lease_until,updated_at")
           .eq("bot_id", botId).eq("user_id", auth.userId).maybeSingle()
           .then((r) => r, () => ({ data: null }));
         const { browserFromSession } = await import("@/pages/agent/hub/botProfileData");
@@ -117,13 +119,21 @@ export const Route = createFileRoute("/api/bot-profile")({
           session ? { ...session, session_id: session.session_id ? "live" : null } : null,
           botId,
         );
+        const computerLive = browserSession.length > 0;
+        const computer = {
+          live: computerLive,
+          // Only while the session is actually live, https only.
+          liveUrl: computerLive && typeof session?.session_live_url === "string" && session.session_live_url.startsWith("https://")
+            ? session.session_live_url : null,
+          expiresAt: computerLive ? (session?.session_expires_at ?? null) : null,
+        };
         const { morningSettingsFromLook, morningLastDeliveryFromLook } =
           await import("@/lib/ceyo/morningRecord");
         const { morningSourceAvailability } = await import("@/lib/ceyo/morningSources.server");
         const botLook = (bot as { look?: unknown }).look;
         return Response.json(
           {
-            approvals, browserSession,
+            approvals, browserSession, computer,
             autoExtract: auth.appMetadata.memory_auto_extract !== false,
             morning: {
               settings: morningSettingsFromLook(botLook),

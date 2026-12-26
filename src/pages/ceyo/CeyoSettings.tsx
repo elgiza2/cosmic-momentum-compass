@@ -587,6 +587,11 @@ function Plans({ nav }: { nav: Nav }) {
         </section>
         <footer className="paywall-foot">
           {localPrices.error && <button type="button" className="paywall-link" onClick={localPrices.retry}>{ar ? "تعذر تحميل السعر · إعادة المحاولة" : "Price unavailable · Retry"}</button>}
+          {!yearly && <p className="paywall-fine paywall-ladder" dir="auto">
+            {ar
+              ? `${p.name}: الشهر الأول $${ladderUsd[0]}، التاني $${ladderUsd[1]}، التالت $${ladderUsd[2]}، وبعدها ${regularMonthly}${per} من الشهر الرابع.${localPrices.currency === "EGP" ? " بتدفع بما يعادلها بالجنيه وبيظهر قبل الدفع." : ""}`
+              : `${p.name} intro: $${ladderUsd[0]} month 1, $${ladderUsd[1]} month 2, $${ladderUsd[2]} month 3, then ${regularMonthly}${per} from month 4.${localPrices.currency === "EGP" ? " Charged as the EGP equivalent, shown before you pay." : ""}`}
+          </p>}
           <p className="paywall-fine" dir="auto">
             {ar ? `${shownPrice}${per}. الغِ في أي وقت.` : `${shownPrice}${per}. Cancel anytime.`}
             {wantYearly && !hasYearly && (ar ? ` باقة ${p.name} شهري بس حاليًا.` : ` ${p.name} is monthly only for now.`)}

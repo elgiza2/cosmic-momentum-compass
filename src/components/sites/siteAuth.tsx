@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/legacyClient";
 import { signOutEverywhere } from "@/lib/signOutEverywhere";
-import { captchaOptions } from "@/lib/auth/turnstile";
 export const siteCss=`
 .site{font-family:Inter,system-ui,sans-serif;background:#faf9f6;color:#171512;min-height:100vh}
 .site *{box-sizing:border-box}.site a{color:inherit}
@@ -24,7 +23,8 @@ export const siteCss=`
 .site .row{display:flex;justify-content:space-between;gap:16px;padding:18px 0;border-top:1px solid #e8e2d9;flex-wrap:wrap}
 .site footer{border-top:1px solid #e8e2d9;padding:36px 28px;color:#6b655b}.site footer div{max-width:1240px;margin:auto;display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
 .site .msg{background:#fff;border:1px solid #e8e2d9;border-radius:16px;padding:16px;max-width:560px}
-@media(max-width:640px){.site main{padding:40px 20px 70px}.site .bar{padding:16px 20px}}
+@media(max-width:640px){.site main{padding:32px 20px 70px}.site .bar{padding:12px 20px;flex-wrap:nowrap}.site nav{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;-webkit-overflow-scrolling:touch}.site nav::-webkit-scrollbar{display:none}.site nav a{white-space:nowrap;padding:6px 0}.site input,.site textarea,.site select{font-size:16px}}
+html{scroll-padding-top:84px}
 `;
 export function useSiteUser(){const[user,setUser]=useState<any>(null);useEffect(()=>{supabase.auth.getSession().then(({data})=>setUser(data.session?.user??null));const{data}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user??null));return()=>data.subscription.unsubscribe()},[]);return user}
 export function SiteAuth({title}:{title:string}){
@@ -32,10 +32,10 @@ export function SiteAuth({title}:{title:string}){
  useEffect(()=>{if(cooldown<=0)return;const t=setInterval(()=>setCooldown(c=>Math.max(0,c-1)),1000);return()=>clearInterval(t)},[cooldown>0]);
  if(user)return <div className="msg"><b>Signed in</b><p>{user.email}</p><button className="cta ghost" onClick={()=>void signOutEverywhere("/auth")}>Sign out</button></div>;
  return <div><h2>{title}</h2><p className="sub">Create your account here — you stay on this site. We email you a one-time code, no password and no card.</p>
- {!sent?<form onSubmit={async e=>{e.preventDefault();if(busy||cooldown>0)return;setBusy(true);try{const{error}=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:true,emailRedirectTo:window.location.origin+"/auth?oauth=1&redirect=%2Fchat",...(await captchaOptions())}});if(error){if(/rate limit|too many/i.test(error.message)){setCooldown(60);setMsg("Too many code requests right now. Wait a minute, then try again.")}else setMsg("Could not send the code. Check the email and try again.")}else{setSent(true);setAttempts(0);setCooldown(60);setMsg("Code sent. Check your email and enter the 6-digit code soon — codes expire.")}}catch{setMsg("Security check did not complete. Please try again.")}finally{setBusy(false)}}}>
+ {!sent?<form onSubmit={async e=>{e.preventDefault();if(busy||cooldown>0)return;setBusy(true);const{error}=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:true,emailRedirectTo:window.location.origin+"/auth?oauth=1&redirect=%2Fchat"}});setBusy(false);setCooldown(60);if(error)setMsg("Could not send the code. Check the email and try again.");else{setSent(true);setMsg("Code sent. Check your email.")}}}>
  <label htmlFor="site-email">Work email</label><input id="site-email" required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Work email"/><button className="cta" disabled={busy}>{busy?"Sending…":"Email me a code"}</button></form>
- :<form onSubmit={async e=>{e.preventDefault();if(busy)return;if(attempts>=5){setMsg("Too many attempts. Request a new code.");return}setAttempts(a=>a+1);setBusy(true);const{error}=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:code.trim(),type:"email"});setBusy(false);if(error)setMsg(/expired|invalid/i.test(error.message)?"That code expired or was already used. Request a new code.":"That code did not work. Check it and try again.");else setMsg("Welcome — you are signed in.")}}>
- <label htmlFor="site-code">6-digit code</label><input id="site-code" required inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)} placeholder="6-digit code"/><button className="cta" disabled={busy}>{busy?"Verifying…":"Verify and continue"}</button><button type="button" className="cta ghost" disabled={busy||cooldown>0} onClick={()=>{setSent(false);setCode("");setAttempts(0);setMsg("")}}>{cooldown>0?`Resend code in ${cooldown}s`:"Resend code"}</button></form>}
+ :<form onSubmit={async e=>{e.preventDefault();if(busy)return;if(attempts>=5){setMsg("Too many attempts. Request a new code.");return}setAttempts(a=>a+1);setBusy(true);const{error}=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:code.trim(),type:"email"});setBusy(false);if(error)setMsg("That code did not work. Check it and try again.");else setMsg("Welcome — you are signed in.")}}>
+ <label htmlFor="site-code">6-digit code</label><input id="site-code" required inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)} placeholder="6-digit code"/><button className="cta" disabled={busy}>{busy?"Verifying…":"Verify and continue"}</button></form>}
  {msg&&<p className="msg" role="status">{msg}</p>}</div>
 }
 export function SiteFooter({name}:{name:string}){return <footer><div><b>● {name}</b><span>Free to start, no card · Plus $20 · Pro $60 · Ultra $120</span><span>hello@ceyo.si</span></div></footer>}

@@ -371,8 +371,8 @@ function Apps({ nav, appId, sub, categorySlug }: { nav: Nav; appId?: string; sub
     <div className="cn-scroll" ref={scrollRef} onScroll={(e) => { homeScrollRef.current = e.currentTarget.scrollTop; }}>
       {searchBox}
       <div className="cn-segment" role="tablist" aria-label="Connector filter">
-        <button type="button" role="tab" aria-selected={tab === "available"} data-active={tab === "available"} onClick={() => setTab("available")}>Available</button>
-        <button type="button" role="tab" aria-selected={tab === "connected"} data-active={tab === "connected"} onClick={() => setTab("connected")}>Connected</button>
+        <button type="button" role="tab" aria-selected={tab === "available"} data-active={tab === "available"} onClick={() => setTab("available")}>Available ({catalog.length})</button>
+        <button type="button" role="tab" aria-selected={tab === "connected"} data-active={tab === "connected"} onClick={() => setTab("connected")}>Connected ({catalog.filter((item) => isConnected(item)).length})</button>
       </div>
       {error && <p className="cn-note" role="alert">{error}</p>}
       {searching ? listWithMore(pool, tab === "connected" ? "No connected apps yet" : "No apps match your search") : <>

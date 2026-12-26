@@ -283,7 +283,7 @@ const TOOLS = [
   {
     name: "show_service_result",
     description:
-      "Render the result of a connected service (any of the 600+ apps the user linked) as a clean card. Call this after you run a service action so the user sees a real card instead of raw JSON.",
+      "Render the result of a connected service (any app the user linked) as a clean card. Call this after you run a service action so the user sees a real card instead of raw JSON.",
     inputSchema: {
       type: "object",
       properties: {
