@@ -15,7 +15,7 @@
 .ceyo-paywall .paywall-scroll::-webkit-scrollbar{display:none}
 
 .ceyo-paywall .paywall-top{display:flex;justify-content:flex-start;flex:none;margin-bottom:auto}
-.ceyo-paywall .paywall-close{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--subscription-raised);color:var(--subscription-ink);cursor:pointer;transition:transform .15s ease,background .2s ease}
+.ceyo-paywall .paywall-close{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:var(--subscription-raised);color:var(--subscription-ink);cursor:pointer;transition:transform .15s ease,background .2s ease}
 .ceyo-paywall .paywall-close:active{transform:scale(.92)}
 /* Yearly switch sits in the card, right above the main button (easy thumb reach). */
 .ceyo-paywall .paywall-yearly{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:6px 6px 6px 16px;border:0;border-radius:18px;background:var(--pw-on-tier-line);color:var(--pw-on-tier);font:500 15px/1 var(--pw-body);cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:start}
@@ -112,4 +112,15 @@
   .ceyo-paywall .paywall-features{gap:4px}
   .ceyo-paywall .paywall-yearly{min-height:40px;padding-block:4px}
   .ceyo-paywall .paywall-fine{font-size:12px}
+}
+/* real-fix dec26: 320px price/usage never clip; touch >=44; cookie reserve */
+.ceyo-paywall .paywall-close{width:44px;height:44px;min-width:44px;min-height:44px}
+.ceyo-paywall .paywall-tabs button{min-height:44px}
+.ceyo-paywall .paywall-link,.ceyo-paywall .paywall-legal a{display:inline-flex;align-items:center;min-height:44px;padding-top:10px;padding-bottom:10px}
+.agent-hub.ceyo-page.subscription-page.ceyo-paywall{height:calc(100dvh - var(--ceyo-cookie-banner-h,0px))}
+@media(max-width:360px){
+  .ceyo-paywall .paywall-card-head{flex-wrap:wrap}
+  .ceyo-paywall .paywall-price strong{font-size:20px;white-space:normal;overflow-wrap:anywhere}
+  .ceyo-paywall .paywall-price-main,.ceyo-paywall .paywall-price-per{white-space:normal}
+  .ceyo-paywall .paywall-usage{white-space:normal}
 }

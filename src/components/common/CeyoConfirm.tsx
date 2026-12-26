@@ -33,12 +33,25 @@ export async function askText(o: { title: string; body?: string; confirm: string
 export function CeyoConfirmHost() {
   const [req, setReq] = useState<Req | null>(null);
   const [text, setText] = useState("");
+  // System back / Escape closes the top dialog only (never exits the
+  // screen underneath) and resolves the promise as cancel.
+  useEffect(() => {
+    if (!req) return;
+    const marker = { ceyoOverlay: Date.now() };
+    window.history.pushState(marker, "");
+    const onPop = () => { req.resolve(null); setReq(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") window.history.back(); };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("popstate", onPop); window.removeEventListener("keydown", onKey); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [req]);
   useEffect(() => {
     push = (r) => { setText(r.input?.value || ""); setReq(r); };
     return () => { push = null; };
   }, []);
   if (!req) return null;
-  const done = (v: string | null) => { req.resolve(v); setReq(null); };
+  const done = (v: string | null) => { req.resolve(v); setReq(null); if ((window.history.state as { ceyoOverlay?: number } | null)?.ceyoOverlay) window.history.back(); };
   const ar = document.documentElement.dir === "rtl";
   return (
     <div className="cc-root" dir="auto">

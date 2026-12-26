@@ -111,7 +111,7 @@ export function buildLandingHtml(o: LandingOptions): string {
     // free plan is capped at one bot); tiers differ in monthly browser
     // minutes, and only Ultra raises the daily usage allowance.
     const feat = fill((t as Extra)[`feat${name}`] ?? LANDING_EXTRA.en[`feat${name}`], "m", BROWSER_MINUTE_LIMITS[tier]);
-    if (egypt) return `<article class="price-plan"><h3>${name}</h3><p class="price">${ar ? `${eg.monthly} جنيه` : `EGP ${eg.monthly}`}<span>${t.month}</span></p><p class="annual">${esc(ar ? `أو ${eg.yearly} جنيه في السنة` : `or EGP ${eg.yearly}/year, billed annually`)}</p><p class="annual">${esc(feat)}</p><p class="annual">${esc(shodi)}</p><a class="btn" href="${esc(href)}" aria-label="${esc(t.choose)} — ${name}">${esc(t.choose)}</a></article>`;
+    if (egypt) return `<article class="price-plan"><h3>${name}</h3><p class="price">${ar ? `${eg.monthly} جنيه` : `EGP ${eg.monthly}`}<span>${t.month}</span></p><p class="annual">${ar ? 'من الشهر الرابع' : 'from month four'}</p><p class="annual">${esc(ar ? `أو ${eg.yearly} جنيه في السنة` : `or EGP ${eg.yearly}/year, billed annually`)}</p><p class="annual">${esc(feat)}</p><p class="annual">${esc(shodi)}</p><a class="btn" href="${esc(href)}" aria-label="${esc(t.choose)} — ${name}">${esc(t.choose)}</a></article>`;
     return `<article class="price-plan"><h3>${name}</h3><p class="price">$${p.monthly}<span>${t.month}</span></p><p class="annual">${esc(p.yearly ? fill(t.yearly, "p", p.yearly) : t.monthly)}</p><p class="annual">${esc(feat)}</p><p class="annual">${esc(shodi)}</p><a class="btn" href="${esc(href)}" aria-label="${esc(t.choose)} — ${name}">${esc(t.choose)}</a></article>`;
   }).join("");
   // Honest difference table from the same catalogue constants as the cards:

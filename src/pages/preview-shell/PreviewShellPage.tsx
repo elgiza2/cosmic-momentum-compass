@@ -194,7 +194,7 @@ function applyData(d){
   ev('S.permRules='+JSON.stringify(d.permRules||{alwaysAsk:[],allow:[]}));
   ev('S.autoTopup='+JSON.stringify(!!d.autoTopup)+';S.autoTopupAmt='+JSON.stringify(d.autoTopupAmt||'$10'));
   ev('S.computerResetAt='+JSON.stringify(d.computerResetAt||''));
-  ev('S.dataSharing='+JSON.stringify(d.dataSharing!==false)+';S.usageAlerts='+JSON.stringify(d.usageAlerts!==false)+';S.notif='+JSON.stringify(!!d.notif)+';S.payoutDest='+JSON.stringify(d.payoutDest||'')+';S.payoutMethod='+JSON.stringify(d.payoutMethod||'')+';S.autoTopupAmount='+JSON.stringify(parseInt(String(d.autoTopupAmt||'$10').replace(/[^0-9]/g,''),10)||10)+';S.autoTopupBelow='+JSON.stringify(d.autoTopupBelow==null?5:d.autoTopupBelow)+';S.authEmail='+JSON.stringify(d.email||'')+';S.invitesLeft=0;S.permissionRules=[];S.appSetup={};S.cardsOn={};S.choice=null;S.approval=null');
+  ev('S.dataSharing='+JSON.stringify(d.dataSharing!==false)+';S.usageAlerts='+JSON.stringify(d.usageAlerts!==false)+';S.notif='+JSON.stringify(!!d.notif)+';S.payoutDest='+JSON.stringify(d.payoutDest||'')+';S.payoutMethod='+JSON.stringify(d.payoutMethod||'')+';S.autoTopupAmount='+JSON.stringify(parseInt(String(d.autoTopupAmt||'$10').replace(/[^0-9]/g,''),10)||10)+';S.autoTopupBelow='+JSON.stringify(d.autoTopupBelow==null?5:d.autoTopupBelow)+';S.authEmail='+JSON.stringify(d.email||'')+';S.invitesLeft=0;S.permissionRules='+JSON.stringify([].concat(((d.permRules&&d.permRules.never)||[]).map(function(t){return{text:t,kind:'never'}}),((d.permRules&&d.permRules.alwaysAsk)||[]).map(function(t){return{text:t,kind:'alwaysAsk'}}),((d.permRules&&d.permRules.allow)||[]).map(function(t){return{text:t,kind:'allow'}})))+';S.appSetup={};S.cardsOn={};S.choice=null;S.approval=null');
   if(d.coreSkills)ev('S.skillsByBot='+JSON.stringify(d.coreSkills));
   if(d.toolPerm)ev('S.toolPerm='+JSON.stringify(d.toolPerm));
   if(d.appAccounts)ev('S.appAccounts='+JSON.stringify(d.appAccounts));
@@ -260,6 +260,8 @@ function fixDom(){try{if(!app||!app.document)return;var doc=app.document;
     var b=doc.getElementById(id);if(b&&b.disabled){b.disabled=false;b.setAttribute('aria-disabled','true')}});
   doc.querySelectorAll('button.blackBtn[disabled]').forEach(function(b){
     if(/Request payout/.test(b.textContent||'')){b.disabled=false;b.setAttribute('aria-disabled','true')}});
+  try{var __pct=ev('S.usagePct')||0;if(__pct<80||app.__usageUnavailable)doc.querySelectorAll('.usagePinned').forEach(function(el){el.style.display='none'})}catch(e){}
+  try{if(!doc.getElementById('ceyo-touch44')){var __st=doc.createElement('style');__st.id='ceyo-touch44';__st.textContent='button,[role=button]{min-height:44px}.sendBtn,.micSend,.intBtn,.connectBtn,.seg button,.editPill,.quoteChip button,.mentionChip,.colorBtn,.paywall-tabs button,.textBtn{min-height:44px;min-width:44px}.msg :is(h1,h2,h3,pre,code,table){font-size:15px;max-width:100%;overflow-x:auto}.msg{overflow-wrap:anywhere}';doc.head.appendChild(__st)}}catch(e){}
   if(app.__toolPermUnavailable)doc.querySelectorAll('.val').forEach(function(el){
     if(el.textContent.trim()==='Always allow')el.textContent='—'});
 }catch(e){}}
@@ -269,7 +271,9 @@ function fixReal(){try{if(!app)return;fixDom();app.document.querySelectorAll('.c
   .replace('Preview only — no payment method is charged here.','Preference only — no payment method is charged.')
   .replace(/Preview only — nothing is sent here\\./g,'')
   .replace('Chat with your main Bot in Messages. It replies in the same thread and asks before anything sensitive.','Save your number so your Bots can call you. Texting by SMS/RCS is not available yet.')
-  .replace(/Each Bot works on its own cloud computer/g,'Status is checked live from the Computer screen');
+  .replace(/Each Bot works on its own cloud computer/g,'Status is checked live from the Computer screen')
+  .replace(/will be added when your balance falls below/g,'is your saved preference for when credits launch — nothing is charged yet; it would apply below')
+  .replace(/^Verified$/,'Email on file');
   if(n!==t)el.textContent=n});
   app.document.querySelectorAll('.val').forEach(function(el){if(el.textContent.trim()==='Ready'&&/Status/.test(el.parentElement?el.parentElement.textContent:''))el.textContent='—'});
 }catch(e){}}
@@ -381,10 +385,10 @@ function wire(){
   +'.topbar,.pageHead,.pageHeadLeft{padding-top:calc(14px + var(--ceyo-top))!important}'
   +'.chatHead{top:calc(14px + env(safe-area-inset-top,0px) + var(--ceyo-top))!important;padding-top:0!important}'
   +'.chatScroll{padding-top:calc(62px + env(safe-area-inset-top,0px) + var(--ceyo-top))!important}'
-  +'.homePage{padding-top:max(44px,calc(14px + env(safe-area-inset-top,0px) + var(--ceyo-top)))!important}'
+  +'.homePage{padding-top:calc(14px + env(safe-area-inset-top,0px) + var(--ceyo-top))!important}'
   +'.homePage .topbar{padding-top:12px!important}'
   +'.drawer{padding-top:calc(14px + env(safe-area-inset-top,0px) + var(--ceyo-top))!important;padding-bottom:calc(22px + var(--ceyo-bottom))!important;padding-left:calc(14px + var(--ceyo-left))!important}'
-  +'.sheet{top:calc(49px + var(--ceyo-top))!important}'
+  +'.sheet{top:calc(49px + env(safe-area-inset-top,0px) + var(--ceyo-top))!important;max-height:calc(100dvh - var(--ceyo-kb,0px))!important}'
   +'.compHead{padding-top:calc(14px + env(safe-area-inset-top,0px) + var(--ceyo-top))!important}'
   +'.voiceWrap{padding-top:var(--ceyo-top)!important;padding-bottom:var(--ceyo-bottom)!important}'
   +'.voiceWrap>button.circle{top:calc(14px + env(safe-area-inset-top,0px) + var(--ceyo-top))!important}'
@@ -497,7 +501,7 @@ function wire(){
   // saved them into localStorage state; never persist them.
   app.setSetup18=function(key,field,val){app.__setup=app.__setup||{};app.__setup[key]=app.__setup[key]||{};app.__setup[key][field]=val;ev('S.appSetup={}')};
   app.disconnectApp=function(key){post({action:'disconnectApp',app:key})};
-  app.redeemGift=function(){post({action:'openReal',path:'/settings/gift-cards?real=1'})};
+  app.redeemGift=function(code){var c=String(code||'').trim();post({action:'openReal',path:'/settings/gift-cards?real=1&tab=redeem'+(c?'&code='+encodeURIComponent(c):'')})};
   app.toggleConnect=function(key){if(ev('S.connected['+JSON.stringify(key)+']'))app.disconnectApp(key);else app.authorizeApp(key)};
   // Voice: the file's voice screen is the UI; parent starts the real
   // LiveKit call for this bot (same intent path as the old UI).
@@ -512,7 +516,7 @@ function wire(){
     // Mock auth (any code continues) and mock card checkout must never
     // render: real sign-in / real plans pages instead.
     if(screen.indexOf('auth')===0||screen==='welcome'){post({action:'openReal',path:'/auth'});return}
-    if(screen==='checkout'){post({action:'openReal',path:'/settings/plans?real=1'});return}
+    if(screen==='checkout'){if(params&&params.gift){post({action:'openReal',path:'/settings/gift-cards?real=1&tab=buy&tier='+encodeURIComponent(params.tier||params.plan||'plus')+'&period='+encodeURIComponent(params.period||params.interval||'monthly')})}else post({action:'openReal',path:'/settings/plans?real=1'});return}
     if(screen==='pages'||screen==='notif'){ev('toast("This page is not available")');return}
     var st=stackNow(),top=st[st.length-1];
     if(!replace&&top&&top.screen===screen&&JSON.stringify(top.params||{})===JSON.stringify(params)){
@@ -787,7 +791,7 @@ function wire(){
   app.saveGroupEdit26=function(){var d=ev('groupEditDraft26');if(!d||!d.members||d.members.length<2){ev('toast("Pick at least two Bots")');return}post({action:'groupEdit',id:d.id,name:d.name,memberIds:d.members});ev('groupEditDraft26=null;back()')};
   app.deleteGroup26=function(id){post({action:'groupDelete',id:id});resetHome()};
   app.confirmDeleteGroup26=function(id){app.deleteGroup26(id)};
-  app.groupInstructions26=function(id){var cur='';try{cur=(ev('S.bots')||[]).filter(function(b){return b.id===id})[0].instructions||''}catch(e){}app.__groupInstrId=id;if(app.dialog){app.dialog('<h3>Instructions</h3><div class="field"><label>How this group should work</label><textarea id="groupInstr" rows="4" maxlength="1000"></textarea></div><div class="btns"><button class="cancel" onclick="closeDialog()">Cancel</button><button class="cont" onclick="saveGroupInstructions26()\">Save</button></div>');var el=app.document.querySelector('#groupInstr');if(el)el.value=cur}else{var v=app.prompt('Group instructions',cur);if(v!=null)post({action:'groupInstructions',id:id,text:v})}};
+  app.groupInstructions26=function(id){var cur='';try{cur=(ev('S.bots')||[]).filter(function(b){return b.id===id})[0].instructions||''}catch(e){}app.__groupInstrId=id;if(app.dialog){app.dialog('<h3>Instructions</h3><div class="field"><label>How this group should work</label><textarea id="groupInstr" rows="4" maxlength="1000"></textarea></div><div class="btns"><button class="cancel" onclick="closeDialog()">Cancel</button><button class="cont" onclick="saveGroupInstructions26()">Save</button></div>');var el=app.document.querySelector('#groupInstr');if(el)el.value=cur}else{var v=app.prompt('Group instructions',cur);if(v!=null)post({action:'groupInstructions',id:id,text:v})}};
   app.saveGroupInstructions26=function(id){id=id||app.__groupInstrId;var el=app.document.querySelector('#groupInstr');if(!el)return;post({action:'groupInstructions',id:id,text:el.value.trim()});ev('closeDialog()')};
   app.saveCustomSkill=function(id){var n=(app.document.querySelector('#csName')||{}).value||'',b=(app.document.querySelector('#csBody')||{}).value||'',w=(app.document.querySelector('#csWhen')||{}).value||'';if(!n.trim()||!b.trim()){ev('toast("Name and instructions are required")');return}var ed=ev('skillEditor');var prev=ed&&ed.index>=0?(ev('S.customSkills['+JSON.stringify(id)+']')||[])[ed.index]:null;if(prev&&prev.id)post({action:'skillEdit',id:prev.id,name:n,body:b,when:w});else post({action:'skillSave',botId:id,name:n,body:b,when:w});ev('skillEditor=null;render()')};
   app.toggleSkill18=function(id,i){var c=ev('(S.customSkills['+JSON.stringify(id)+']||[])['+i+']');if(c)post({action:'skillToggle',id:c.id})};
@@ -812,7 +816,7 @@ function wire(){
   app.toolPermSet26=function(key,v){ev('S.toolPerm['+JSON.stringify(key)+']='+JSON.stringify(v)+';render()');post({action:'toolPermSet',app:key,mode:v})};
   app.resetComputerConfirm=function(){if(app.confirm('Reset computer? Files and sign-ins stay.'))post({action:'computerReset'})};
   app.eraseComputerConfirm=function(){if(app.confirm('Erase computer permanently? Files, browser sign-ins and paired computers are deleted.'))post({action:'computerErase'})};
-  app.computerAction26=app.resetComputerConfirm;
+  app.computerAction26=function(kind){if(kind==='erase')app.eraseComputerConfirm();else app.resetComputerConfirm()};
   // Passkeys: real WebAuthn in the parent frame, record stored server-side.
   app.addPasskeyDialog=function(){post({action:'passkeyAdd'})};
   app.finishAddPasskey=app.addPasskeyDialog;app.addPasskey26=app.addPasskeyDialog;
@@ -926,7 +930,7 @@ function wire(){
   app.usageAlerts26=function(){var on=ev('S.usageAlerts')===false;ev('S.usageAlerts='+JSON.stringify(on)+';save();render()');post({action:'usageAlerts',on:on})};
   // File open: real agent_documents content, shown/downloaded here.
   app.openFile26=function(botId,name){var f=(ev('S.library['+JSON.stringify(botId)+']')||[]).filter(function(x){return x[0]===name})[0];post({action:'fileOpen',id:f&&f[2]||null,botId:botId,name:name})};
-  app.uploadLibrary26=function(botId){var inp=app.document.createElement('input');inp.type='file';inp.onchange=function(){var file=inp.files&&inp.files[0];if(!file)return;var r=new FileReader();r.onload=function(){post({action:'fileUpload',botId:botId,name:file.name,mime:file.type,data:String(r.result)})};r.readAsDataURL(file)};inp.click()};
+  app.uploadLibrary26=function(botId){var inp=app.document.createElement('input');inp.type='file';inp.onchange=function(){var file=inp.files&&inp.files[0];if(!file)return;if(file.size>10*1024*1024){ev('toast("File is too large — 10 MB maximum")');return}var r=new FileReader();r.onload=function(){post({action:'fileUpload',botId:botId,name:file.name,mime:file.type,data:String(r.result)})};r.readAsDataURL(file)};inp.click()};
   // Inline-onclick mocks: intercept in capture phase before the file's
   // handler runs (routine pause/schedule, custom-skill toggle, memory/
   // passkey/rule removal, data-sharing, auto top-up amounts, Android
@@ -957,7 +961,7 @@ function wire(){
     if(m=oc.match(/S\\.customSkills\\['([^']+)'\\]\\[(\\d+)\\]\\.on=/)){stop();var c=(ev('S.customSkills['+JSON.stringify(m[1])+']')||[])[+m[2]];if(c&&c.id)post({action:'skillToggle',id:c.id});return}
     if(m=oc.match(/S\\.memories\\.splice\\((\\d+),1\\)/)){stop();var mid=(app.__memoryIds||[])[+m[1]];if(mid)post({action:'memoryDelete',id:mid});else ev('toast("That memory is not available")');return}
     if(m=oc.match(/S\\.passkeys\\.splice\\((\\d+),1\\)/)){stop();var k=ev('S.passkeys['+m[1]+']');post({action:'passkeyDelete',id:k&&k.id});return}
-    if(m=oc.match(/S\.permissionRules\.splice\((\d+),1\)/)){stop();ev('toast("That rule is not available here")');return}
+    if(m=oc.match(/S\.permissionRules\.splice\((\d+),1\)/)){stop();var pr=ev('S.permissionRules['+m[1]+']');if(pr&&pr.text)post({action:'permRuleRemove',kind:pr.kind||'never',text:pr.text});else ev('toast("That rule is not available")');return}
     if(oc.indexOf('S.dataSharing=')>=0){stop();var on=ev('S.dataSharing')===false;ev('S.dataSharing='+JSON.stringify(on)+';save();render()');post({action:'dataSharing',on:on});return}
     if(scr==='autoTopup'&&(m=oc.match(/S\\.autoTopupAmt='\\$(\\d+)'/))){stop();ev('S.autoTopupAmount='+m[1]+';S.autoTopupAmt="$'+m[1]+'";save();render()');post({action:'autoTopup',on:!!ev('S.autoTopup'),amt:'$'+m[1],below:ev('S.autoTopupBelow')});return}
     if(scr==='autoTopup'&&(m=oc.match(/S\\.autoTopupAmount=(\\d+)/))){stop();ev('S.autoTopupAmount='+m[1]+';S.autoTopupAmt="$'+m[1]+'";save();render()');post({action:'autoTopup',on:!!ev('S.autoTopup'),amt:'$'+m[1],below:ev('S.autoTopupBelow')});return}
@@ -1070,8 +1074,8 @@ export function measureSafeInsets(): { top: number; bottom: number; left: number
   // floor on BOTH edges: status bar on top, gesture/home bar at the bottom
   // (the preview's .bottomBar/.composerWrap env() padding collapses there).
   return {
-    top: Math.round(Math.max(envTop, native ? 28 : 0, standalone ? 14 : 0)),
-    bottom: Math.round(Math.max(envBottom, native ? 18 : 0, standalone ? 14 : 0)),
+    top: Math.round(Math.max(envTop, native ? 28 : 0)),
+    bottom: Math.round(Math.max(envBottom, native ? 18 : 0)),
     left: Math.round(envLeft),
     right: Math.round(envRight),
   };
@@ -1160,7 +1164,7 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
         primary: a.isDefault, time: relTime(latest.get(a.id)?.at),
         preview: latest.get(a.id)?.title || a.description || "", unread: 0,
         state: latest.get(a.id)?.status === "running" ? "working" : "idle",
-        voice: a.voiceSettings?.voice || "Liora", language: a.voiceSettings?.language || "Auto",
+        voice: a.voiceSettings?.voice || "Default", language: a.voiceSettings?.language || "Auto",
         speed: a.voiceSettings?.speed ? `${a.voiceSettings.speed}x` : "1x", voiceSettings: a.voiceSettings,
       }));
       if (bots.length && !bots.some((b) => b.primary)) bots[0].primary = true;
@@ -1631,7 +1635,10 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
             if (!u.user) throw new Error("Sign in again");
             const kindLabel = String(m.kind || "Contact info");
             const kind = /login/i.test(kindLabel) ? "login" : /pay|card/i.test(kindLabel) ? "card" : "contact";
-            const { error } = await (supabase as any).from("vault_items").insert({ user_id: u.user.id, kind, title: String(m.name).slice(0, 100), detail: String(m.detail || "").slice(0, 160) });
+            const { validateVaultDetail } = await import("@/lib/ceyo/content");
+            const detail = validateVaultDetail(kind, String(m.detail || "").slice(0, 160));
+            if (/\d{12,}/.test(detail.replace(/[\s-]/g, ""))) throw new Error("Never store a full card number — last 4 digits only");
+            const { error } = await (supabase as any).from("vault_items").insert({ user_id: u.user.id, kind, title: String(m.name).slice(0, 100), detail });
             if (error) throw error;
             await loadData();
             toast("Saved to vault"); break;
@@ -1895,7 +1902,9 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           }
           case "payoutRequest": {
             const u = await requireUser();
-            const earned = Number(m.earned) || 0;
+            const { data: summary, error: sumErr } = await (supabase as any).rpc("my_referral_summary");
+            if (sumErr) throw new Error("Payout balance is not available yet");
+            const earned = Number(summary?.earned ?? summary?.balance ?? 0) || 0;
             await savePreviewSettings(u.id, { payoutDest: String(m.dest || "").slice(0, 120), payoutMethod: String(m.method || "") });
             if (earned <= 0) { toast("Payouts open after your first referral earning"); break; }
             window.open("https://t.me/Ceyois", "_blank", "noopener");
@@ -1915,7 +1924,10 @@ export default function PreviewShellPage({ initialScreen = "home" }: { initialSc
           case "fileUpload": {
             const u = await requireUser();
             const botId = String(m.botId || "");
-            const { error } = await supabase.from("agent_documents").insert({ user_id: u.id, bot_id: botsRef.current.some((b) => b.id === botId && !b.group) ? botId : null, name: String(m.name || "file").slice(0, 200), mime: String(m.mime || "application/octet-stream"), content: String(m.data || "") });
+            const data = String(m.data || "");
+            if (data.length > 14_000_000) throw new Error("File is too large — 10 MB maximum");
+            if (!/^data:[\w.+-]+\/[\w.+-]+;base64,/.test(data)) throw new Error("That file could not be read");
+            const { error } = await supabase.from("agent_documents").insert({ user_id: u.id, bot_id: botsRef.current.some((b) => b.id === botId && !b.group) ? botId : null, name: String(m.name || "file").slice(0, 200), mime: String(m.mime || "application/octet-stream").slice(0, 100), content: data });
             if (error) throw error;
             await loadData(); toast("File uploaded"); break;
           }

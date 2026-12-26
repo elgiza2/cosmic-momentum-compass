@@ -96,19 +96,19 @@ function LinkPage() {
               background: "rgba(255,255,255,.94)", color: "#14202E", fontSize: 16, fontWeight: 600,
               boxShadow: "0 14px 28px rgba(20,32,46,.22)", fontFamily: "inherit",
             }}>{state === "working" ? "Linking…" : "Approve and link this phone"}</button>
-            <button onClick={() => window.location.assign("/control")} style={{
+            <button onClick={() => window.location.assign("/")} style={{
               width: "100%", height: 50, border: 0, background: "none", color: "#14202E",
               fontSize: 15, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
             }}>Not me — cancel</button>
           </>
         )}
         {state === "done" && (
-          <a href="/control" style={{
+          <a href="/" style={{
             display: "flex", alignItems: "center", justifyContent: "center", height: 56,
             borderRadius: 999, background: "rgba(255,255,255,.94)", color: "#14202E",
             fontSize: 16, fontWeight: 600, textDecoration: "none",
             boxShadow: "0 14px 28px rgba(20,32,46,.22)",
-          }}>Back to Ceyo Control</a>
+          }}>Open Ceyo</a>
         )}
         {state === "error" && (
           <>

@@ -14,6 +14,7 @@ export const Route = createFileRoute("/welcome")({
       { property: "og:description", content: "Meet Ceyo: your team of always-on bots." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
 });

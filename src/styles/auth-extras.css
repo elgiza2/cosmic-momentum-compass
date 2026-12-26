@@ -1,7 +1,7 @@
 /* Mobile code / password screens — dark, matches the sign-in screen. */
 .ceyo-auth{height:100dvh;min-height:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;display:flex;flex-direction:column;background:hsl(var(--background));color:hsl(var(--foreground));padding:calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 24px);font-family:inherit}
 .ceyo-auth-top{display:flex;align-items:center;justify-content:space-between;height:48px}
-.ceyo-auth-back{width:40px;height:40px;display:grid;place-items:center;border-radius:999px;border:1px solid hsl(var(--foreground)/.12);background:hsl(var(--foreground)/.04);color:hsl(var(--foreground))}
+.ceyo-auth-back{width:44px;height:44px;display:grid;place-items:center;border-radius:999px;border:1px solid hsl(var(--foreground)/.12);background:hsl(var(--foreground)/.04);color:hsl(var(--foreground))}
 .ceyo-auth-brand{font-weight:700;font-size:18px;letter-spacing:-.02em}
 .ceyo-auth-body{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:min(12vh,64px);gap:10px;max-width:420px;width:100%;margin:0 auto;box-sizing:border-box}
 .ceyo-auth-icon{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:hsl(var(--foreground)/.06);border:1px solid hsl(var(--foreground)/.1);margin-bottom:8px}

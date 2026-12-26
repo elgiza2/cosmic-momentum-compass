@@ -114,10 +114,10 @@
 .ig-call-answer {width:min(100%,400px);margin:0 auto;padding:0 16px 32px;justify-content:space-between;}
 .ig-call-center h2 {max-width:90%;overflow-wrap:anywhere;margin-top:38px;}
 .ig-call-reason {max-width:300px;overflow-wrap:anywhere;}
-@media (max-width:360px) {.ig-call[data-kind="video"] .ig-call-tray {gap:6px;padding:10px;} .ig-call[data-kind="video"] .ig-call-tray .ig-call-btn {width:40px;height:40px;min-height:40px;}}
+@media (max-width:360px) {.ig-call[data-kind="video"] .ig-call-tray {gap:6px;padding:10px;} .ig-call[data-kind="video"] .ig-call-tray .ig-call-btn {width:44px;height:44px;min-height:44px;}}
 @media (prefers-reduced-motion:reduce) {.ig-call-aurora::after {animation:none;}}
 
-.ig-call-pill {height:auto;min-height:40px;white-space:normal;text-align:center;line-height:1.5;}
+.ig-call-pill {height:auto;min-height:44px;white-space:normal;text-align:center;line-height:1.5;}
 .ig-call[data-kind="voice"] .ig-call-tray{grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,252px)}
 .ig-call[data-kind="video"] .ig-call-tray{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,360px);gap:20px 10px;padding:18px 0 12px;background:transparent;border-radius:0;backdrop-filter:none}
 .ig-call[data-kind="video"] .ig-call-tray .ig-call-btn{width:100%;height:54px;min-height:54px;border-radius:999px}

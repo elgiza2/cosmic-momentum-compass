@@ -240,8 +240,8 @@ ${faqs.map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></deta
 }
 export function guidesIndex(origin:string):string{
  const t=THEMES[0];
- const items=GUIDE_PAGES.slice(-300).reverse().map(p=>`<a href="/guides/${p.slug}"><img src="${guideImagePath(p)}" alt="${esc(p.title)}" width="1200" height="630" loading="lazy"><span>${esc(p.title)}</span></a>`).join("");
- const shown=GUIDE_PAGES.slice(-300).reverse();
+ const items=[...GUIDE_PAGES].reverse().map(p=>`<a href="/guides/${p.slug}"><img src="${guideImagePath(p)}" alt="${esc(p.title)}" width="1200" height="630" loading="lazy"><span>${esc(p.title)}</span></a>`).join("");
+ const shown=[...GUIDE_PAGES].reverse();
  const body=`<section class="hero"><div class="hero-in"><div><p class="kicker">Guides</p><h1>AI agent guides</h1><p class="lead">Agentic AI, autonomous AI agents and personal AI assistants — complete, practical pages for real work. Each guide stands on its own: workflow, brief, costs and FAQ. Free to start, no card.</p><div class="cta"><a class="btn" href="/pricing">Free to start, no card</a><a class="btn ghost" href="/compare">Compare AI agents</a></div></div><img class="hero-bot" src="/brand/ceyo-char.webp" alt="Ceyo bot — personal AI agent" width="420" height="370"></div></section>
 <div class="wrap" style="grid-template-columns:1fr"><article>
 <h2>What these guides cover</h2>
