@@ -26,11 +26,14 @@ jobs:
           unzip -o publish/ceyo-full-audit-fix-dec26.zip -d /tmp/extract
           echo "--- zip contents ---"
           find /tmp/extract -type f | sort
-          if [ -d /tmp/extract/files/src ]; then
+          SRC_DIR=$(find /tmp/extract -type d -path '*/files/src' | head -n 1)
+          if [ -z "$SRC_DIR" ] && [ -d /tmp/extract/files/src ]; then
             SRC_DIR=/tmp/extract/files/src
-          elif [ -d /tmp/extract/src ]; then
-            SRC_DIR=/tmp/extract/src
-          else
+          fi
+          if [ -z "$SRC_DIR" ]; then
+            SRC_DIR=$(find /tmp/extract -type d -name src | head -n 1)
+          fi
+          if [ -z "$SRC_DIR" ]; then
             echo "No files/src or src directory found in zip" >&2
             exit 1
           fi
