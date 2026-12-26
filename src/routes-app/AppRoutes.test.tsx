@@ -42,7 +42,7 @@ describe("AppRoutes — route tree", () => {
       "/security", "/settings", "/settings/:section", "/settings/:section/:sub",
       "/settings/apps", "/settings/apps/:appId", "/settings/apps/:appId/permissions",
       "/settings/apps/category/:slug", "/settings/change-email",
-      "/settings/change-password", "/settings/delete-account", "/settings/gift-cards",
+      "/settings/change-password", "/settings/delete-account", "/settings/gift-cards", "/settings/plans",
       "/settings/two-factor", "/signin", "/signup",
       "/subscription-terms", "/support", "/terms", "/wallet", "/welcome",
     ].sort());
@@ -124,11 +124,17 @@ describe("AppRoutes — route tree", () => {
       walk(p.element);
     };
     walk(tree);
-    for (const path of ["/settings/change-email", "/settings/change-password", "/settings/two-factor", "/settings/delete-account", "/settings", "/settings/apps", "/library", "/onboarding"]) {
+    for (const path of ["/settings/change-email", "/settings/change-password", "/settings/two-factor", "/settings/delete-account"]) {
       const route = flat.find((n) => (n.props as { path?: string })?.path === path);
       const guard = (route?.props as { element?: El })?.element;
       expect(guard).toBeDefined();
       expect((guard?.props as { guestEntry?: string })?.guestEntry).toBeUndefined();
+    }
+    // Old pages now route to the preview shell (guest entry = signup).
+    for (const path of ["/settings", "/settings/apps", "/settings/plans", "/library", "/onboarding", "/computer"]) {
+      const route = flat.find((n) => (n.props as { path?: string })?.path === path);
+      const guard = (route?.props as { element?: El })?.element;
+      expect((guard?.props as { guestEntry?: string })?.guestEntry).toBe("/auth?mode=signup");
     }
   });
 

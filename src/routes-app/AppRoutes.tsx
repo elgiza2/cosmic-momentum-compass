@@ -17,13 +17,8 @@ import {
   LegalDocPage,
   CompanyPage,
   DocsPage,
-  AgentHubPage,
-  LibraryPage,
-  FilePreviewPage,
-  WhatsAppLinkPage,
 } from "./lazyPages";
 
-const OnboardingPage = lazy(() => import("@/pages/onboarding/OnboardingPage"));
 // In-SPA /welcome is the same approved first-open gate as the TanStack
 // /welcome route (src/routes/welcome.tsx) — one shared component, so a
 // signed-in user goes home/to their plan, a returning guest (v3 seen)
@@ -31,18 +26,35 @@ const OnboardingPage = lazy(() => import("@/pages/onboarding/OnboardingPage"));
 // first-visit guest sees the first-open slides. The old WelcomeGate /
 // WelcomeTour are no longer routed here.
 const FirstOpenGate = lazy(() => import("@/pages/welcome/FirstOpenGate").then((m) => ({ default: m.FirstOpenGate })));
-const CeyoAppsSettings = lazy(() => import("@/pages/ceyo/CeyoAppsSettings"));
 const CeyoSettings = lazy(() => import("@/pages/ceyo/CeyoSettings"));
 const GiftCardsPage = lazy(() => import("@/pages/ceyo/GiftCardsPage"));
 const AppSumoRedeemPage = lazy(() => import("@/pages/ceyo/AppSumoRedeemPage"));
-const ComputerPage = lazy(() => import("@/pages/ceyo/ComputerPage"));
-// Hamza Dec 25: his full-preview file itself is the app UI (all pages
-// except signup/AuthPage). ?real=1 reaches the previous real pages for
-// flows the file only simulates (checkout, gift redeem, connect).
+// Hamza Dec 25-26: his full-preview file itself is the app UI. Every old
+// page routes to the preview shell; the only real-page fallbacks left are
+// signup/auth (AuthPage, untouched) and payment (plans checkout + gift
+// redeem via ?real=1). Account deletion keeps its real page for safety.
 const PreviewShellPage = lazy(() => import("@/pages/preview-shell/PreviewShellPage"));
 const realPage = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("real");
-const shell = (screen: string, legacy: React.ReactNode) =>
+const shell = (screen: string, _legacy?: React.ReactNode) =>
+  guard(<OnboardingGate><PreviewShellPage initialScreen={screen} /></OnboardingGate>, "/auth?mode=signup");
+const paymentShell = (screen: string, legacy: React.ReactNode) =>
   guard(<OnboardingGate>{realPage() ? legacy : <PreviewShellPage initialScreen={screen} />}</OnboardingGate>, "/auth?mode=signup");
+const SECTION_SCREEN: Record<string, string> = {
+  plans: "plans", subscription: "subscription", usage: "usage", "manage-usage": "manageUsage",
+  apps: "connect", connect: "connect", vault: "vault", devices: "devices", permissions: "permissions",
+  computer: "computer", "bot-computer": "botComputer", passkeys: "passkeys", texting: "texting",
+  phone: "texting", memory: "importMemory", referrals: "earn", earn: "earn", "gift-cards": "gift",
+  feedback: "feedback", timezone: "timezone", language: "language", appearance: "appearance",
+  "data-sharing": "dataSharing", "auto-topup": "autoTopup", routines: "routines", library: "library",
+  account: "accountSettings", profile: "accountSettings", help: "helpCenter", legal: "legal",
+};
+function SettingsShell() {
+  const { pathname } = useLocation();
+  const section = pathname.split("/")[2] || "";
+  if ((section === "plans" || section === "gift-cards") && realPage())
+    return guard(<OnboardingGate>{section === "plans" ? <CeyoSettings /> : <GiftCardsPage />}</OnboardingGate>, "/auth?mode=signup");
+  return shell(SECTION_SCREEN[section] || "accountSettings");
+}
 
 const guard = (el: React.ReactNode, guest?: string) => <ProtectedRoute guestEntry={guest}>{el}</ProtectedRoute>;
 const home = <Navigate to="/" replace />;
@@ -66,13 +78,13 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
   <>
     {/* computer.ceyo.si is the dedicated Agent Computer / pairing surface;
         /computer serves the same page on every host. */}
-    <Route path="/" element={isComputerHost() ? <ComputerPage /> : shell("home", <AgentHubPage />)} />
-    <Route path="/computer" element={<ComputerPage />} />
-    <Route path="/index" element={shell("home", <AgentHubPage />)} />
-    <Route path="/g/:username" element={shell("home", <AgentHubPage />)} />
+    <Route path="/" element={shell(isComputerHost() ? "computer" : "home")} />
+    <Route path="/computer" element={shell("computer")} />
+    <Route path="/index" element={shell("home")} />
+    <Route path="/g/:username" element={shell("home")} />
     <Route path="/welcome" element={<FirstOpenGate />} />
     <Route path="/landing" element={<Navigate to="/auth?mode=signup" replace />} />
-    <Route path="/onboarding" element={guard(<OnboardingPage />)} />
+    <Route path="/onboarding" element={shell("home")} />
 
     <Route element={<AnimatedShell />}>
       <Route path="/auth" element={<AuthPage />} />
@@ -91,21 +103,22 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
       <Route path="/settings/delete-account" element={guard(<DeleteAccountPage />)} />
     </Route>
 
-    <Route path="/settings/apps" element={shell("connect", <CeyoAppsSettings />)} />
-    <Route path="/settings/apps/category/:slug" element={guard(<CeyoAppsSettings />)} />
-    <Route path="/settings/apps/:appId" element={guard(<CeyoAppsSettings />)} />
-    <Route path="/settings/apps/:appId/permissions" element={guard(<CeyoAppsSettings />)} />
+    <Route path="/settings/plans" element={paymentShell("plans", <CeyoSettings />)} />
+    <Route path="/settings/apps" element={shell("connect")} />
+    <Route path="/settings/apps/category/:slug" element={shell("appDetail")} />
+    <Route path="/settings/apps/:appId" element={shell("appDetail")} />
+    <Route path="/settings/apps/:appId/permissions" element={shell("appDetail")} />
     <Route path="/agents" element={<Navigate to="/" replace />} />
     <Route path="/wallet" element={<Navigate to="/settings/plans" replace />} />
     <Route path="/referrals" element={<Navigate to="/settings/referrals" replace />} />
     <Route path="/referral" element={<Navigate to="/settings/referrals" replace />} />
-    <Route path="/settings" element={shell("home", <CeyoSettings />)} />
-    <Route path="/settings/gift-cards" element={shell("gift", <GiftCardsPage />)} />
+    <Route path="/settings" element={shell("accountSettings")} />
+    <Route path="/settings/gift-cards" element={paymentShell("gift", <GiftCardsPage />)} />
     {/* Public: AppSumo buyers redeem before they have an account. */}
     <Route path="/appsumo" element={<AppSumoRedeemPage />} />
     <Route path="/redeem" element={<AppSumoRedeemPage />} />
-    <Route path="/settings/:section" element={shell("home", <CeyoSettings />)} />
-    <Route path="/settings/:section/:sub" element={shell("home", <CeyoSettings />)} />
+    <Route path="/settings/:section" element={<SettingsShell />} />
+    <Route path="/settings/:section/:sub" element={<SettingsShell />} />
 
     <Route path="/terms" element={<LegalDocPage slug="terms" />} />
     <Route path="/privacy" element={<LegalDocPage slug="privacy" />} />
@@ -124,10 +137,10 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
     <Route path="/docs" element={<DocsPage />} />
     <Route path="/docs/:slug" element={<DocsPage />} />
 
-    <Route path="/link/whatsapp" element={guard(<WhatsAppLinkPage />)} />
+    <Route path="/link/whatsapp" element={shell("connect")} />
     <Route path="/chat" element={<ChatRedirect />} />
-    <Route path="/library" element={shell("library", <LibraryPage />)} />
-    <Route path="/library/preview/:id" element={guard(<FilePreviewPage />)} />
+    <Route path="/library" element={shell("library")} />
+    <Route path="/library/preview/:id" element={shell("library")} />
     <Route path="*" element={home} />
   </>
 );

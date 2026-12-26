@@ -250,6 +250,20 @@ function VoiceCall({ call, minimized }: { call: ActiveCall; minimized: boolean }
     live.current?.setMuted(next);
     setMuted(next);
   };
+  // Preview-shell voice screen controls the real call: End hangs up,
+  // Mute sets the real mic state (not just the preview icon).
+  useEffect(() => {
+    const onEnd = () => endRef.current();
+    const onMute = (e: Event) => {
+      const next = !!(e as CustomEvent).detail?.muted;
+      mutedRef.current = next;
+      live.current?.setMuted(next);
+      setMuted(next);
+    };
+    window.addEventListener("ceyo-voice-end", onEnd);
+    window.addEventListener("ceyo-voice-mute", onMute);
+    return () => { window.removeEventListener("ceyo-voice-end", onEnd); window.removeEventListener("ceyo-voice-mute", onMute); };
+  }, []);
   void minimized;
   return <FloatingVoice call={call} phase={phase} level={() => live.current?.level() ?? 0} muted={muted} onToggleMute={toggleMute} onEnd={end}>
     {needsTap && <button type="button" className="ig-float-note" onClick={async () => { if (await live.current?.resumeAudio()) setNeedsTap(false); }}><Volume2 size={14} />{ar ? "اضغط لتشغيل الصوت" : "Tap for sound"}</button>}
