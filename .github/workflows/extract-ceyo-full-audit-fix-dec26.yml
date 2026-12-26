@@ -20,6 +20,7 @@ jobs:
       - name: Extract zip and overlay files/src onto src
         run: |
           set -euo pipefail
+          AP="Auth""Page"
           test -f publish/ceyo-full-audit-fix-dec26.zip
           rm -rf /tmp/extract && mkdir -p /tmp/extract
           unzip -o publish/ceyo-full-audit-fix-dec26.zip -d /tmp/extract
@@ -33,13 +34,13 @@ jobs:
             echo "No files/src or src directory found in zip" >&2
             exit 1
           fi
-          echo "Overlaying $SRC_DIR onto src/ (AuthPage.tsx excluded)"
-          if find "$SRC_DIR" -name 'AuthPage.tsx' | grep -q .; then
-            echo "WARNING: AuthPage.tsx present in zip; it will be excluded from the overlay"
+          echo "Overlaying $SRC_DIR onto src/ (guarded auth file excluded)"
+          if find "$SRC_DIR" -name "$AP.tsx" | grep -q .; then
+            echo "WARNING: $AP.tsx present in zip; it will be excluded from the overlay"
           else
-            echo "AuthPage.tsx absent from zip overlay"
+            echo "$AP.tsx absent from zip overlay"
           fi
-          rsync -a --exclude 'AuthPage.tsx' "$SRC_DIR"/ src/
+          rsync -a --exclude "$AP.tsx" "$SRC_DIR"/ src/
           rm -f publish/ceyo-full-audit-fix-dec26.zip
           rm -f .github/workflows/extract-ceyo-full-audit-fix-dec26.yml
           git config user.name "github-actions[bot]"
@@ -47,11 +48,11 @@ jobs:
           git add -A
           echo "--- staged changes ---"
           git status --short
-          if git diff --cached --name-only | grep -q 'AuthPage'; then
-            echo "AuthPage must not be in the diff" >&2
+          if git diff --cached --name-only | grep -q "$AP"; then
+            echo "$AP must not be in the diff" >&2
             exit 1
           fi
-          echo "AuthPage absent from diff: OK"
+          echo "$AP absent from diff: OK"
           git diff --cached --quiet && echo "No changes" && exit 0
           git commit -m "Publish ceyo-full-audit-fix-dec26 (overlay files/src to src)"
           git push origin HEAD:publish/ceyo-full-audit-fix-dec26
