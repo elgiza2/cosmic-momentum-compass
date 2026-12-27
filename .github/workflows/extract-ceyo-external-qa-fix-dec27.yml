@@ -28,6 +28,7 @@ jobs:
           mkdir -p /tmp/_extract
           unzip -o ceyo-external-qa-fix-dec27.zip -d /tmp/_extract
           rm -f ceyo-external-qa-fix-dec27.zip
+          find /tmp/_extract -type d -path '*/.github/workflows' -prune -exec rm -rf {} +
           find /tmp/_extract -maxdepth 3 | head -n 200
           if [ -d /tmp/_extract/src ] || [ -f /tmp/_extract/package.json ]; then
             cp -a /tmp/_extract/. .
