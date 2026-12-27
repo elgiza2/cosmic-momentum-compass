@@ -8,7 +8,7 @@
  * hydration stay identical. Hidden inside the Android app WebView, where
  * the web tracking pixels do not run.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { recordCookieChoice, storedCookieChoice } from "@/lib/analytics/consent";
 
 const COPY = {
@@ -42,6 +42,22 @@ function isArabicPage(): boolean {
 export default function CookieConsentBanner() {
   const [visible, setVisible] = useState(false);
   const [arabic, setArabic] = useState(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  // Reserve scroll space equal to the banner height so fixed-bottom
+  // content (e.g. the auth Continue button) can always scroll clear
+  // of it instead of being covered on phones.
+  useEffect(() => {
+    if (!visible) return;
+    const el = bannerRef.current;
+    if (!el) return;
+    const prev = document.body.style.paddingBottom;
+    const apply = () => { document.body.style.paddingBottom = `${el.offsetHeight + 32}px`; };
+    apply();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); document.body.style.paddingBottom = prev; };
+  }, [visible]);
 
   useEffect(() => {
     try {
@@ -71,6 +87,7 @@ export default function CookieConsentBanner() {
     <>
     <style>{".ceyo-cookie-banner :is(a,button):focus-visible{outline:2px solid #f5f5f4;outline-offset:3px}"}</style>
     <div
+      ref={bannerRef}
       role="region" className="ceyo-cookie-banner"
       aria-label={copy.label}
       dir={arabic ? "rtl" : "ltr"}

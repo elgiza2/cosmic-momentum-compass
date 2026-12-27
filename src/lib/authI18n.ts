@@ -38,13 +38,10 @@ const DICT: Record<string, Entry> = {
   ...Object.fromEntries(Object.entries(CONTENT_REPORTING_EN).map(([key, en]) => [key, { en, "ar-eg": CONTENT_REPORTING_AR[key as keyof typeof CONTENT_REPORTING_AR] }])),
   // ── Toast / error messages (existing) ────────────────────────────────
   invalidEmail: { en: "Please enter a valid email address", "ar-eg": "من فضلك اكتب إيميل صحيح" },
+  emailNotAccepted: { en: "This email address can't be used to create an account. Please use your real email.", "ar-eg": "الإيميل ده مش مقبول لعمل حساب. استخدم إيميلك الحقيقي." },
   couldNotCheckEmail: { en: "Could not check email", "ar-eg": "معرفناش نتأكد من الإيميل" },
   otpSent: { en: "Verification code sent to your email", "ar-eg": "بعتنالك كود التحقق على الإيميل" },
   couldNotSendCode: { en: "Could not send code", "ar-eg": "معرفناش نبعت الكود" },
-  otpRateLimited: { en: "Too many code requests right now. Wait a minute, then try again.", "ar-eg": "طلبات أكواد كتير دلوقتي. استنى دقيقة وجرّب تاني." },
-  otpExpired: { en: "That code is wrong, expired, or already used. Check it, or request a new code.", "ar-eg": "الكود ده غلط أو انتهى أو اتستخدم قبل كده. اتأكد منه أو اطلب كود جديد." },
-  otpInvalid: { en: "That code did not work. Check it and try again.", "ar-eg": "الكود ده مش صح. اتأكد منه وجرّب تاني." },
-  captchaFailed: { en: "Security check did not complete. Please try again.", "ar-eg": "فحص الأمان مكمّلش. جرّب تاني." },
   welcomeBack: { en: "Welcome back!", "ar-eg": "نورت تاني!" },
   wrongPassword: { en: "Wrong password. Please try again or reset it.", "ar-eg": "كلمة السر غلط. جرب تاني أو غيّرها." },
   noAccountFound: { en: "No account found — let's create one", "ar-eg": "مفيش حساب — يلا نعمل واحد" },
@@ -451,25 +448,10 @@ export function translateAuthError(
   fallbackKey: string = "loginFailed",
 ): string {
   const raw = sanitizeErrorMessage(err, "");
-  // Supabase puts the machine code in err.code (message may be generic):
-  // match both, or rate-limit/expired/captcha leak as raw English.
-  const code = err && typeof err === "object" && "code" in err
-    ? String((err as { code?: unknown }).code || "") : "";
-  const msg = `${code} ${raw || ""}`.toLowerCase();
+  const msg = (raw || "").toLowerCase();
 
   if (isEmailNotConfirmedError(err)) {
     return t("emailNotConfirmed");
-  }
-  // OTP/SMTP scale errors (Dec 24 2026): never leak raw English
-  // rate-limit/expired/captcha strings to the user.
-  if (/over_email_send_rate_limit|over_request_rate_limit|email rate limit|rate limit|too many requests|only request this after/.test(msg)) {
-    return t("otpRateLimited");
-  }
-  if (/captcha/.test(msg)) {
-    return t("captchaFailed");
-  }
-  if (/token.*expired|otp.*expired|expired.*token|invalid.*token|token.*invalid/.test(msg)) {
-    return t("otpExpired");
   }
   if (/invalid login|invalid credentials|wrong password|incorrect.*password/.test(msg)) {
     return t("wrongPassword");
@@ -477,8 +459,14 @@ export function translateAuthError(
   if (/user not found|no.*account/.test(msg)) {
     return t("noAccountFound");
   }
+  if (/disposable|example\.(com|org|net)|email.*not.*(accepted|allowed)|invalid.*domain|domain.*invalid/.test(msg)) {
+    return t("emailNotAccepted");
+  }
   if (/email.*invalid|invalid.*email/.test(msg)) {
     return t("invalidEmail");
+  }
+  if (/something went wrong|unexpected_failure|unexpected failure|internal server error|\b500\b/.test(msg)) {
+    return t("emailNotAccepted");
   }
   if (/already (registered|exists)|user.*exists/.test(msg)) {
     return t("emailExists");

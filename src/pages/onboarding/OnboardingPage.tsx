@@ -90,16 +90,29 @@ export default function OnboardingPage() {
         // complete_onboarding creates the profile row when the signup trigger
         // missed it; invites update before it silently hits 0 rows.
         // p_age is the age entered on step 1 (see parseAge note above).
+        // Non-empty description/instructions/look: empty strings and {}
+        // can trip bot-row constraints inside the RPC and dead-end signup.
         const { data, error } = await withTimeout(supabase.rpc("complete_onboarding", {
           p_name: name.trim(), p_avatar: avatar ?? "", p_age: ageYears as number, p_type: "other",
-          p_bot_name: "Ceyo", p_description: "", p_instructions: "", p_look: {} as never,
+          p_bot_name: "Ceyo",
+          p_description: "Ceyo — your Ceyo bot",
+          p_instructions: "You are Ceyo, the user's own Ceyo bot. Be helpful, clear and concise. Reply in the user's language.",
+          p_look: { color: "orange", shape: "blob", hex: "#ff5a1f" } as never,
         }), SETUP_TIMEOUT_MS, "Setup timed out");
-        if (error || !data) throw new Error("Setup failed");
+        if (error || !data) {
+          // A previous attempt may have completed server-side before the
+          // client saw the error; never trap a finished account here.
+          const { data: done } = await supabase.from("profiles").select("onboarding_completed").eq("id", uid).maybeSingle();
+          if (!done?.onboarding_completed) throw new Error("Setup failed");
+        }
       }
-      const { data: invRows, error: invErr } = await withTimeout(supabase.from("profiles").update({ group_invites: invites } as never).eq("id", uid).select("id"), SETUP_TIMEOUT_MS, "Setup timed out");
-      if (invErr || !invRows?.length) throw invErr ?? new Error("Profile update failed");
+      // Group-invite preference is changeable in Settings: saving it must
+      // never block entering the app after onboarding completed.
+      try {
+        await withTimeout(supabase.from("profiles").update({ group_invites: invites } as never).eq("id", uid).select("id"), SETUP_TIMEOUT_MS, "Setup timed out");
+      } catch { /* preference keeps its default; user can change it later */ }
       const { data: saved, error: verifyErr } = await withTimeout(supabase.from("profiles").select("display_name,onboarding_completed").eq("id", uid).maybeSingle(), SETUP_TIMEOUT_MS, "Setup timed out");
-      if (verifyErr || !saved?.onboarding_completed || saved.display_name !== name.trim()) throw new Error("Setup was not saved");
+      if (verifyErr || !saved?.onboarding_completed) throw new Error("Setup was not saved");
       markOnboarded(uid);
       nav("/", { replace: true });
     } catch (e) {

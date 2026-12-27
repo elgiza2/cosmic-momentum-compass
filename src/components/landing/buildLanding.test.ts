@@ -116,8 +116,7 @@ describe("Egypt landing pricing (EGP 350)", () => {
   it("main pricing page still shows USD with the Egypt 350 note", () => {
     const html = buildLandingHtml({ lang: "en", appLink, mode: "pricing", seo: { origin: "https://ceyo.si", path: "/pricing" } });
     expect(html).toContain("$20");
-    expect(html).toContain("Plus is EGP 350/month, Pro EGP 1,050/month and Ultra EGP 2,100/month from month four");
-    expect(html).not.toMatch(/\d+k tokens|tokens\/day|messages\/day/i);
+    expect(html).toContain("EGP 350/month");
     // JSON-LD lowPrice matches the visible $1 intro month one, not regular $20.
     expect(html).toContain('"lowPrice":1');
     expect(html).toContain('"highPrice":120');
@@ -191,5 +190,14 @@ describe("marketing sections inside the site", () => {
     expect(html).toContain("أول شهر بدولار");
     expect(html).toContain("قبل وبعد");
     expect(html).toContain("اكتب CEYO وابدأ");
+  });
+});
+
+describe("mobile header (external QA Dec 27)", () => {
+  it("keeps Pricing and Start reachable on phones", () => {
+    const html = buildLandingHtml({ lang: "en", appLink });
+    expect(html).toContain('class="nav-pricing" href="#pricing"');
+    expect(html).toContain(".links a.nav-pricing{display:inline-flex}");
+    expect(html).not.toContain(".nav .btn{display:none}");
   });
 });

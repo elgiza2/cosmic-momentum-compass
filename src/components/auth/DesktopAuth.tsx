@@ -7,6 +7,7 @@ import { t as authT } from "@/lib/authI18n";
 import "./desktop-auth.css";
 
 export interface DesktopAuthProps {
+  signupEntry?: boolean;
   creatingPassword: boolean;
   showPasswordField: boolean;
   email: string;
@@ -44,11 +45,13 @@ export default function DesktopAuth(p: DesktopAuthProps) {
       <section className="dauth-card">
         <form className="dauth-form" onSubmit={(e) => { e.preventDefault(); if (!busy) submit(); }}>
           <span className="dauth-form-logo"><BrandLogo alt="" className="dauth-logo-img" /></span>
-          <h1 className="dauth-title">{p.creatingPassword ? authT("createAccount") : authT("welcomeBack")}</h1>
+          <h1 className="dauth-title">{p.creatingPassword || (p.signupEntry && !p.showPasswordField) ? authT("createAccount") : p.showPasswordField ? authT("welcomeBack") : authT("emailTitle")}</h1>
           <p className="dauth-subtitle">
-            {p.creatingPassword
+            {p.creatingPassword || (p.signupEntry && !p.showPasswordField)
               ? "Create your account and hand your first project to your bots."
-              : "Log in to your bots and pick up right where you left off."}
+              : p.showPasswordField
+                ? "Log in to your bots and pick up right where you left off."
+                : "Enter your email to sign in or create an account."}
           </p>
           {p.error ? <div role="alert" aria-live="assertive" className="dauth-error">{p.error}</div> : null}
 

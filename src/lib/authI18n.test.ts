@@ -62,6 +62,13 @@ describe("saved app language", () => {
       .toBe("الإيميل لسه مش متأكد. اكتب الكود اللي بعتناه عشان تأكده.");
     await setUserLang("en", { syncRemote: false });
   });
+  it("explains disposable/example email rejection instead of a generic 500", async () => {
+    await setUserLang("en", { syncRemote: false });
+    expect(translateAuthError(new Error("Something went wrong. Try again."), "couldNotCreate"))
+      .toContain("can't be used to create an account");
+    expect(translateAuthError(new Error("Email address is disposable"), "couldNotCreate"))
+      .toContain("can't be used to create an account");
+  });
   it("uses English and the global zone on a first visit", async () => {
     expect(await initUserLang()).toBe("en");
     expect(document.documentElement.dir).toBe("ltr");

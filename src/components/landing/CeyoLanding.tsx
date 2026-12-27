@@ -15,13 +15,32 @@ document.addEventListener("click", function (e) {
   var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
   if (!a) return;
   var raw = a.getAttribute("href") || "";
-  if (!raw || raw.charAt(0) === "#") return;
+  if (!raw) return;
+  if (raw.charAt(0) === "#") {
+    // In-page anchors (Pricing/Bots/...) must scroll this document even
+    // though it lives in the srcdoc frame; the browser default is lost
+    // when the top URL carries a different hash.
+    var target = document.getElementById(raw.slice(1));
+    if (target) { e.preventDefault(); target.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    return;
+  }
   var u;
   try { u = new URL(a.href); } catch (err) { return; }
+  // App links point at web.ceyo.si while the landing is ceyo.si: navigating
+  // only the frame loads the app inside a blocked/embedded frame and loses
+  // campaign params. Route every Ceyo-host link to the top window instead.
+  var ceyoHost = u.hostname === "ceyo.si" || u.hostname.endsWith(".ceyo.si");
   var sameOrigin = false;
   try { sameOrigin = (u.origin === window.top.location.origin); } catch (err) { sameOrigin = false; }
-  if (!sameOrigin) return;
+  if (!ceyoHost && !sameOrigin) return;
   e.preventDefault();
+  try {
+    var topParams = new URLSearchParams(window.top.location.search);
+    ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","ref","gclid","fbclid"].forEach(function (k) {
+      var v = topParams.get(k);
+      if (v && !u.searchParams.has(k)) u.searchParams.set(k, v);
+    });
+  } catch (err) { /* keep the link as-is */ }
   try { window.top.location.href = u.href; } catch (err) { location.href = u.href; }
 });
 </script>`;
@@ -59,5 +78,9 @@ export default function CeyoLanding() {
     return () => window.removeEventListener("message", onMessage);
   }, [lang]);
 
-  return <iframe key={lang} ref={frame} title="Ceyo" srcDoc={html} style={{ display: "block", width: "100%", height: "100dvh", border: 0 }} />;
+  return <iframe key={lang} ref={frame} title="Ceyo" srcDoc={html} style={{ display: "block", width: "100%", height: "100dvh", border: 0 }} onLoad={() => {
+    const id = location.hash.slice(1);
+    if (!id) return;
+    try { frame.current?.contentDocument?.getElementById(id)?.scrollIntoView({ block: "start" }); } catch { /* frame not ready */ }
+  }} />;
 }

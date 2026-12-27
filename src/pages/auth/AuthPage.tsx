@@ -24,7 +24,6 @@ import { absoluteAuthRedirect, navigateAfterAuth } from "@/lib/authNavigation";
 import { subscribeAuthEvents } from "@/lib/authStore";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { withTimeout } from "@/lib/chat/chatStability";
-import { captchaOptions } from "@/lib/auth/turnstile";
 
 /** Email/password/OTP requests: a hung request must surface an error and
  *  re-enable the form instead of spinning forever. */
@@ -302,6 +301,13 @@ const AuthPage = () => {
       return;
     }
     const normalizedEmail = parsed.data.toLowerCase();
+    // Example/disposable addresses pass syntax checks but Supabase rejects
+    // them with a generic 500 during signup; say so clearly up front.
+    const emailDomain = normalizedEmail.split("@")[1] ?? "";
+    if (/^(example\.(com|org|net)|test\.|.*\.test$|.*\.invalid$|mailinator\.com|guerrillamail\.com|10minutemail\.com|tempmail\.|yopmail\.com|throwaway\.|fakeinbox\.com)$/.test(emailDomain)) {
+      notifyMobileIntroError(authT("emailNotAccepted"));
+      return;
+    }
     const gate = checkEmailLimit();
     if (!gate.allow) {
       notifyMobileIntroError(`Too many attempts. Try again in ${Math.ceil(gate.resetMs / 1000)}s.`);
@@ -334,8 +340,8 @@ const AuthPage = () => {
     const normalizedEmail = (targetEmail || email).trim().toLowerCase();
     setIsSubmitting(true);
     try {
-      const { error } = await withTimeout(supabase.auth.signInWithOtp({ email: normalizedEmail, options: { shouldCreateUser: false, emailRedirectTo: absoluteAuthRedirect(redirectUrl || "/", window.location.search), ...(await captchaOptions()) } }), AUTH_REQUEST_TIMEOUT_MS, "Sending the code timed out");
-      if (error) throw error; // keep err.code for translateAuthError
+      const { error } = await withTimeout(supabase.auth.signInWithOtp({ email: normalizedEmail, options: { shouldCreateUser: false, emailRedirectTo: absoluteAuthRedirect(redirectUrl || "/", window.location.search) } }), AUTH_REQUEST_TIMEOUT_MS, "Sending the code timed out");
+      if (error) throw new Error(error.message);
       toast.success(authT("otpSent"));
       startCountdown();
       setTimeout(() => inputRefs.current[0]?.focus(), 100);
@@ -359,7 +365,7 @@ const AuthPage = () => {
     const normalizedEmail = (targetEmail || email).trim().toLowerCase();
     setIsSubmitting(true);
     try {
-      const { error } = await withTimeout(supabase.auth.resend({ type: "signup", email: normalizedEmail, options: { emailRedirectTo: absoluteAuthRedirect(redirectUrl || "/", window.location.search), ...(await captchaOptions()) } }), AUTH_REQUEST_TIMEOUT_MS, "Sending the code timed out");
+      const { error } = await withTimeout(supabase.auth.resend({ type: "signup", email: normalizedEmail, options: { emailRedirectTo: absoluteAuthRedirect(redirectUrl || "/", window.location.search) } }), AUTH_REQUEST_TIMEOUT_MS, "Sending the code timed out");
       if (error) throw error;
       toast.success(authT("otpSent"));
       startCountdown();
@@ -414,7 +420,6 @@ const AuthPage = () => {
       const { error } = await withTimeout(supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
-        options: await captchaOptions(),
       }), AUTH_REQUEST_TIMEOUT_MS, "Sign-in timed out");
 
       if (error) throw error;
@@ -462,8 +467,7 @@ const AuthPage = () => {
       notifyMobileIntroError(firstError(parsed) ?? authT("passwordMinLength"));
       return;
     }
-    // Confirm-email ON (hosted): signUp returns no session and
-    // handleCreateAccount routes to the OTP step. No session = no onboarding.
+    // Testing phase: no email code — create the account and sign in directly.
     await handleCreateAccount();
   };
 
@@ -662,7 +666,6 @@ const AuthPage = () => {
           const { error: signInErr } = await withTimeout(supabase.auth.signInWithPassword({
             email: normalizedEmail,
             password: newPassword,
-            options: await captchaOptions(),
           }), AUTH_REQUEST_TIMEOUT_MS, "Sign-in timed out").catch((err) => ({ error: err }));
           if (!signInErr) {
             const target = redirectUrl || "/";
@@ -702,9 +705,9 @@ const AuthPage = () => {
     try {
       const normalizedEmail = email.trim().toLowerCase();
       setPayRegion(region);
-      const { data, error } = await withTimeout(supabase.auth.signUp({ email: normalizedEmail, password: newPassword, options: { emailRedirectTo: absoluteAuthRedirect(redirectUrl || "/", window.location.search), ...(await captchaOptions()) } }), AUTH_REQUEST_TIMEOUT_MS, "Creating the account timed out");
+      const { data, error } = await withTimeout(supabase.auth.signUp({ email: normalizedEmail, password: newPassword, options: { emailRedirectTo: absoluteAuthRedirect(redirectUrl || "/", window.location.search) } }), AUTH_REQUEST_TIMEOUT_MS, "Creating the account timed out");
       if (error && /already (been )?(registered|exists)/i.test(error.message)) {
-        const { error: signInErr } = await withTimeout(supabase.auth.signInWithPassword({ email: normalizedEmail, password: newPassword, options: await captchaOptions() }), AUTH_REQUEST_TIMEOUT_MS, "Sign-in timed out");
+        const { error: signInErr } = await withTimeout(supabase.auth.signInWithPassword({ email: normalizedEmail, password: newPassword }), AUTH_REQUEST_TIMEOUT_MS, "Sign-in timed out");
         if (!signInErr) { await finishSignIn(); return; }
         if (isEmailNotConfirmedError(signInErr)) { await goToEmailConfirmation(false); return; }
         setUserExists(true);
@@ -762,7 +765,6 @@ const AuthPage = () => {
       const { error: signInErr } = await withTimeout(supabase.auth.signInWithPassword({
         email: normalizedEmail,
         password: newPassword,
-        options: await captchaOptions(),
       }), AUTH_REQUEST_TIMEOUT_MS, "Sign-in timed out");
       if (signInErr) throw signInErr;
       // A password reset must evict other sessions (a hijacker's included).
@@ -975,6 +977,7 @@ const AuthPage = () => {
         <>
           <SEOHead title={authT(seoTitleKey)} description={authT("seoDesc")} path="/auth" noindex />
           <DesktopAuth
+            signupEntry={isSignupEntry}
             creatingPassword={creatingPassword}
             showPasswordField={step === "password" || creatingPassword}
             email={email}
@@ -999,7 +1002,7 @@ const AuthPage = () => {
       <>
         <SEOHead title={authT(seoTitleKey)} description={authT("seoDesc")} path="/auth" noindex />
         <MobileAuthIntro
-          authMode={creatingPassword ? "signup" : "signin"}
+          authMode={creatingPassword || isSignupEntry ? "signup" : "signin"}
           onGoogle={handleGoogleLogin}
           onGithub={handleGithubLogin}
           onClose={() => navigate("/auth?mode=signup", { replace: true })}
