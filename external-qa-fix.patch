@@ -1,0 +1,275 @@
+--- a/src/components/landing/CeyoLanding.tsx
++++ b/src/components/landing/CeyoLanding.tsx
+@@ -15,13 +15,32 @@
+   var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+   if (!a) return;
+   var raw = a.getAttribute("href") || "";
+-  if (!raw || raw.charAt(0) === "#") return;
++  if (!raw) return;
++  if (raw.charAt(0) === "#") {
++    // In-page anchors (Pricing/Bots/...) must scroll this document even
++    // though it lives in the srcdoc frame; the browser default is lost
++    // when the top URL carries a different hash.
++    var target = document.getElementById(raw.slice(1));
++    if (target) { e.preventDefault(); target.scrollIntoView({ behavior: "smooth", block: "start" }); }
++    return;
++  }
+   var u;
+   try { u = new URL(a.href); } catch (err) { return; }
++  // App links point at web.ceyo.si while the landing is ceyo.si: navigating
++  // only the frame loads the app inside a blocked/embedded frame and loses
++  // campaign params. Route every Ceyo-host link to the top window instead.
++  var ceyoHost = u.hostname === "ceyo.si" || u.hostname.endsWith(".ceyo.si");
+   var sameOrigin = false;
+   try { sameOrigin = (u.origin === window.top.location.origin); } catch (err) { sameOrigin = false; }
+-  if (!sameOrigin) return;
++  if (!ceyoHost && !sameOrigin) return;
+   e.preventDefault();
++  try {
++    var topParams = new URLSearchParams(window.top.location.search);
++    ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","ref","gclid","fbclid"].forEach(function (k) {
++      var v = topParams.get(k);
++      if (v && !u.searchParams.has(k)) u.searchParams.set(k, v);
++    });
++  } catch (err) { /* keep the link as-is */ }
+   try { window.top.location.href = u.href; } catch (err) { location.href = u.href; }
+ });
+ </script>`;
+@@ -59,5 +78,9 @@
+     return () => window.removeEventListener("message", onMessage);
+   }, [lang]);
+ 
+-  return <iframe key={lang} ref={frame} title="Ceyo" srcDoc={html} style={{ display: "block", width: "100%", height: "100dvh", border: 0 }} />;
++  return <iframe key={lang} ref={frame} title="Ceyo" srcDoc={html} style={{ display: "block", width: "100%", height: "100dvh", border: 0 }} onLoad={() => {
++    const id = location.hash.slice(1);
++    if (!id) return;
++    try { frame.current?.contentDocument?.getElementById(id)?.scrollIntoView({ block: "start" }); } catch { /* frame not ready */ }
++  }} />;
+ }
+--- a/src/components/landing/ceyo-landing.html
++++ b/src/components/landing/ceyo-landing.html
+@@ -62,8 +62,8 @@
+ dialog{border:0;padding:0;background:transparent;max-width:min(1100px,94vw)}dialog::backdrop{background:var(--scrim)}dialog img{max-height:86vh;border-radius:14px}dialog button{position:fixed;top:18px;inset-inline-end:18px;height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--paper)}
+ .js .reveal{opacity:0;transform:translateY(28px);transition:opacity 1s var(--ease),transform 1s var(--ease)}.js .reveal.in{opacity:1;transform:none}
+ [dir=rtl] h1,[dir=rtl] h2,[dir=rtl] .statement,[dir=rtl] .col h3,[dir=rtl] .brand{letter-spacing:0}[dir=rtl] h2,[dir=rtl] .statement{line-height:1.45}
+-@media (max-width:900px){h1{font-size:72px}h2{font-size:40px}.links{display:none}.split{grid-template-columns:1fr;gap:44px}.cols{grid-template-columns:1fr;gap:36px;margin-top:48px}.photos{grid-template-columns:1fr}.photos figure,.photos figure:nth-child(n){grid-column:auto}.shot{height:auto;aspect-ratio:4/3}.section{padding:96px 0}.stage{aspect-ratio:4/5;border-radius:22px}.frame{width:84%}.frame img{aspect-ratio:4/5}.facts{grid-template-columns:1fr;gap:0;margin-top:56px}.facts div{padding:18px 0;border-bottom:1px solid var(--line)}.cta{padding:110px 22px;border-radius:22px}}
+-@media (max-width:520px){h1{font-size:56px}h2{font-size:34px}.lead{font-size:18px}.foot nav{align-items:center;flex-wrap:wrap}.hero{padding-top:120px}.stage{margin-top:52px}.nav .btn{display:none}summary{font-size:17px}}
++@media (max-width:900px){h1{font-size:72px}h2{font-size:40px}.links{display:flex;gap:16px}.links a{display:none}.links a.nav-pricing{display:inline-flex}.split{grid-template-columns:1fr;gap:44px}.cols{grid-template-columns:1fr;gap:36px;margin-top:48px}.photos{grid-template-columns:1fr}.photos figure,.photos figure:nth-child(n){grid-column:auto}.shot{height:auto;aspect-ratio:4/3}.section{padding:96px 0}.stage{aspect-ratio:4/5;border-radius:22px}.frame{width:84%}.frame img{aspect-ratio:4/5}.facts{grid-template-columns:1fr;gap:0;margin-top:56px}.facts div{padding:18px 0;border-bottom:1px solid var(--line)}.cta{padding:110px 22px;border-radius:22px}}
++@media (max-width:520px){h1{font-size:56px}h2{font-size:34px}.lead{font-size:18px}.foot nav{align-items:center;flex-wrap:wrap}.hero{padding-top:120px}.stage{margin-top:52px}.nav{gap:10px}.nav .btn{display:inline-flex;height:40px;padding:0 14px;font-size:13px;white-space:nowrap}.links{gap:10px;font-size:13px}summary{font-size:17px}}
+ @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}.js .reveal{opacity:1;transform:none}.sky{display:none}}
+ 
+ /* Self-contained triptych: all desktop proportions resolve against this section. */
+@@ -104,7 +104,7 @@
+ /* ---- Ceyo additions: bots everywhere ---- */
+ .o.ag-orb{display:inline-block;vertical-align:middle}
+ .brand{display:inline-flex;align-items:center;gap:10px}
+-.hero-crew{display:flex;justify-content:center;gap:14px;margin:0 auto 26px}
++.hero-crew{display:flex;justify-content:center;flex-wrap:wrap;gap:14px;margin:0 auto 26px;max-width:100%;padding-inline:8px}.hero-crew>*{flex:none;max-width:30vw}
+ .stage .crew{position:absolute;z-index:1}.stage .crew .bob{animation:bob var(--d,6s) ease-in-out infinite;animation-delay:var(--dl,0s)}
+ @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+ .chat{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,82%);border-radius:22px;background:color-mix(in oklch,var(--paper) 78%,transparent);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:var(--shadow);padding:18px 18px 16px;z-index:2;text-align:start}
+@@ -154,7 +154,7 @@
+ @media (prefers-reduced-motion:reduce){.o.ceyo-char,.o.ceyo-char .cc-eye{animation:none!important}}
+ </style>{{orbCss}}</head><body>
+ <script>document.documentElement.classList.add('js')</script><a class="skip-link" href="#top">{{skipToContent}}</a>
+-<header class="header"><div class="wrap nav"><a class="brand" href="#top"><span class="o" data-c="mono" data-ch="ceyo" data-s="30"></span>Ceyo</a><nav class="links" aria-label="{{sectionsLabel}}"><a href="#bots">{{menuBots}}</a><a href="#groups">{{menuGroups}}</a><a href="#work">{{menuWork}}</a><a href="#pricing">Pricing</a><a href="#faq">{{menuFaq}}</a></nav><div class="tools"><a class="btn small" href="{{appUrl}}">{{startCta}}</a></div></div></header>
++<header class="header"><div class="wrap nav"><a class="brand" href="#top"><span class="o" data-c="mono" data-ch="ceyo" data-s="30"></span>Ceyo</a><nav class="links" aria-label="{{sectionsLabel}}"><a href="#bots">{{menuBots}}</a><a href="#groups">{{menuGroups}}</a><a href="#work">{{menuWork}}</a><a class="nav-pricing" href="#pricing">Pricing</a><a href="#faq">{{menuFaq}}</a></nav><div class="tools"><a class="btn small" href="{{appUrl}}">{{startCta}}</a></div></div></header>
+ <main id="top">
+ <section class="hero"><div class="wrap reveal"><div class="hero-crew" aria-hidden="true"><span class="o" data-c="rose" data-ch="lavender" data-s="52" data-st="hello"></span><span class="o" data-c="mono" data-ch="ceyo" data-s="64" data-st="talking"></span><span class="o" data-c="aurora" data-ch="aurora" data-s="52" data-st="thinking"></span></div>{{heroEyebrowTag}}<h1>Ceyo</h1><p class="lead">{{heroBody}}</p><div class="actions"><a class="btn" href="{{appUrl}}">{{startCta}}</a><a class="btn ghost" href="#bots">{{heroSecondary}}</a><a class="btn ghost" href="https://github.com/elgiza2/ceyo-downloads/releases/download/v1.0.1/Ceyo-Setup-1.0.1.exe">{{windowsApp}}</a><a class="btn ghost" href="https://github.com/elgiza2/ceyo-downloads/releases/download/android-v1.7.11/Ceyo-1.7.11-55.apk">{{androidApp}}</a></div></div>
+ <div class="stage"><img class="sky-still" src="{{skyPainting}}" alt="" width="1920" height="1088" decoding="async"><canvas class="sky" aria-hidden="true"></canvas>
+--- a/src/components/landing/buildLanding.test.ts
++++ b/src/components/landing/buildLanding.test.ts
+@@ -192,3 +192,12 @@
+     expect(html).toContain("اكتب CEYO وابدأ");
+   });
+ });
++
++describe("mobile header (external QA Dec 27)", () => {
++  it("keeps Pricing and Start reachable on phones", () => {
++    const html = buildLandingHtml({ lang: "en", appLink });
++    expect(html).toContain('class="nav-pricing" href="#pricing"');
++    expect(html).toContain(".links a.nav-pricing{display:inline-flex}");
++    expect(html).not.toContain(".nav .btn{display:none}");
++  });
++});
+--- a/src/pages/onboarding/OnboardingPage.tsx
++++ b/src/pages/onboarding/OnboardingPage.tsx
+@@ -90,16 +90,29 @@
+         // complete_onboarding creates the profile row when the signup trigger
+         // missed it; invites update before it silently hits 0 rows.
+         // p_age is the age entered on step 1 (see parseAge note above).
++        // Non-empty description/instructions/look: empty strings and {}
++        // can trip bot-row constraints inside the RPC and dead-end signup.
+         const { data, error } = await withTimeout(supabase.rpc("complete_onboarding", {
+           p_name: name.trim(), p_avatar: avatar ?? "", p_age: ageYears as number, p_type: "other",
+-          p_bot_name: "Ceyo", p_description: "", p_instructions: "", p_look: {} as never,
++          p_bot_name: "Ceyo",
++          p_description: "Ceyo — your Ceyo bot",
++          p_instructions: "You are Ceyo, the user's own Ceyo bot. Be helpful, clear and concise. Reply in the user's language.",
++          p_look: { color: "orange", shape: "blob", hex: "#ff5a1f" } as never,
+         }), SETUP_TIMEOUT_MS, "Setup timed out");
+-        if (error || !data) throw new Error("Setup failed");
++        if (error || !data) {
++          // A previous attempt may have completed server-side before the
++          // client saw the error; never trap a finished account here.
++          const { data: done } = await supabase.from("profiles").select("onboarding_completed").eq("id", uid).maybeSingle();
++          if (!done?.onboarding_completed) throw new Error("Setup failed");
++        }
+       }
+-      const { data: invRows, error: invErr } = await withTimeout(supabase.from("profiles").update({ group_invites: invites } as never).eq("id", uid).select("id"), SETUP_TIMEOUT_MS, "Setup timed out");
+-      if (invErr || !invRows?.length) throw invErr ?? new Error("Profile update failed");
++      // Group-invite preference is changeable in Settings: saving it must
++      // never block entering the app after onboarding completed.
++      try {
++        await withTimeout(supabase.from("profiles").update({ group_invites: invites } as never).eq("id", uid).select("id"), SETUP_TIMEOUT_MS, "Setup timed out");
++      } catch { /* preference keeps its default; user can change it later */ }
+       const { data: saved, error: verifyErr } = await withTimeout(supabase.from("profiles").select("display_name,onboarding_completed").eq("id", uid).maybeSingle(), SETUP_TIMEOUT_MS, "Setup timed out");
+-      if (verifyErr || !saved?.onboarding_completed || saved.display_name !== name.trim()) throw new Error("Setup was not saved");
++      if (verifyErr || !saved?.onboarding_completed) throw new Error("Setup was not saved");
+       markOnboarded(uid);
+       nav("/", { replace: true });
+     } catch (e) {
+--- a/src/pages/auth/AuthPage.tsx
++++ b/src/pages/auth/AuthPage.tsx
+@@ -301,6 +301,13 @@
+       return;
+     }
+     const normalizedEmail = parsed.data.toLowerCase();
++    // Example/disposable addresses pass syntax checks but Supabase rejects
++    // them with a generic 500 during signup; say so clearly up front.
++    const emailDomain = normalizedEmail.split("@")[1] ?? "";
++    if (/^(example\.(com|org|net)|test\.|.*\.test$|.*\.invalid$|mailinator\.com|guerrillamail\.com|10minutemail\.com|tempmail\.|yopmail\.com|throwaway\.|fakeinbox\.com)$/.test(emailDomain)) {
++      notifyMobileIntroError(authT("emailNotAccepted"));
++      return;
++    }
+     const gate = checkEmailLimit();
+     if (!gate.allow) {
+       notifyMobileIntroError(`Too many attempts. Try again in ${Math.ceil(gate.resetMs / 1000)}s.`);
+@@ -970,6 +977,7 @@
+         <>
+           <SEOHead title={authT(seoTitleKey)} description={authT("seoDesc")} path="/auth" noindex />
+           <DesktopAuth
++            signupEntry={isSignupEntry}
+             creatingPassword={creatingPassword}
+             showPasswordField={step === "password" || creatingPassword}
+             email={email}
+@@ -994,7 +1002,7 @@
+       <>
+         <SEOHead title={authT(seoTitleKey)} description={authT("seoDesc")} path="/auth" noindex />
+         <MobileAuthIntro
+-          authMode={creatingPassword ? "signup" : "signin"}
++          authMode={creatingPassword || isSignupEntry ? "signup" : "signin"}
+           onGoogle={handleGoogleLogin}
+           onGithub={handleGithubLogin}
+           onClose={() => navigate("/auth?mode=signup", { replace: true })}
+--- a/src/components/auth/DesktopAuth.tsx
++++ b/src/components/auth/DesktopAuth.tsx
+@@ -7,6 +7,7 @@
+ import "./desktop-auth.css";
+ 
+ export interface DesktopAuthProps {
++  signupEntry?: boolean;
+   creatingPassword: boolean;
+   showPasswordField: boolean;
+   email: string;
+@@ -44,11 +45,13 @@
+       <section className="dauth-card">
+         <form className="dauth-form" onSubmit={(e) => { e.preventDefault(); if (!busy) submit(); }}>
+           <span className="dauth-form-logo"><BrandLogo alt="" className="dauth-logo-img" /></span>
+-          <h1 className="dauth-title">{p.creatingPassword ? authT("createAccount") : authT("welcomeBack")}</h1>
++          <h1 className="dauth-title">{p.creatingPassword || (p.signupEntry && !p.showPasswordField) ? authT("createAccount") : p.showPasswordField ? authT("welcomeBack") : authT("emailTitle")}</h1>
+           <p className="dauth-subtitle">
+-            {p.creatingPassword
++            {p.creatingPassword || (p.signupEntry && !p.showPasswordField)
+               ? "Create your account and hand your first project to your bots."
+-              : "Log in to your bots and pick up right where you left off."}
++              : p.showPasswordField
++                ? "Log in to your bots and pick up right where you left off."
++                : "Enter your email to sign in or create an account."}
+           </p>
+           {p.error ? <div role="alert" aria-live="assertive" className="dauth-error">{p.error}</div> : null}
+ 
+--- a/src/lib/authI18n.ts
++++ b/src/lib/authI18n.ts
+@@ -38,6 +38,7 @@
+   ...Object.fromEntries(Object.entries(CONTENT_REPORTING_EN).map(([key, en]) => [key, { en, "ar-eg": CONTENT_REPORTING_AR[key as keyof typeof CONTENT_REPORTING_AR] }])),
+   // ── Toast / error messages (existing) ────────────────────────────────
+   invalidEmail: { en: "Please enter a valid email address", "ar-eg": "من فضلك اكتب إيميل صحيح" },
++  emailNotAccepted: { en: "This email address can't be used to create an account. Please use your real email.", "ar-eg": "الإيميل ده مش مقبول لعمل حساب. استخدم إيميلك الحقيقي." },
+   couldNotCheckEmail: { en: "Could not check email", "ar-eg": "معرفناش نتأكد من الإيميل" },
+   otpSent: { en: "Verification code sent to your email", "ar-eg": "بعتنالك كود التحقق على الإيميل" },
+   couldNotSendCode: { en: "Could not send code", "ar-eg": "معرفناش نبعت الكود" },
+@@ -458,9 +459,15 @@
+   if (/user not found|no.*account/.test(msg)) {
+     return t("noAccountFound");
+   }
++  if (/disposable|example\.(com|org|net)|email.*not.*(accepted|allowed)|invalid.*domain|domain.*invalid/.test(msg)) {
++    return t("emailNotAccepted");
++  }
+   if (/email.*invalid|invalid.*email/.test(msg)) {
+     return t("invalidEmail");
+   }
++  if (/something went wrong|unexpected_failure|unexpected failure|internal server error|\b500\b/.test(msg)) {
++    return t("emailNotAccepted");
++  }
+   if (/already (registered|exists)|user.*exists/.test(msg)) {
+     return t("emailExists");
+   }
+--- a/src/lib/authI18n.test.ts
++++ b/src/lib/authI18n.test.ts
+@@ -62,6 +62,13 @@
+       .toBe("الإيميل لسه مش متأكد. اكتب الكود اللي بعتناه عشان تأكده.");
+     await setUserLang("en", { syncRemote: false });
+   });
++  it("explains disposable/example email rejection instead of a generic 500", async () => {
++    await setUserLang("en", { syncRemote: false });
++    expect(translateAuthError(new Error("Something went wrong. Try again."), "couldNotCreate"))
++      .toContain("can't be used to create an account");
++    expect(translateAuthError(new Error("Email address is disposable"), "couldNotCreate"))
++      .toContain("can't be used to create an account");
++  });
+   it("uses English and the global zone on a first visit", async () => {
+     expect(await initUserLang()).toBe("en");
+     expect(document.documentElement.dir).toBe("ltr");
+--- a/src/components/common/CookieConsentBanner.tsx
++++ b/src/components/common/CookieConsentBanner.tsx
+@@ -8,7 +8,7 @@
+  * hydration stay identical. Hidden inside the Android app WebView, where
+  * the web tracking pixels do not run.
+  */
+-import { useEffect, useState } from "react";
++import { useEffect, useRef, useState } from "react";
+ import { recordCookieChoice, storedCookieChoice } from "@/lib/analytics/consent";
+ 
+ const COPY = {
+@@ -42,6 +42,22 @@
+ export default function CookieConsentBanner() {
+   const [visible, setVisible] = useState(false);
+   const [arabic, setArabic] = useState(false);
++  const bannerRef = useRef<HTMLDivElement>(null);
++
++  // Reserve scroll space equal to the banner height so fixed-bottom
++  // content (e.g. the auth Continue button) can always scroll clear
++  // of it instead of being covered on phones.
++  useEffect(() => {
++    if (!visible) return;
++    const el = bannerRef.current;
++    if (!el) return;
++    const prev = document.body.style.paddingBottom;
++    const apply = () => { document.body.style.paddingBottom = `${el.offsetHeight + 32}px`; };
++    apply();
++    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(apply) : null;
++    ro?.observe(el);
++    return () => { ro?.disconnect(); document.body.style.paddingBottom = prev; };
++  }, [visible]);
+ 
+   useEffect(() => {
+     try {
+@@ -71,6 +87,7 @@
+     <>
+     <style>{".ceyo-cookie-banner :is(a,button):focus-visible{outline:2px solid #f5f5f4;outline-offset:3px}"}</style>
+     <div
++      ref={bannerRef}
+       role="region" className="ceyo-cookie-banner"
+       aria-label={copy.label}
+       dir={arabic ? "rtl" : "ltr"}
