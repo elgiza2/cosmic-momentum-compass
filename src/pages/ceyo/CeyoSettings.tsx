@@ -485,7 +485,7 @@ function Plans({ nav }: { nav: Nav }) {
   const [tab, setTab] = useState(0);
   const [slide, setSlide] = useState<"next" | "prev">("next");
   const [paying, setPaying] = useState(false);
-  const [wantYearly, setWantYearly] = useState(false);
+  const [wantYearly, setWantYearly] = useState(false); const [xmas, setXmas] = useState(false);
   const swipeX = useRef<{ id: number; x: number; y: number; locked: boolean | null; dx: number } | null>(null);
   const swipeClickBlock = useRef(0);
   useEffect(() => { const saved = readPageState(getAuthState().userId, "/settings/plans"); if (saved?.tab !== undefined) setTab(saved.tab); }, []);
@@ -508,7 +508,7 @@ function Plans({ nav }: { nav: Nav }) {
   const current = plan?.toLowerCase() === p.id;
   const ar = useUserLang().startsWith("ar");
   const fmt = (v: number | null) => (v !== null && localPrices.currency ? formatLocalPrice(v, localPrices.currency, ar ? "ar" : "en") : "…");
-  const shownPrice = fmt(yearly ? localPrices.yearly : localPrices.monthly);
+  const shownPrice = xmas && !yearly ? "$1" : fmt(yearly ? localPrices.yearly : localPrices.monthly);
   const regularMonthly = fmt(localPrices.fullMonthly);
   // Monthly intro ladder ($1/$2/$6, then the regular price from month
   // four). The current step and its USD price come from the server quote
@@ -521,7 +521,7 @@ function Plans({ nav }: { nav: Nav }) {
   // The paywall's display face loads only when this page opens.
   useEffect(() => { loadPaywallFont(); }, []);
   return (
-    <div className="agent-hub ceyo-page subscription-page ceyo-paywall" data-tier={p.id} dir={ar ? "rtl" : "ltr"}>
+    <div className="agent-hub ceyo-page subscription-page ceyo-paywall" data-tier={p.id} data-xmas={xmas} dir={ar ? "rtl" : "ltr"}>
       <div className="paywall-scroll">
         <header className="paywall-top">
           <button type="button" className="paywall-close paywall-back" aria-label={ar ? "رجوع" : "Back"} onClick={() => backToPrevious(() => navigate("/", { replace: true }))}><PhCaretLeft weight="bold" /></button>
@@ -530,7 +530,7 @@ function Plans({ nav }: { nav: Nav }) {
           <span className="paywall-row paywall-row-brand" aria-hidden>{"CEYO".split("").map((c, i) => <i key={i}>{c}</i>)}</span>
           <span className="paywall-row paywall-row-tier" aria-hidden key={p.id}>{p.name.toUpperCase().split("").map((c, i) => <i key={i} style={{ animationDelay: `${i * 40}ms` }}>{c}</i>)}</span>
         </h1>
-        <p className="paywall-tagline">{tagline}</p>
+        <p className="paywall-tagline">{tagline}</p><button type="button" className="paywall-xmas-btn" aria-pressed={xmas} onClick={() => { setXmas(true); setWantYearly(false); }}><Gift size={18} aria-hidden />هدية الكريسماس</button>{xmas && <p className="paywall-xmas-offer" role="status">{ar ? "عرض الكريسماس: أول شهر بدولار واحد" : "Christmas offer: first month for $1"}</p>}{xmas && <div className="paywall-snow" aria-hidden>{Array.from({ length: 140 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, width: 3 + (i % 4), height: 3 + (i % 4), animationDuration: `${5 + (i % 7)}s`, animationDelay: `${-(i % 10)}s` }} />)}</div>}
         <div className="paywall-tabs" role="tablist" aria-label="Plans" style={{ "--i": tab, "--n": PLANS.length } as CSSProperties}>
           <span className="paywall-tabs-pill" aria-hidden />
           {PLANS.map((x, i) => <button type="button" key={x.id} role="tab" aria-selected={i === tab} aria-controls="subscription-details" tabIndex={i === tab ? 0 : -1} onClick={() => chooseTab(i)} onKeyDown={(e) => { const next = e.key === "ArrowRight" ? (i + (ar ? -1 : 1) + PLANS.length) % PLANS.length : e.key === "ArrowLeft" ? (i + (ar ? 1 : -1) + PLANS.length) % PLANS.length : e.key === "Home" ? 0 : e.key === "End" ? PLANS.length - 1 : null; if (next !== null) { e.preventDefault(); chooseTab(next); requestAnimationFrame(() => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()); } }}>{x.name}</button>)}
