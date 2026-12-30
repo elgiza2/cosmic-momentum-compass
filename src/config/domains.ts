@@ -18,7 +18,7 @@ const withRef = (host: string, url: string) => {
   return code ? `${url}${url.includes("?") ? "&" : "?"}ref=${code}` : url;
 };
 
-const PUBLIC_PATHS = /^\/(contest|terms|privacy|subscription-terms|refund|refund-policy|about|research|advisors|news|contact|cookies|security|delete-account|docs|pricing|compare|countries|guides|sitemap\.xml|llms\.txt|llms-full\.txt|robots\.txt|en|ar|es|fr|de|pt|ru|tr|hi|zh)(\/|$)/;
+const PUBLIC_PATHS = /^\/(christmas-preview\.html|contest|terms|privacy|subscription-terms|refund|refund-policy|about|research|advisors|news|contact|cookies|security|delete-account|docs|pricing|compare|countries|guides|sitemap\.xml|llms\.txt|llms-full\.txt|robots\.txt|en|ar|es|fr|de|pt|ru|tr|hi|zh)(\/|$)/;
 
 export const bare = (host: string) => host.toLowerCase().replace(/:\d+$/, "").replace(/^www\./, "");
 
