@@ -1284,3 +1284,15 @@ html[data-theme="light"] .cx-sheet.cx-press-menu[data-role]{
   height:auto !important; min-height:0 !important; max-height:calc(100dvh - 24px) !important;
   overflow:hidden !important;
 }
+
+/* Dec 31: clean long-press box — one small rounded rectangle, nothing
+   clipped, no nested pill borders. Final layer. */
+html .cx-sheet.cx-press-menu[data-role]{width:min(320px,calc(100vw - 24px)) !important;padding:8px !important;border-radius:26px !important;gap:0 !important;box-sizing:border-box !important}
+html .cx-sheet.cx-press-menu .cx-sheet-reactions{display:flex !important;justify-content:space-between !important;align-items:center !important;width:100% !important;margin:0 !important;padding:2px 2px 8px !important;background:transparent !important;border:0 !important;border-radius:0 !important;box-sizing:border-box !important;overflow:visible !important}
+html .cx-sheet.cx-press-menu .cx-sheet-reactions button{flex:1 1 0 !important;width:auto !important;min-width:0 !important;height:38px !important;padding:0 !important;font-size:22px !important;line-height:1 !important}
+html .cx-sheet.cx-press-menu .cx-sheet-reactions-more{padding-top:0 !important}
+html .cx-sheet.cx-press-menu .cx-sheet-group{display:flex !important;flex-direction:row !important;justify-content:space-between !important;align-items:center !important;width:100% !important;margin:0 !important;padding:8px 2px 2px !important;background:transparent !important;border:0 !important;border-top:1px solid rgba(255,255,255,.1) !important;border-radius:0 !important;box-sizing:border-box !important;overflow:visible !important}
+html.light .cx-sheet.cx-press-menu .cx-sheet-group,html[data-theme="light"] .cx-sheet.cx-press-menu .cx-sheet-group{border-top-color:rgba(0,0,0,.08) !important}
+html .cx-sheet.cx-press-menu .cx-sheet-group button{flex:1 1 0 !important;width:auto !important;min-width:0 !important;height:42px !important;min-height:42px !important;padding:0 !important;border:0 !important;border-radius:14px !important;font-size:0 !important}
+html .cx-sheet.cx-press-menu .cx-sheet-group button+button{border-top:0 !important}
+html .cx-sheet.cx-press-menu .cx-sheet-group button:active{background:rgba(255,255,255,.08) !important}
