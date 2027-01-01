@@ -31,12 +31,12 @@ describe("buildLandingHtml", () => {
     const html = buildLandingHtml({ lang: "en", appLink });
     expect(html).toContain("<html lang=\"en\" dir=\"ltr\">");
     expect(html).toContain("Ceyo — Personal AI Bots That Do Whole Projects");
-    expect(html).toContain("Start for $1");
+    expect(html).toContain(">Start free, no card</a>");
   });
   it("renders Arabic with rtl direction", () => {
     const html = buildLandingHtml({ lang: "ar", appLink });
     expect(html).toContain("<html lang=\"ar\" dir=\"rtl\">");
-    expect(html).toContain("ابدأ بدولار");
+    expect(html).toContain(">ابدأ مجانًا من غير بطاقة</a>");
     expect(html).toContain("family=IBM+Plex+Sans+Arabic");
   });
   it("home shows no plan prices and no downloads", () => {
@@ -87,22 +87,24 @@ describe("buildLandingHtml", () => {
     expect(html).toContain("application/ld+json");
     expect(html).toContain('hreflang="ar"');
   });
-  it("Start for $1 opens signup directly, never payment or Welcome", () => {
+  it("Start free, no card opens signup directly, never payment or Welcome", () => {
     const html = buildLandingHtml({ lang: "en", appLink });
-    expect(html).toContain('href="https://app.ceyo.si/auth?mode=signup">Start for $1</a>');
+    expect(html).toContain('href="https://app.ceyo.si/auth?mode=signup">Start free, no card</a>');
+    expect(html).not.toContain('>Start for $1</a>');
     expect(html).not.toContain('href="https://app.ceyo.si/checkout');
     const ar = buildLandingHtml({ lang: "ar", appLink });
-    expect(ar).toContain('href="https://app.ceyo.si/auth?mode=signup">ابدأ بدولار</a>');
+    expect(ar).toContain('href="https://app.ceyo.si/auth?mode=signup">ابدأ مجانًا من غير بطاقة</a>');
+    expect(ar).not.toContain('>ابدأ بدولار</a>');
     expect(ar).not.toContain('href="https://app.ceyo.si/checkout');
   });
   it("falls back to English copy for an unknown language", () => {
     const html = buildLandingHtml({ lang: "xx" as never, appLink });
     expect(html).toContain("Free to start, no card");
-    expect(html).toContain("Start for $1");
+    expect(html).toContain(">Start free, no card</a>");
   });
   it("renders the Spanish locale from LANDING_I18N", () => {
     const html = buildLandingHtml({ lang: "es" as never, appLink });
-    expect(html).toContain("Start for $1");
+    expect(html).toContain(">Start free, no card</a>");
   });
 });
 
@@ -203,7 +205,7 @@ describe("marketing sections inside the site", () => {
     expect(html).toContain("Before and after");
     expect(html).toContain("Real execution, not promises");
     expect(html).not.toContain("Comment CEYO and start");
-    expect(html).toContain("Start for $1");
+    expect(html).toContain(">Start free, no card</a>");
   });
   it("shows them in Arabic", () => {
     const html = buildLandingHtml({ lang: "ar", appLink });
@@ -217,7 +219,7 @@ describe("mobile header (external QA Dec 27)", () => {
   it("header carries no buttons or links (owner Dec 31)", () => {
     const html = buildLandingHtml({ lang: "en", appLink });
     expect(html).not.toContain('class="nav-pricing"');
-    expect(html).toContain("Start for $1");
+    expect(html).toContain(">Start free, no card</a>");
   });
 });
 
