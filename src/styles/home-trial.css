@@ -1197,14 +1197,17 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
    published to production chat only): real WebGL glass lives on the back
    button, bot-name pill, gift, input shell and the voice/send morph
    button (HubChat.tsx GlassButton/GlassCard). Pure black page in dark
-   mode, neutral bubbles, colour only on the buttons. Light mode and
-   every other screen keep production colours. */
+   mode. Bot bubbles are solid vibrant electric blue #2563eb (owner
+   preview trial lg-lite 82dcd024, approved for production 2 Jan 2027);
+   user bubbles stay solid pink. Light mode and every other screen
+   keep production colours. */
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat {
   background: #000 !important;
 }
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-bubble-agent {
-  background: #17171b !important; background-image: none !important;
-  border: 1px solid rgba(255,255,255,.10) !important;
+  background: #2563eb !important; background-image: none !important;
+  border: 1px solid rgba(37,99,235,.9) !important;
+  color: #fff !important;
 }
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-bubble-user {
   background: #db2777 !important; background-image: none !important;
