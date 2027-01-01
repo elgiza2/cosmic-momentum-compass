@@ -7,17 +7,22 @@ export type BotShape = { id: string; clip?: string; radius?: string; defaultHex:
  *  ضيفهم ف التطبيق بقا بالشكل ده»). Aurora, Shodi and My friend/lavender
  *  were removed by the owner; Ceyo is the original red with white eyes.
  *  No other characters are offered. */
-const live = (slug: string, eyeY: string) => ({ body: `/brand/characters/live/${slug}-body.webp`, eyes: `/brand/characters/live/${slug}-eyes.webp`, eyeY });
+/** Public assets must honor the Vite base: production serves at "/", the
+ *  separate trial repo is served under "/ceyo-home-trial/", where absolute
+ *  "/brand/..." paths 404. Prefixing with BASE_URL keeps both correct. */
+const ASSET_BASE = `${(import.meta.env.BASE_URL || "/").replace(/\/?$/, "/")}`;
+const assetPath = (path: string) => `${ASSET_BASE}${path.replace(/^\//, "")}`;
+const live = (slug: string, eyeY: string) => ({ body: assetPath(`/brand/characters/live/${slug}-body.webp`), eyes: assetPath(`/brand/characters/live/${slug}-eyes.webp`), eyeY });
 export const BOT_SHAPES: BotShape[] = [
-  { id: "landing-ceyo", defaultHex: "#ffffff", image: "/brand/ceyo-char-red.webp", lum: 0.116, live: live("ceyo", "57.4%") },
-  { id: "shodi-anchor", defaultHex: "#ffffff", image: "/brand/characters/shodi-anchor.webp", lum: 0.635, live: live("anchor", "56.2%") },
-  { id: "shodi-challenger", defaultHex: "#ffffff", image: "/brand/characters/shodi-challenger.webp", lum: 0.574, live: live("challenger", "58.1%") },
-  { id: "shodi-quietflame", defaultHex: "#ffffff", image: "/brand/characters/shodi-quietflame.webp", lum: 0.292, live: live("quietflame", "64.6%") },
-  { id: "shodi-stargazer", defaultHex: "#ffffff", image: "/brand/characters/shodi-stargazer.webp", lum: 0.513, live: live("stargazer", "50.2%") },
-  { id: "shodi-storyweaver", defaultHex: "#ffffff", image: "/brand/characters/shodi-storyweaver.webp", lum: 0.459, live: live("storyweaver", "44.7%") },
-  { id: "shodi-sunbeam", defaultHex: "#ffffff", image: "/brand/characters/shodi-sunbeam.webp", lum: 0.702, live: live("sunbeam", "50.2%") },
-  { id: "shodi-wanderer", defaultHex: "#ffffff", image: "/brand/characters/shodi-wanderer.webp", lum: 0.387, live: live("wanderer", "34.7%") },
-  { id: "shodi-wildcard", defaultHex: "#ffffff", image: "/brand/characters/shodi-wildcard.webp", lum: 0.479, live: live("wildcard", "51.3%") },
+  { id: "landing-ceyo", defaultHex: "#ffffff", image: assetPath("/brand/ceyo-char-red.webp"), lum: 0.116, live: live("ceyo", "57.4%") },
+  { id: "shodi-anchor", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-anchor.webp"), lum: 0.635, live: live("anchor", "56.2%") },
+  { id: "shodi-challenger", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-challenger.webp"), lum: 0.574, live: live("challenger", "58.1%") },
+  { id: "shodi-quietflame", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-quietflame.webp"), lum: 0.292, live: live("quietflame", "64.6%") },
+  { id: "shodi-stargazer", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-stargazer.webp"), lum: 0.513, live: live("stargazer", "50.2%") },
+  { id: "shodi-storyweaver", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-storyweaver.webp"), lum: 0.459, live: live("storyweaver", "44.7%") },
+  { id: "shodi-sunbeam", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-sunbeam.webp"), lum: 0.702, live: live("sunbeam", "50.2%") },
+  { id: "shodi-wanderer", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-wanderer.webp"), lum: 0.387, live: live("wanderer", "34.7%") },
+  { id: "shodi-wildcard", defaultHex: "#ffffff", image: assetPath("/brand/characters/shodi-wildcard.webp"), lum: 0.479, live: live("wildcard", "51.3%") },
 ];
 
 /** Removed shapes map onto the approved nine, so saved bots keep a stable
