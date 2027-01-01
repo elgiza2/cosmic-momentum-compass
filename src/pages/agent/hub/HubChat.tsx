@@ -256,7 +256,7 @@ function ComposerInner({
       const el = textarea.current;
       if (!el) return;
       el.style.height = "auto";
-      const h = Math.min(el.scrollHeight, 132);
+      const h = Math.min(el.scrollHeight, 96);
       el.style.height = `${h}px`;
       if (el.selectionStart >= el.value.length) el.scrollTop = el.scrollHeight;
       if (h !== lastHeight.current) { lastHeight.current = h; setMultiline(isMultiline(el.scrollHeight)); }
@@ -339,7 +339,7 @@ function ComposerInner({
       )}
       <div className="cx-composer cx-composer-lite" data-listening={listening} data-multiline={multiline || undefined}>
         <MemoAttachMenu ar={ar} onFiles={addFiles} />
-        <GlassCard className="rounded-full" style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", paddingInline: 14, minHeight: 44, borderRadius: 999 }}>
+        <GlassCard className={multiline ? "rounded-[24px]" : "rounded-full"} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: multiline ? "flex-start" : "center", paddingInline: 14, minHeight: 44, borderRadius: multiline ? 24 : 999 }}>
         <textarea
           ref={textarea}
           rows={1}
@@ -356,9 +356,8 @@ function ComposerInner({
         </GlassCard>
         {showMorph ? (
           <GlassButton aria-label={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} title={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} disabled={hasSend ? uploading : undefined} style={LG_CIRCLE} onPointerEnter={hasSend ? undefined : warmCallIntent} onFocus={hasSend ? undefined : warmCallIntent} onPointerDown={hasSend ? undefined : warmCallIntent} onClick={() => { if (hasSend) void submit(); else if (onCall && callGuard.current.claim("call")) onCall(); }}>
-            <span style={{ position: "relative", width: 20, height: 20, display: "block", flex: "none" }}>
-              <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: hasSend ? 0 : 1, transform: hasSend ? "scale(.6)" : "scale(1)", transition: "opacity .16s cubic-bezier(.05,.7,.1,1), transform .16s cubic-bezier(.05,.7,.1,1)" }}><AudioLines size={19} strokeWidth={2.2} /></span>
-              <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: hasSend ? 1 : 0, transform: hasSend ? "scale(1)" : "scale(.6)", transition: "opacity .16s cubic-bezier(.05,.7,.1,1), transform .16s cubic-bezier(.05,.7,.1,1)" }}><ArrowUp size={18} /></span>
+            <span key={hasSend ? "send" : "voice"} className="cx-lg-icon-in" aria-hidden style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, flex: "none" }}>
+              {hasSend ? <ArrowUp size={18} /> : <AudioLines size={19} strokeWidth={2.2} />}
             </span>
           </GlassButton>
         ) : null}
