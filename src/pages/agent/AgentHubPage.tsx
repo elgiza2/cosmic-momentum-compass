@@ -11,24 +11,23 @@ import { capturePhonePrompt, phoneBotIdentity } from "@/lib/native/assistantBrid
 import { captureVoiceCallIntent } from "@/lib/calls/voiceIntent";
 import {
   ChevronDown,
-  Gift,
-  ChevronLeft,
   ChevronRight,
   EyeOff,
-  Folder,
-  MessageSquareDot,
   Pin,
+  Star,
+  MoreHorizontal,
+  Crown,
+  Gift,
+  Ticket,
   Trash2,
   Plus,
   Search,
   Monitor,
-  Plug,
   Library,
   Pencil,
   Settings,
   X,
 } from "lucide-react";
-import { SiDiscord, SiGithub, SiGmail, SiGooglecalendar, SiGoogledrive, SiNotion, SiTelegram, SiWhatsapp } from "react-icons/si";
 import { clampDrawerP, drawerDragLocked, drawerSnapTarget, drawerWidthPx } from "./hub/drawerDrag";
 import SEOHead from "@/components/common/SEOHead";
 import { Button } from "@/components/ui/button";
@@ -63,7 +62,6 @@ const BotProfilePage = lazyWithRetry(() => loadBotProfile().then((m) => ({ defau
 const preloadCreate = () => { void loadPanels().catch(() => {}); };
 import { EMPTY_PROFILE_DATA } from "./hub/botProfileData";
 import { BotAvatar, GroupRowAvatar, HubIconButton, type HubLang } from "./hub/HubParts";
-import { CrystalSnow } from "./hub/CrystalSnow";
 import {
   EMPTY_HUB_LOCAL,
   itemKey,
@@ -82,20 +80,6 @@ const DEMO_AGENTS: AgentInfo[] = [
   { id: "demo-lead", name: "Trading Lead", description: "Group coordinator", color: "rose", prompt: "", isDefault: false, createdAt: "" },
 ];
 const DEMO_GROUP: AgentGroup = { id: "demo-group", name: "Trading Lead", coordinatorId: "demo-lead", memberIds: ["demo-main", "demo-analyst", "demo-helper"], category: "Trading", createdAt: "" };
-/** Integrations capsule (menu v5): real brand glyphs bundled via
- *  react-icons (Simple Icons), each in its brand color — no CDN fetch. */
-
-const DRAWER_INTEGRATIONS = [
-  { label: "Notion", Icon: SiNotion, color: "#000000" },
-  { label: "Google Calendar", Icon: SiGooglecalendar, color: "#4285f4" },
-  { label: "Google Drive", Icon: SiGoogledrive, color: "#34a853" },
-  { label: "Gmail", Icon: SiGmail, color: "#ea4335" },
-  { label: "WhatsApp", Icon: SiWhatsapp, color: "#25d366" },
-  { label: "GitHub", Icon: SiGithub, color: "#181717" },
-  { label: "Telegram", Icon: SiTelegram, color: "#26a5e4" },
-  { label: "Discord", Icon: SiDiscord, color: "#5865f2" },
-];
-
 const DEMO_SESSIONS: SessionInfo[] = [
   { id: "demo-session-1", agentId: "demo-lead", title: "Transfer order approved", status: "idle", createdAt: new Date().toISOString() },
   { id: "demo-session-2", agentId: "demo-helper", title: "Cleanup done, next step agreed", status: "idle", createdAt: new Date(Date.now() - 720000).toISOString() },
@@ -129,6 +113,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   const lang = "en" as HubLang;
   const ar = lang === "ar";
   const nav = useNavigate();
+  const navSettings = (to: string) => { if (demo) { toast(ar ? "المعاينة: الإعدادات مش متاحة هنا" : "Preview: settings are not available here"); return; } nav(to); };
   const [params, setParams] = useSearchParams();
   const [userId, setUserId] = useState(() => (demo ? "demo" : cachedOwner() || ""));
   const [userAvatar, setUserAvatar] = useState("");
@@ -198,7 +183,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
     return next;
   });
   const [hiddenOpen, setHiddenOpen] = useState(false);
-  const [rowMenu, setRowMenu] = useState<{ kind: "bot" | "group"; id: string; x: number; y: number; move?: boolean } | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ kind: "bot" | "group"; id: string; x: number; y: number } | null>(null);
   const pressTimer = useRef<number | null>(null);
   const plusRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -332,8 +317,8 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       const key = itemKey(chatTarget.kind, chatTarget.id);
       updateLocal((current) => ({ ...current, unread: current.unread.filter((k) => k !== key), seen: { ...current.seen, [key]: new Date().toISOString() } }));
     }
-    snapDrawer(true);
-  }, [chatTarget, updateLocal, snapDrawer]);
+    go({}, true);
+  }, [chatTarget, updateLocal, go]);
 
   // A chat that no longer exists (deleted bot/group, stale link) drops back to the home list.
   useEffect(() => {
@@ -350,15 +335,12 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
     if (chosen) next.session = chosen;
     const key = itemKey(kind, id);
     updateLocal((current) => ({ ...current, unread: current.unread.filter((k) => k !== key), seen: { ...current.seen, [key]: new Date().toISOString() } }));
-    snapDrawer(false);
     go(next, replace);
   }, [go, local.groups, ws.sessions, updateLocal, snapDrawer]);
 
-  // Dec28 Hamza: app always opens on primary bot; homepage deleted.
-  useEffect(() => {
-    if (demo || !ws.ready || !storageReady || !primary || chatTarget || profileTarget || editTarget || newKind) return;
-    openChat("bot", primary.id, true, undefined, true);
-  }, [demo, ws.ready, storageReady, primary, chatTarget, profileTarget, editTarget, newKind, params, openChat]);
+  // Homepage trial (separate repo, owner-approved): the app opens on the
+  // bots homepage. A chat opens only when its row is tapped (or an explicit
+  // phone/voice intent asks for the primary bot, below).
 
   // Assistant/widget prompts continue the same bot thread.
   const phonePrompt = useRef<boolean | null>(null);
@@ -572,8 +554,8 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
     return (
       <div className={"hub-list-row" + (pinned ? " hub-pinned-row" : "")} key={key} data-active={chatTarget?.kind === "bot" && chatTarget.id === agent.id}>
         <button type="button" className="hub-list-row-main" {...pressProps("bot", agent.id)} data-unread={isUnread(key, latest?.updatedAt || latest?.createdAt)} onClick={() => openChat("bot", agent.id)} aria-label={`Open ${agent.name}`}>
-          <span className="hub-row-avatar-wrap"><BotAvatar agent={agent} size={42} /></span>
-          <span className="hub-row-copy"><span className="hub-row-title"><strong>{agent.name}</strong></span><span className="hub-row-preview">{agent.description || latest?.title || "Start a conversation"}</span></span>{(pinned || local.pinned.includes(key)) && <Pin size={18} className="hub-row-pin" aria-hidden />}
+          <span className="hub-row-avatar-wrap"><BotAvatar agent={agent} size={36} /></span>
+          <span className="hub-row-copy"><span className="hub-row-title"><strong>{local.pinned.includes(key) && <Pin size={12} className="hub-pin" />}{agent.name}</strong><time>{relativeTime(latest?.createdAt || latest?.updatedAt, lang)}</time></span><span className="hub-row-preview">{latest?.title || agent.description || "Start a conversation"}</span></span>
         </button>
         {hidden && <HubIconButton label="Unhide" onClick={() => toggleHidden(key, false)}><EyeOff size={16} /></HubIconButton>}
       </div>
@@ -588,7 +570,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       <div className="hub-list-row" key={key} data-active={chatTarget?.kind === "group" && chatTarget.id === group.id}>
         <button type="button" className="hub-list-row-main" {...pressProps("group", group.id)} data-unread={isUnread(key, latest?.updatedAt || latest?.createdAt)} onClick={() => openChat("group", group.id)} aria-label={`${ar ? "افتح" : "Open"} ${group.name}`}>
           <GroupRowAvatar label={group.name} portraits={members.map((member) => <BotAvatar key={member.id} agent={member} size={22} />)} />
-          <span className="hub-row-copy"><span className="hub-row-title"><strong>{local.pinned.includes(key) && <Pin size={12} className="hub-pin" />}{group.name}</strong></span><span className="hub-row-preview">{members.map((member) => member.name).join(" · ")}</span></span>
+          <span className="hub-row-copy"><span className="hub-row-title"><strong>{local.pinned.includes(key) && <Pin size={12} className="hub-pin" />}{group.name}</strong><time>{relativeTime(latest?.createdAt || latest?.updatedAt, lang)}</time></span><span className="hub-row-preview">{latest?.title || members.map((member) => member.name).join(" · ")}</span></span>
         </button>
         {hidden && <HubIconButton label={ar ? "إظهار" : "Unhide"} onClick={() => toggleHidden(key, false)}><EyeOff size={16} /></HubIconButton>}
       </div>
@@ -596,11 +578,11 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   };
 
   const listContent = (
-    <aside className={"hub-home" + (drawerOpen ? " hub-drawer-open" : "")} id="hub-drawer" aria-label="Bots and groups" aria-hidden={!drawerOpen} {...drawerDragProps("drawer")}>
+    <aside className="hub-home hub-homepage" id="hub-homepage" aria-label="Bots and groups">
       <header className="hub-home-header">
-        <h2 className="hub-drawer-title">Ceyo</h2>
+        <button type="button" aria-label="Account" className="hub-user-avatar" onClick={() => navSettings("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</button>
         <div className="hub-plus-wrap" ref={plusRef}>
-          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><HubIconButton label="Create" onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }} active={plusOpen}><Plus size={20} /></HubIconButton></span>
+          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><HubIconButton label="Create" onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }} active={plusOpen}><Plus size={22} /></HubIconButton></span>
           {plusOpen && <div className="hub-menu hub-plus-menu" role="menu"><button type="button" role="menuitem" onClick={() => go({ new: "bot" })}>New Bot</button><button type="button" role="menuitem" onClick={() => go({ new: "group" })}>New Group</button></div>}
         </div>
       </header>
@@ -608,9 +590,12 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       <button type="button" className="ceyo-desktop-only ceyo-desktop-search" onClick={() => setSearchOpen(true)}><Search size={17} /><span>Search</span></button>
       {!demo && permissionQueueReady(ws.ready, true) && <PermissionPromptQueue ar={ar} ready={ws.ready} />}
       <div className="hub-home-scroll">
-        <div className="hub-section-label">Pinned</div>
-        {primary && matchesDrawer(primary.name, primary.description || "") ? renderBotRow(primary, false, true) : !ws.ready ? <div className="hub-primary-skeleton" aria-hidden /> : null}
-        <div className="hub-section-label">All bots</div>
+        {primary && matchesDrawer(primary.name, primary.description || "") ? (
+          <button type="button" className="hub-primary-button" onClick={() => openChat("bot", primary.id)}>
+            <span className="hub-primary-character"><BotAvatar agent={primary} size={104} state="idle" /><i className="hub-primary-star"><Star size={13} fill="currentColor" strokeWidth={0} /></i></span>
+            <strong>{isUnread(itemKey("bot", primary.id), latestFor(primary.id)?.createdAt) && <span className="hub-unread-dot" />}{primary.name}</strong>
+          </button>
+        ) : !ws.ready ? <div className="hub-primary-skeleton" aria-hidden /> : null}
 
         {ws.error && <div className="hub-workspace-error"><p>{ar ? "البوتات مش متاحة دلوقتي. المحادثة الأساسية لسه شغالة." : "Your bots are unavailable right now. Quick Chat still works."}</p><button type="button" onClick={() => void loadWorkspace(true)}>{ar ? "حاول تاني" : "Try again"}</button></div>}
 
@@ -625,11 +610,27 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
         )}
 
         {ws.ready && (() => {
-          const bots = visibleAgents.filter((agent) => agent.id !== primary?.id && !local.hidden.includes(itemKey("bot", agent.id)));
-          const groups = visibleGroups.filter((group) => !local.hidden.includes(itemKey("group", group.id)));
-          if (!bots.length && !groups.length) return null;
-          return <div className="hub-category-rows hub-flat-rows">{sortRows(bots, groups).map((row) => row.group ? renderGroupRow(row.group) : renderBotRow(row.agent!))}</div>;
+          const botsU = visibleAgents.filter((agent) => agent.id !== primary?.id && categoryFor("bot", agent.id) === "Unassigned" && !local.hidden.includes(itemKey("bot", agent.id)));
+          const groupsU = visibleGroups.filter((group) => categoryFor("group", group.id, group) === "Unassigned" && !local.hidden.includes(itemKey("group", group.id)));
+          if (!botsU.length && !groupsU.length) return null;
+          const hasSections = [...categories].some((c) => c !== "Unassigned" && (visibleAgents.some((a) => a.id !== primary?.id && categoryFor("bot", a.id) === c && !local.hidden.includes(itemKey("bot", a.id))) || visibleGroups.some((g) => categoryFor("group", g.id, g) === c && !local.hidden.includes(itemKey("group", g.id)))));
+          const rowsU = <div className="hub-category-rows hub-flat-rows">{sortRows(botsU, groupsU).map((row) => row.group ? renderGroupRow(row.group) : renderBotRow(row.agent!))}</div>;
+          const unCollapsed = collapsed.has("Unassigned");
+          return hasSections ? <section className="hub-category" data-collapsed={unCollapsed}><button type="button" className="hub-category-title" onClick={(e) => { e.stopPropagation(); toggleCategory("Unassigned"); }} aria-expanded={!unCollapsed}><span>Unassigned</span><ChevronDown size={14} /></button>{!unCollapsed && rowsU}</section> : rowsU;
         })()}
+
+        {ws.ready && [...categories].filter((category) => category !== "Unassigned").sort((a, b) => a.localeCompare(b)).map((category) => {
+          const bots = visibleAgents.filter((agent) => agent.id !== primary?.id && categoryFor("bot", agent.id) === category && !local.hidden.includes(itemKey("bot", agent.id)));
+          const groups = visibleGroups.filter((group) => categoryFor("group", group.id, group) === category && !local.hidden.includes(itemKey("group", group.id)));
+          if (!bots.length && !groups.length) return null;
+          const isCollapsed = collapsed.has(category);
+          return (
+            <section className="hub-category" key={category} data-collapsed={isCollapsed}>
+              <button type="button" className="hub-category-title" onClick={(e) => { e.stopPropagation(); toggleCategory(category); }} aria-expanded={!isCollapsed}><span>{category}</span><ChevronDown size={14} /></button>
+              {!isCollapsed && <div className="hub-category-rows">{sortRows(bots, groups).map((row) => row.group ? renderGroupRow(row.group) : renderBotRow(row.agent!))}</div>}
+            </section>
+          );
+        })}
 
         {drawerNoResults && <p className="hub-no-results">No bots match your search.</p>}
 
@@ -643,35 +644,30 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
 
       <nav className="ceyo-desktop-only ceyo-desktop-hub-footer" aria-label={ar ? "أقسام سيو" : "Ceyo sections"}>
         <div className="ceyo-desktop-footer-links">
-          <button type="button" onClick={() => nav("/settings/apps")}><Plug size={17} />{ar ? "التكاملات" : "Plugins"}</button>
           <button type="button" onClick={() => nav("/library")}><Library size={17} />{ar ? "المكتبة" : "Library"}</button>
         </div>
-        <button type="button" className="ceyo-desktop-profile" onClick={() => nav("/settings")} aria-label={ar ? "الحساب والإعدادات" : "Account and settings"}>
+        <button type="button" className="ceyo-desktop-profile" onClick={() => navSettings("/settings")} aria-label={ar ? "الحساب والإعدادات" : "Account and settings"}>
           <span className="ceyo-desktop-profile-avatar">{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</span>
           <span className="ceyo-desktop-profile-copy"><strong>{myProfile?.displayName || "Ceyo"}</strong><small>{ar ? "الإعدادات" : "Settings"}</small></span>
           <Settings size={18} />
         </button>
       </nav>
-      <div className="hub-drawer-bottom">
-        <button type="button" className="hub-integrations-pill hub-integrations-capsule" aria-label={ar ? "اربح" : "Earn"} onClick={() => nav("/settings/referrals")}>
-          <strong>{ar ? "اربح" : "Earn"}</strong>
-          <span className="hub-integrations-apps" aria-hidden="true"><span className="hub-app-icon"><Gift size={17} color="#e11d63" /></span></span><ChevronRight size={17} className="hub-integrations-chev" aria-hidden />
-        </button>
-        <button type="button" className="hub-integrations-pill hub-integrations-capsule" aria-label="Integrations" onClick={() => nav("/settings/apps")}>
-          <strong>Integrations</strong>
-          <span className="hub-integrations-apps" aria-hidden="true">
-            {DRAWER_INTEGRATIONS.slice(0, 5).map(({ label, Icon, color }) => (
-              <span className="hub-app-icon" key={label} title={label}><Icon size={17} color={color} /></span>
-            ))}
-          </span><ChevronRight size={17} className="hub-integrations-chev" aria-hidden />
-        </button>
-        <div className="hub-drawer-bottom-row">
-          <button type="button" className="hub-drawer-user" onClick={() => nav("/settings")} aria-label="Account and settings">
-            <span className="hub-drawer-user-avatar">{myProfile?.avatarUrl ? <img src={myProfile.avatarUrl} alt="" /> : <span>{(myProfile?.displayName?.[0] || "A").toUpperCase()}</span>}</span>
-            <strong>{(myProfile?.displayName || "").trim().split(/\s+/)[0] || "Account"}</strong>
-          </button>
-          <button type="button" className="hub-drawer-star" aria-label="Subscription" title="Subscription" onClick={() => nav("/settings/plans")}><SubscriptionStar /></button>
+      <div className="hub-home-bottom">
+        <div className="hub-apps-wrap">
+          <div className="hub-subscription-tools">
+            <button type="button" className="hub-subscription-star" aria-label="Subscriptions" title="Subscriptions" onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><SubscriptionStar /></button>
+            <HubIconButton label="More" className="hub-apps-btn" active={appsOpen} onClick={() => setAppsOpen((open) => !open)}><MoreHorizontal size={22} strokeWidth={1.8} /></HubIconButton>
+          </div>
+          {appsOpen && <div className="hub-backdrop" onPointerDown={() => setAppsOpen(false)} />}
+          {appsOpen && (
+            <div className="hub-menu hub-apps-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><span className="hub-menu-glyph" data-tone="lime"><Crown size={17} /></span><span className="hub-menu-label">Ceyo Pro</span></button>
+              <button type="button" role="menuitem" onClick={() => { setAppsOpen(false); navSettings("/settings/referrals"); }}><span className="hub-menu-glyph" data-tone="pink"><Gift size={17} /></span><span className="hub-menu-label">Win Pro</span></button>
+              <button type="button" role="menuitem" onClick={() => { setAppsOpen(false); navSettings("/settings/gift-cards"); }}><span className="hub-menu-glyph" data-tone="violet"><Ticket size={17} /></span><span className="hub-menu-label">Gift cards</span></button>
+            </div>
+          )}
         </div>
+        <button type="button" className="hub-search-trigger" onClick={() => setSearchOpen(true)}><Search size={18} /><span>Search</span></button>
       </div>
       {rowMenu && <div className="hub-backdrop" onPointerDown={() => setRowMenu(null)} />}
       {rowMenu && (() => {
@@ -680,12 +676,6 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
         const agent = rowMenu.kind === "bot" ? ws.agents.find((a) => a.id === rowMenu.id) : undefined;
         const close = () => setRowMenu(null);
         const top = Math.min(rowMenu.y, (typeof window !== "undefined" ? window.innerHeight : 800) - 330);
-        const setCategory = (category: string) => {
-          if (group) updateLocal((c) => ({ ...c, groups: c.groups.map((g) => g.id === group.id ? { ...g, category } : g) }));
-          else updateLocal((c) => ({ ...c, categories: { ...c.categories, [key]: category } }));
-          close();
-        };
-        const existing = [...categories].filter((c) => c !== "Unassigned");
         const rowName = group?.name || agent?.name || "";
         const renameRow = async () => {
           close();
@@ -704,19 +694,13 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
         };
         return (
           <div className="hub-menu hub-row-menu" role="menu" style={{ top: Math.max(12, top) }}>
-            {!rowMenu.move ? (<>
+            <>
               <div className="hub-row-menu-head">{rowName}</div>
               <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, pinned: c.pinned.includes(key) ? c.pinned.filter((k) => k !== key) : [...c.pinned, key] })); close(); }}><Pin size={20} />{local.pinned.includes(key) ? "Unpin" : "Pin"}</button>
               <button type="button" role="menuitem" onClick={() => void renameRow()}><Pencil size={20} />Rename</button>
-              <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, unread: [...new Set([...c.unread, key])] })); close(); }}><MessageSquareDot size={20} />Mark Unread</button>
-              <button type="button" role="menuitem" onClick={() => setRowMenu({ ...rowMenu, move: true })}><Folder size={20} />Move to<ChevronRight size={18} className="hub-menu-chev" /></button>
               <button type="button" role="menuitem" onClick={() => { toggleHidden(key, true); close(); }}><EyeOff size={20} />Hide</button>
-              {!(agent?.isDefault) && <><div className="hub-row-menu-sep" /><button type="button" role="menuitem" data-danger="true" onClick={() => { close(); if (group) void deleteGroup(group); else if (agent) void deleteBot(agent); }}><Trash2 size={20} />Delete</button></>}
-            </>) : (<>
-              <button type="button" role="menuitem" onClick={() => setRowMenu({ ...rowMenu, move: false })}><ChevronLeft size={20} />Back</button>
-              {existing.map((c) => <button type="button" role="menuitem" key={c} onClick={() => setCategory(c)}><Folder size={20} />{c}</button>)}
-              {existing.length > 0 && <button type="button" role="menuitem" onClick={() => setCategory("Unassigned")}><Folder size={20} />Unassigned</button>}
-            </>)}
+              {!demo && !(agent?.isDefault) && <><div className="hub-row-menu-sep" /><button type="button" role="menuitem" data-danger="true" onClick={() => { close(); if (group) void deleteGroup(group); else if (agent) void deleteBot(agent); }}><Trash2 size={20} />Delete</button></>}
+            </>
           </div>
         );
       })()}
@@ -727,27 +711,25 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
 
   if (newKind === "bot") content = <AgentForm lang={lang} busy={busy} error={formError} onSubmit={(value) => void saveAgent(value)} onCancel={backHome} />;
   else if (newKind === "group") content = <GroupForm lang={lang} agents={groupMembersAgents} busy={busy} error={formError} onSubmit={(value) => void saveGroup(value)} onCancel={backHome} />;
-  else if (profileTarget?.kind === "bot" && activeAgent) content = <BotProfilePage initialTab={params.get("tab") === "scheduled" ? "scheduled" : undefined} agent={activeAgent} data={demo ? EMPTY_PROFILE_DATA : undefined} onBack={() => backToPrevious(() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession, true) : go({}, true))} onEdit={() => go({ edit: itemKey("bot", activeAgent.id) })} onSaveSoul={async (prompt) => { const r = await agentApi.updateAgent(activeAgent.id, { name: activeAgent.name, description: activeAgent.description, prompt, color: activeAgent.color, voiceSettings: activeAgent.voiceSettings, look: activeAgent.look }); workspace.updateAgent(r.agent); return true; }} onOpenChat={() => openChat("bot", activeAgent.id)} onMakePrimary={!demo && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => nav("/settings/computer")} onDelete={!activeAgent.isDefault ? () => void deleteBot(activeAgent) : undefined} />;
-  else if (profileTarget && activeAgent) content = <ProfilePanel lang={lang} agent={activeAgent} group={activeGroup} agents={ws.agents} sessions={activeSessions} onBack={() => backToPrevious(() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession, true) : go({}, true))} onEdit={() => go({ edit: itemKey(profileTarget.kind, profileTarget.id) })} onOpenChat={() => openChat(profileTarget.kind, profileTarget.id)} onRename={activeGroup ? (name) => void saveGroup({ name, memberIds: activeGroup.memberIds, category: activeGroup.category || "Unassigned" }, activeGroup) : undefined} onMakePrimary={!demo && !activeGroup && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => nav("/settings/computer")} onDelete={!activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} />;
+  else if (profileTarget?.kind === "bot" && activeAgent) content = <BotProfilePage initialTab={params.get("tab") === "scheduled" ? "scheduled" : undefined} agent={activeAgent} data={demo ? EMPTY_PROFILE_DATA : undefined} onBack={() => backToPrevious(() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession, true) : go({}, true))} onEdit={() => go({ edit: itemKey("bot", activeAgent.id) })} onSaveSoul={async (prompt) => { const r = await agentApi.updateAgent(activeAgent.id, { name: activeAgent.name, description: activeAgent.description, prompt, color: activeAgent.color, voiceSettings: activeAgent.voiceSettings, look: activeAgent.look }); workspace.updateAgent(r.agent); return true; }} onOpenChat={() => openChat("bot", activeAgent.id)} onMakePrimary={!demo && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => navSettings("/settings/computer")} onDelete={!demo && !activeAgent.isDefault ? () => void deleteBot(activeAgent) : undefined} />;
+  else if (profileTarget && activeAgent) content = <ProfilePanel lang={lang} agent={activeAgent} group={activeGroup} agents={ws.agents} sessions={activeSessions} onBack={() => backToPrevious(() => chatTarget ? openChat(chatTarget.kind, chatTarget.id, false, selectedSession, true) : go({}, true))} onEdit={() => go({ edit: itemKey(profileTarget.kind, profileTarget.id) })} onOpenChat={() => openChat(profileTarget.kind, profileTarget.id)} onRename={activeGroup ? (name) => void saveGroup({ name, memberIds: activeGroup.memberIds, category: activeGroup.category || "Unassigned" }, activeGroup) : undefined} onMakePrimary={!demo && !activeGroup && !activeAgent.isDefault ? () => { void askConfirm({ title: `Make ${activeAgent.name} your primary bot?`, body: "Your other bots and chat history stay saved.", confirm: "Replace" }).then(async (yes) => { if (!yes) return; try { await agentApi.makePrimary(activeAgent.id); await loadWorkspace(true); toast.success("Primary bot updated"); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not replace primary bot"); } }); } : undefined} onComputer={() => navSettings("/settings/computer")} onDelete={!demo && !activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} />;
   else if (editTarget?.kind === "bot" && activeAgent) content = <AgentForm lang={lang} initial={activeAgent} category={categoryFor("bot", activeAgent.id)} voice={activeAgent.voiceSettings || voiceFor(local, activeAgent.id)} busy={busy} error={formError} onSubmit={(value) => void saveAgent(value, activeAgent)} onCancel={() => backToPrevious(() => go({ profile: itemKey("bot", activeAgent.id) }, true))} />;
   else if (editTarget?.kind === "group" && activeGroup) content = <GroupForm lang={lang} initial={activeGroup} agents={groupMembersAgents} busy={busy} error={formError} onSubmit={(value) => void saveGroup(value, activeGroup)} onCancel={() => backToPrevious(() => go({ profile: itemKey("group", activeGroup.id) }, true))} />;
-  else if (chatTarget && activeAgent) content = <HubChat lang={lang} voiceSettings={activeAgent.voiceSettings || voiceFor(local, activeAgent.id)} voicePreferences={local.voices} agent={activeAgent} group={activeGroup} agents={ws.agents} sessionId={demo ? "demo" : selectedSession} tier={ws.tier} models={ws.models} demo={demo} onSession={(id) => openChat(chatTarget.kind, chatTarget.id, false, id, true)} onBack={backHome} onProfile={() => go({ profile: itemKey(chatTarget.kind, chatTarget.id) })} onDelete={!activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} onMarkUnread={() => { const k = itemKey(chatTarget.kind, chatTarget.id); updateLocal((c) => ({ ...c, unread: [...new Set([...c.unread, k])] })); }}  />;
+  else if (chatTarget && activeAgent) content = <HubChat lang={lang} voiceSettings={activeAgent.voiceSettings || voiceFor(local, activeAgent.id)} voicePreferences={local.voices} agent={activeAgent} group={activeGroup} agents={ws.agents} sessionId={demo ? "demo" : selectedSession} tier={ws.tier} models={ws.models} demo={demo} onSession={(id) => openChat(chatTarget.kind, chatTarget.id, false, id, true)} onBack={backHome} onProfile={() => go({ profile: itemKey(chatTarget.kind, chatTarget.id) })} onDelete={!demo && !activeAgent.isDefault ? () => activeGroup ? void deleteGroup(activeGroup) : void deleteBot(activeAgent) : undefined} onMarkUnread={() => { const k = itemKey(chatTarget.kind, chatTarget.id); updateLocal((c) => ({ ...c, unread: [...new Set([...c.unread, k])] })); }}  />;
   const contentOpen = content !== null;
 
   return (
     <div
       ref={rootRef}
-      className={"agent-hub" + (drawerOpen ? " drawer-open" : "")}
+      className="agent-hub hub-homepage-root"
       data-first-screen-ready={ws.ready && storageReady}
       data-content-open={contentOpen}
       dir="ltr"
       onClickCapture={(e) => { if (suppressClickRef.current) { suppressClickRef.current = false; e.preventDefault(); e.stopPropagation(); } }}
     >
       <SEOHead path="/" title={ar ? "Ceyo — بوتاتك وجروباتك" : "Ceyo — Your bots and groups"} description={ar ? "اتكلم مع Ceyo واعمل بوتات وجروبات ذكية لكل شغلك." : "Chat with Ceyo and create personal bots and coordinated groups for your work."} />
-      <CrystalSnow />
       {listContent}
-      {drawerOpen && <button type="button" className="hub-drawer-scrim" aria-label="Close menu" aria-controls="hub-drawer" aria-expanded="true" onClick={() => snapDrawer(false)} {...drawerDragProps("scrim")} />}
-      <main className="hub-content" {...drawerDragProps("chat")}><Suspense fallback={<div className="hub-primary-skeleton" aria-hidden />}>{content || <div className="hub-primary-skeleton" aria-hidden />}</Suspense></main>
+      <main className="hub-content"><Suspense fallback={<div className="hub-primary-skeleton" aria-hidden />}>{content || <div className="hub-primary-skeleton" aria-hidden />}</Suspense></main>
       {(activeAgent || primary) && <aside className="ceyo-desktop-inspector" aria-label={ar ? "البوت والروتين" : "Bot and routines"}>
         <div className="ceyo-inspector-head"><BotAvatar agent={(activeAgent || primary)!} size={42} /><span><strong>{(activeGroup?.name || (activeAgent || primary)!.name)}</strong><small>{ar ? "كمبيوتر البوت والروتين" : "Bot computer and routines"}</small></span></div>
         <div className="ceyo-inspector-screen"><Monitor size={30} /><p>{ar ? "لما البوت يستخدم الكمبيوتر أو المتصفح، خطواته وشاشته بيظهروا في كروت جوه الشات — مش في اللوحة دي." : "When your bot uses its computer or browser, its steps and screen appear as cards inside the chat — not in this panel."}</p></div>

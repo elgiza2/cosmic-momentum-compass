@@ -111,7 +111,7 @@ export function ReplyMoreMenu({ text, target, onCopy }: { text?: string; target?
           <MoreHorizontal size={16} aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={4} className="min-w-40 z-[60]" style={{ direction: lang.startsWith("ar") ? "rtl" : "ltr" }} data-no-translate onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent align="end" side="top" sideOffset={4} className="min-w-40 z-[60]" style={{ direction: lang.startsWith("ar") ? "rtl" : "ltr" }} data-no-translate onCloseAutoFocus={(e) => e.preventDefault()}>
         {canCopy && (
           <DropdownMenuItem className="min-h-11 gap-2" onSelect={() => { const value = text!.trim(); if (onCopy) onCopy(value); else void navigator.clipboard.writeText(value).catch(() => toast.error(t("reportError", lang))); }}>
             <Copy size={16} aria-hidden="true" />{t("copy", lang)}
