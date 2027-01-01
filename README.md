@@ -1,3 +1,13 @@
+# Ceyo — Homepage Start button reads free/no card (1 Jan 2027)
+
+## Current work
+Owner approved: the homepage "Start for $1" button contradicted the hero line "Free to start, no card" and read as a paywall before signup. Home-mode `startCta` in buildLanding.ts now reads "Start free, no card" (Arabic: ابدأ مجانًا من غير بطاقة) on the header, hero and bottom CTA buttons. The button still opens `/auth?mode=signup` directly, never checkout or Welcome. Invite, pricing, country and SEO surfaces keep their existing copy and links unchanged.
+
+## Verification
+- Vitest buildLanding 50/50 (new label + signup-direct assertions in English and Arabic); publish guard OK; production build succeeds. The wider landing folder shows 13 pre-existing failures (landingContent/landingI18n/publicSurface) that reproduce identically on clean origin/main without this change.
+- Pending: production publish, then live-verify on ceyo.si that the homepage button shows the new label and still opens signup.
+
+---
 # Ceyo — Telegram Mini App signup fix (31 Dec 2026)
 
 ## Current work

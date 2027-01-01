@@ -117,11 +117,13 @@ export function buildLandingHtml(o: LandingOptions): string {
     t.pricingBody = stripIntro(t.pricingBody ?? "");
   }
   const values: Record<string, string> = { ...copy.text, skyPainting, appUrl: o.appLink("/auth?mode=signup") };
-  const home = !o.seoPage && o.mode !== "pricing" && !o.country; // Owner Dec 31: no plan prices on home landing; Start for $1 only. Pricing/country/SEO carry regular prices, never the ladder.
-  // Owner Dec 31: Start for $1 opens the signup page directly, never
-  // the payment box or the Welcome tour. Checkout is only
-  // reached from an explicit Subscribe button on a plan card.
-  if (home) { values.startCta = ar ? "ابدأ بدولار" : "Start for $1"; }
+  const home = !o.seoPage && o.mode !== "pricing" && !o.country; // Owner Dec 31: no plan prices on home landing. Pricing/country/SEO carry regular prices, never the ladder.
+  // Owner Jan 1, 2027: the homepage Start button reads "Start free, no card"
+  // (Arabic: ابدأ مجانًا من غير بطاقة) instead of the $1 wording, and still
+  // opens the signup page directly, never the payment box or the Welcome
+  // tour. Checkout is only reached from an explicit Subscribe button on a
+  // plan card. Invite/pricing/country/SEO surfaces keep their own copy.
+  if (home && !o.invite) { values.startCta = ar ? "ابدأ مجانًا من غير بطاقة" : "Start free, no card"; }
   // Accessibility chrome (skip link, nav label, download buttons) in the page
   // language; the i18n copy tables do not carry these keys yet.
   const chrome: Record<string, Record<string, string>> = {

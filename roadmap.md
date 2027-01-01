@@ -1,3 +1,7 @@
+## Homepage CTA free/no card — Jan 1, 2027
+- [x] Home Start button now reads "Start free, no card" (Arabic: ابدأ مجانًا من غير بطاقة) and still opens signup directly; invite/pricing/country/SEO copy untouched.
+- [ ] Publish to production, then live-verify the ceyo.si homepage button label and signup link.
+
 ## Egypt region hotfix — Dec 29, 2026
 - [x] Restore pre-#58 Egypt region charging and display after Vercel overwrote visitor country headers on ceyo.si.
 - [ ] Confirm live ceyo.si / web.ceyo.si / app.ceyo.si Egyptian visitors see EGP and Vodafone Cash after this hotfix deploys.
