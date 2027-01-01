@@ -1203,20 +1203,21 @@ html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat {
   background: #000 !important;
 }
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-bubble-agent {
-  background: rgba(255,255,255,.07) !important;
-  border: 1px solid rgba(255,255,255,.14) !important;
+  background: #17171b !important; background-image: none !important;
+  border: 1px solid rgba(255,255,255,.10) !important;
 }
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-bubble-user {
-  background: rgba(255,255,255,.16) !important;
-  border: 1px solid rgba(255,255,255,.16) !important;
+  background: #db2777 !important; background-image: none !important;
+  border: 1px solid #db2777 !important;
   color: #fff !important;
+  box-shadow: none !important;
 }
 .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
   padding: 0 !important;
-  align-items: center !important;
+  align-items: flex-end !important;
   gap: 8px !important;
 }
 .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare {
@@ -1232,8 +1233,50 @@ html.light .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lit
 }
 .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite textarea {
   width: 100% !important;
+  max-height: 96px !important;
+  overflow-y: auto !important;
 }
 .hub-homepage-root .hub-content .cx-chat .cx-head { gap: 6px !important; }
 @media (prefers-reduced-motion: reduce) {
-  .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite * { transition: none !important; }
+  .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite * { transition: none !important; animation: none !important; }
+}
+
+/* Chat fixes ported from owner-approved trial lg-lite e4e98ae2+105e4c35
+   (1 Jan 2027): solid black backing directly behind the header and
+   composer glass so only calm black refracts (messages no longer show
+   distorted through the glass), + keeps its clean border while pressed
+   and open, and the voice/send morph is one keyed icon (no ghost). */
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head::before {
+  content: "" !important; position: absolute; left: 0; right: 0; top: 0; bottom: -16px;
+  background: #000 !important; z-index: -1; pointer-events: none;
+}
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head::after {
+  content: "" !important; position: absolute; left: 0; right: 0; top: calc(100% + 16px); height: 22px;
+  background: linear-gradient(to bottom, #000, transparent) !important; z-index: -1; pointer-events: none;
+}
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer-wrap::before {
+  content: "" !important; position: absolute; inset: 0;
+  background: #000 !important; z-index: -1; pointer-events: none;
+}
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer-wrap::after {
+  content: "" !important; position: absolute; left: 0; right: 0; top: -24px; height: 24px;
+  background: linear-gradient(to bottom, transparent, #000) !important; z-index: -1; pointer-events: none;
+}
+.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare {
+  transition: transform .16s cubic-bezier(.05,.7,.1,1), border-color .15s cubic-bezier(.31,.94,.34,1), background-color .15s cubic-bezier(.31,.94,.34,1), opacity .15s cubic-bezier(.31,.94,.34,1) !important;
+}
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare[data-pressed="true"],
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare:active {
+  transform: scale(.94) !important;
+  border-color: rgba(255,255,255,.5) !important;
+  background: rgba(255,255,255,.16) !important;
+  opacity: 1 !important;
+}
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare[aria-expanded="true"] {
+  border-color: rgba(255,255,255,.45) !important;
+  background: rgba(255,255,255,.15) !important;
+}
+@keyframes cx-lg-icon-in { from { opacity: .3; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
+.hub-homepage-root .hub-content .cx-chat .cx-lg-icon-in {
+  animation: cx-lg-icon-in .16s cubic-bezier(.05,.7,.1,1) !important;
 }

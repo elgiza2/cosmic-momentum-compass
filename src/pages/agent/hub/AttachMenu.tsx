@@ -13,6 +13,7 @@ export function AttachMenu({ ar, disabled, onFiles, label, accept }: {
   accept?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const [photos, setPhotos] = useState<RecentPhoto[]>([]);
   const fileIn = useRef<HTMLInputElement>(null);
   const camIn = useRef<HTMLInputElement>(null);
@@ -76,7 +77,7 @@ export function AttachMenu({ ar, disabled, onFiles, label, accept }: {
       <input ref={camIn} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={mediaIn} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={videoIn} type="file" accept="video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-      <button ref={btnRef} type="button" className="cx-circle cx-plus-bare" aria-label={label || "More"} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}><Plus size={18} /></button>
+      <button ref={btnRef} type="button" className="cx-circle cx-plus-bare" aria-label={label || "More"} aria-haspopup="menu" aria-expanded={open} data-pressed={pressed || undefined} disabled={disabled} onPointerDown={() => setPressed(true)} onPointerUp={() => setPressed(false)} onPointerLeave={() => setPressed(false)} onPointerCancel={() => setPressed(false)} onClick={() => setOpen((o) => !o)}><Plus size={18} /></button>
       {open && (
         <div ref={popRef} className="cx-plus-pop" role="menu" aria-label={ar ? "إرفاق" : "Attach"}>
           <button type="button" role="menuitem" className="cx-pop-row" onClick={() => pick(camIn)}><i><Camera size={20} /></i><span>{ar ? "الكاميرا" : "Camera"}</span></button>
