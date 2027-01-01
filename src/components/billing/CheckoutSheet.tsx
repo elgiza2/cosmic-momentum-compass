@@ -439,7 +439,7 @@ export function CheckoutSheet({ tier, name, interval, onClose, gift = false, onP
         <CheckoutBox key={region} name={`Ceyo ${name}`} subtitle={gift ? `One-time gift card · ${interval === "yearly" ? "1 year" : "1 month"}` : interval === "yearly" ? "Yearly subscription" : "Monthly subscription"} total={total}
           kashier={androidBilling ? false : kashier} wallet={region === "EG"} methods={quote?.methods} busy={busy} error={error} heading={heading}
           onBack={state === "paid" || state === "waiting" || state === "loading" || androidBilling ? undefined : reset}
-          note={offer ? <><p className="cbox-preview-note" role="status">Christmas preview: payment is turned off.</p>{renewalNote}</>
+          note={offer ? renewalNote
             : state === "idle" || state === "loading" ? disclosureNote : undefined}
           blocked={!!offer}
           onPay={(m) => { setError(""); setChosen(true); if (m === "google_pay" || !kashier) void payDodo(); else setMethod(m === "wallet" ? "wallet" : "card"); }}>

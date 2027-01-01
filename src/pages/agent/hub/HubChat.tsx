@@ -17,7 +17,6 @@ import {
   Clock,
   Copy,
   Flag,
-  MessageSquareDot,
   MoreHorizontal,
   Paperclip,
   Pencil,
@@ -25,8 +24,6 @@ import {
   PinOff,
   Reply,
   Search,
-  Share2,
-  TextCursor,
   Trash2,
   UserRound,
   X,
@@ -73,7 +70,6 @@ import { readTextAttachment } from "@/lib/ceyo/content";
 import { parseDocumentAttachment, saveDocument } from "@/lib/ceyo/resources";
 import { toast as notify } from "sonner";
 import { Button } from "@/components/ui/button";
-import { SubscriptionStar } from "@/components/common/SubscriptionStar";
 import { isUsageExhausted, usageMessageText } from "@/lib/ceyo/usage";
 import { isPendingMessageConfirmed } from "@/lib/chat/pendingMessage";
 import { isInterruptedReply } from "./interruptedReply";
@@ -84,6 +80,43 @@ import { collapseAckFlood } from "./ackFlood";
 const FormattedAnswerLazy = lazy(() => import("@/components/chat/FormattedAnswer").then((m) => ({ default: m.FormattedAnswer })));
 const FormattedAnswer = memo(function FormattedAnswer(props: { text: string; decorate?: (children: ReactNode) => ReactNode; onSend?: (text: string) => void }) {
   return <Suspense fallback={<p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{props.text}</p>}><FormattedAnswerLazy {...props} /></Suspense>;
+});
+
+// Progressive reveal for the live agent bubble: the full text lives in turn
+// state (saved as-is), this only smooths what is painted while streaming.
+// Same bubble element throughout (stable key in the list), so no interim
+// bubble and no flicker; reduced motion renders the full text at once.
+const StreamReveal = memo(function StreamReveal(props: { text: string; active: boolean; fromStart?: boolean; reduced?: boolean; decorate?: (children: ReactNode) => ReactNode; onSend?: (text: string) => void }) {
+  const { text, active, fromStart, reduced, decorate, onSend } = props;
+  const [shownLen, setShownLen] = useState(() => (reduced || !active || !fromStart ? text.length : 0));
+  const shownRef = useRef(shownLen);
+  const textRef = useRef(text);
+  textRef.current = text;
+  useEffect(() => {
+    if (reduced || !active) {
+      if (shownRef.current !== textRef.current.length) { shownRef.current = textRef.current.length; setShownLen(shownRef.current); }
+      return;
+    }
+    let alive = true;
+    let raf = 0;
+    const schedule = (cb: () => void): number => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(cb) : window.setTimeout(cb, 16));
+    const cancel = (id: number) => { if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id); else window.clearTimeout(id); };
+    const step = () => {
+      if (!alive) return;
+      const target = textRef.current.length;
+      const cur = shownRef.current;
+      if (cur < target) {
+        const next = Math.min(target, cur + Math.max(1, Math.ceil((target - cur) * 0.06)));
+        shownRef.current = next;
+        setShownLen(next);
+      }
+      raf = schedule(step);
+    };
+    raf = schedule(step);
+    return () => { alive = false; cancel(raf); };
+  }, [active, reduced]);
+  const display = reduced || !active ? text : text.slice(0, Math.max(shownLen, fromStart ? 1 : 0));
+  return <FormattedAnswer text={display} decorate={decorate} onSend={onSend} />;
 });
 const MediaCard = lazy(() => import("@/components/agent/Cards").then((m) => ({ default: m.MediaCard })));
 const TaskCard = lazy(() => import("@/components/agent/Cards").then((m) => ({ default: m.TaskCard })));
@@ -336,6 +369,32 @@ export const Composer = memo(ComposerInner);
 // call button (warmCallIntent below), or immediately on voice=1/prewarm
 // entry (App.tsx). The call path itself still loads it on tap.
 
+// Chat Earn button glyph: flat filled gift (bow + lid + box with ribbon
+// cut-outs) at 24px, pink like the Win Pro glyph — deliberately bolder and
+// cleaner in the 44px circle than a thin outline icon (owner 1 Jan 2027
+// found the outline gift not nice); same button surface and Earn action.
+function EarnGiftIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" className="cx-earn-gift" style={{ display: "block" }} aria-hidden="true" focusable="false">
+      <defs>
+        <mask id="cx-earn-gift-cut">
+          <rect width="24" height="24" fill="#fff" />
+          <ellipse cx="7.6" cy="4.6" rx="1.45" ry="0.95" transform="rotate(-30 7.6 4.6)" fill="#000" />
+          <ellipse cx="16.4" cy="4.6" rx="1.45" ry="0.95" transform="rotate(30 16.4 4.6)" fill="#000" />
+          <rect x="11.05" y="7.2" width="1.9" height="14" fill="#000" />
+        </mask>
+      </defs>
+      <g mask="url(#cx-earn-gift-cut)" fill="#f43f8e">
+        <path d="M12 7.2C10.2 7.1 6.9 6.4 5.4 4.9 4.2 3.7 4.9 2 6.6 2.2 8.9 2.5 11.2 4.9 12 7.2Z" />
+        <path d="M12 7.2C13.8 7.1 17.1 6.4 18.6 4.9 19.8 3.7 19.1 2 17.4 2.2 15.1 2.5 12.8 4.9 12 7.2Z" />
+        <circle cx="12" cy="6.9" r="1.65" />
+        <rect x="3.3" y="7.5" width="17.4" height="3.7" rx="1.85" />
+        <rect x="4.8" y="12" width="14.4" height="9.1" rx="1.9" />
+      </g>
+    </svg>
+  );
+}
+
 export function HubChat({
   lang,
   voiceSettings,
@@ -381,6 +440,7 @@ export function HubChat({
   const [toast, setToast] = useState<{ title: string; body?: string; tone?: "error"; id?: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [demoExtra, setDemoExtra] = useState<any[]>([]);
+  const [reducedMotion] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Close on outside tap / Escape. The scrim must close on click, not
   // pointerdown: unmounting it on pointerdown let the following click
   // fall through to the three-dot button and toggle the menu back open.
@@ -981,8 +1041,22 @@ export function HubChat({
     ? (ar ? ["جهزوا خطة الأسبوع مع بعض", "قسموا المهمة دي بينكم", "راجعوا شغلي وقولوا رأيكم", "لخصوا أهم حاجة النهارده"] : ["Plan this week together", "Split this task between you", "Review my work and tell me what you think", "Summarize what matters today"])
     : (ar ? ["نظم يومي ورتب أولوياتي", "لخصلي آخر حاجة اشتغلنا عليها", "ساعدني أكتب رسالة مهمة", "ابحثلي عن موضوع وجيب الخلاصة"] : ["Organize my day and priorities", "Summarize what we worked on last", "Help me write an important message", "Research a topic and give me the gist"]);
   const appendDemoTurn = useCallback((text: string) => {
-    setDemoExtra((prev) => [...prev, { id: `demo-live-${Date.now()}-${prev.length}`, type: "user", text, images: [], at: new Date().toISOString() }]);
-  }, []);
+    const at = new Date().toISOString();
+    setDemoExtra((prev) => [...prev, { id: `demo-live-${Date.now()}-${prev.length}`, type: "user", text, images: [], at }]);
+    // Demo-only agent reply: full text is stored in the turn at once and
+    // StreamReveal paints it progressively while `running` is true, then
+    // the same turn settles with the complete text saved.
+    const reply = ar
+      ? "تمام يا حمزة، فهمت عليك. هنفّذ الخطوة دي دلوقتي بنفس الطريقة، وبعد ما تخلص هبعتلك الخلاصة على طول من غير ما تحتاج تسأل تاني."
+      : "Got it — I'll do that step now the same way, and once it's done I'll send you the summary right away, no need to ask again.";
+    const replyId = `demo-live-agent-${Date.now()}`;
+    window.setTimeout(() => {
+      setDemoExtra((prev) => [...prev, { id: replyId, type: "agent", text: reply, steps: [], cards: [], at: new Date().toISOString(), running: true, demoStream: true }]);
+      window.setTimeout(() => {
+        setDemoExtra((prev) => prev.map((turn) => (turn.id === replyId ? { ...turn, running: false } : turn)));
+      }, 800 + reply.length * 7);
+    }, 500);
+  }, [ar]);
   const sendSuggestion = (text: string) => {
     if (!actionGuard.current.claim("suggestion")) return;
     followLatest();
@@ -1032,7 +1106,7 @@ export function HubChat({
           <strong dir="auto">{title}</strong>
         </Button>
         <div className="cx-head-actions">
-          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-glass cx-earn-star" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><SubscriptionStar /></Button>
+          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-glass cx-earn-star" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></Button>
           <Button variant="ghost" size="icon" type="button" className="cx-circle cx-head-menu" aria-label="Menu" title={ar ? "المزيد" : "More"} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><MoreHorizontal size={20} /></Button>
         </div>
         {menuOpen && <div className="cx-scrim" data-testid="cx-menu-scrim" onClick={() => setMenuOpen(false)} />}
@@ -1178,7 +1252,7 @@ export function HubChat({
                           <div className="cx-bubble-wrap">
                             <div data-no-translate className="cx-bubble cx-bubble-agent" data-hit={hit} data-select={selectable === b.key} dir="auto" {...handlers}>
                               {q ? <p><Highlight text={b.text} q={q} /></p> : (
-                                <FormattedAnswer text={b.text} decorate={decorateAnswer} onSend={sendAnswer} />
+                                <StreamReveal text={b.text} active={Boolean(b.turn.running && isLastAgent)} fromStart={Boolean(b.turn.demoStream)} reduced={reducedMotion} decorate={decorateAnswer} onSend={sendAnswer} />
                               )}
                               {b.turn.running && isLastAgent && <span className="cx-stream-caret" aria-hidden />}
                               {reaction && <em className="cx-reaction">{reaction}</em>}
@@ -1309,11 +1383,7 @@ export function HubChat({
             <div className="cx-sheet-group">
               {sheet.messageId && !demo && <button type="button" className="cx-sheet-extra" onClick={() => void togglePin(sheet)}>{sheet.pinned ? <PinOff size={20} /> : <Pin size={20} />}{sheet.pinned ? (ar ? "إلغاء التثبيت" : "Unpin") : (ar ? "تثبيت" : "Pin")}</button>}
               <button type="button" onClick={() => { setReplyTo(sheet.text); setSheet(null); }}><Reply size={20} />{ar ? "رد" : "Reply"}</button>
-              <button type="button" className="cx-sheet-extra" onClick={() => { onMarkUnread?.(); setSheet(null); setToast({ title: ar ? "اتعلمت غير مقروءة" : "Marked as unread" }); }}><MessageSquareDot size={20} />{ar ? "علّمها غير مقروءة" : "Mark as unread"}</button>
               <button type="button" onClick={() => void copy(sheet.text, ar ? "اتنسخت" : "Copied")}><Copy size={20} />{ar ? "نسخ" : "Copy"}</button>
-              {!appCopyRestricted() && <button type="button" onClick={() => { setSelectable(sheet.key); setSheet(null); }}><TextCursor size={20} />{ar ? "تحديد" : "Select"}</button>}
-              <button type="button" onClick={async () => { const text = sheet.text; setSheet(null); try { if (navigator.share) await navigator.share({ text }); else await copy(text, ar ? "اتنسخت" : "Copied"); } catch { /* user cancelled share */ } }}><Share2 size={20} />{ar ? "مشاركة" : "Share"}</button>
-              {!appCopyRestricted() && <button type="button" className="cx-sheet-extra" onClick={() => void copy(sheet.turnId, ar ? "اتنسخ رقم الطلب" : "Request ID copied")}><Copy size={20} />{ar ? "نسخ رقم الطلب" : "Copy Request ID"}</button>}
             {canMutateOwnMessage({ role: sheet.role, deleted: sheet.deleted, failed: sheet.delivery === "failed", messageId: sheet.messageId }) && !demo && (
               <>
                 <button type="button" onClick={() => { setEditing(sheet); setEditText(sheet.text); setSheet(null); }}><Pencil size={20} />{ar ? "تعديل" : "Edit"}</button>

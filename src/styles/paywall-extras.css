@@ -43,10 +43,7 @@
 .ceyo-paywall[data-xmas=true] .paywall-cta{background:#1d7fd1!important;color:#fff!important;position:relative}
 .ceyo-paywall[data-xmas=true] .paywall-cta:before{content:'';position:absolute;inset:-5px 14px auto;height:10px;background:#fff;border-radius:999px}
 .ceyo-paywall[data-xmas=true] .paywall-pill.is-active{background:#bfe6ff!important;color:#0b3a5c!important}
-.paywall-snow{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
-.paywall-snow i{position:absolute;top:-12px;border-radius:50%;background:#fff;opacity:.75;box-shadow:0 0 6px rgba(180,225,255,.9);animation:paywall-snowfall linear infinite;will-change:transform}
-@keyframes paywall-snowfall{to{transform:translate3d(18px,105vh,0)}}
-@media (prefers-reduced-motion:reduce){.paywall-snow i{animation:none}.ceyo-paywall .paywall-xmas-offer{animation:none}}
+@media (prefers-reduced-motion:reduce){.ceyo-paywall .paywall-xmas-offer{animation:none}}
 
 .ceyo-paywall .paywall-card:before,.ceyo-paywall .paywall-cta:before,.ceyo-paywall .paywall-yearly:before,.ceyo-paywall .paywall-card:after,.ceyo-paywall .paywall-cta:after,.ceyo-paywall .paywall-yearly:after{content:none!important}
 

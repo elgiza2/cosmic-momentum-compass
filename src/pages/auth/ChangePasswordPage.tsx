@@ -32,7 +32,7 @@ function PwdField ({
       : "text-[11px] uppercase tracking-[0.14em] text-muted-foreground font-medium"}>
       {label}
     </label>
-    <div className={mobile ? "relative mt-1.5" : "relative mt-2"}>
+    <div className={mobile ? "gx-pwd-wrap relative mt-1.5" : "gx-pwd-wrap relative mt-2"}>
       <input
         type={show ? "text" : "password"}
         value={value}
@@ -46,7 +46,7 @@ function PwdField ({
       <button
         type="button"
         onClick={() => setShow(!show)}
-        className="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
+        className="gx-pwd-eye absolute right-2 top-1/2 grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
         aria-label={show ? "Hide" : "Show"}
       >
         {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -100,7 +100,7 @@ const ChangePasswordPage = () => {
         subtitle="Choose a strong password with at least 8 characters. You'll stay signed in on this device."
         onBack={goBack}
       >
-        <GlassSection title="New password" index="01">
+        <GlassSection>
           <GlassCard>
             <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 14 }}>
               <PwdField label="New password" value={newPassword} onChange={setNewPassword} show={showNew} setShow={setShowNew} mobile />
