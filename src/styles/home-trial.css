@@ -1268,12 +1268,12 @@ html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare[data-pressed="true"],
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare:active {
   transform: scale(.94) !important;
-  border-color: rgba(255,255,255,.5) !important;
+  border: 1px solid rgba(255,255,255,.5) !important;
   background: rgba(255,255,255,.16) !important;
   opacity: 1 !important;
 }
 html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare[aria-expanded="true"] {
-  border-color: rgba(255,255,255,.45) !important;
+  border: 1px solid rgba(255,255,255,.45) !important;
   background: rgba(255,255,255,.15) !important;
 }
 @keyframes cx-lg-icon-in { from { opacity: .3; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
