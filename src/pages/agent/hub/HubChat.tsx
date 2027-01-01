@@ -57,6 +57,12 @@ import "@/styles/composer-sheet.css";
 import "@/styles/chat-comfort.css";
 import { hasFinePointer, isMultiline, isNearBottom, loadDraft, loadScroll, nextPinned, saveDraft, saveScroll, shouldSendOnEnter } from "./chatComfort";
 import { BotAvatar, HubSpinner, type HubLang } from "./HubParts";
+import { GlassButton, GlassCard } from "@/components/liquid-glass";
+
+// Liquid Glass lite chat (owner-approved trial ?lg=lite, 1 Jan 2027): real
+// WebGL glass ONLY on back, bot-name pill, gift, input shell and the
+// voice/send button. Props/classes only; kit engine files verbatim.
+const LG_CIRCLE = { width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" } as const;
 import { readReactions } from "./chatPrefs";
 import { AttachMenu } from "./AttachMenu";
 import { IntegrationApprovalCard } from "@/components/agent/IntegrationApprovalCard";
@@ -308,6 +314,8 @@ function ComposerInner({
   const mentionQuery = members.length ? /(?:^|\s)@([^\s@]*)$/.exec(text)?.[1] : undefined;
   const mentionMatches = mentionQuery === undefined ? [] : members.filter((m) => m.name.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 6);
   const pickMention = (m: AgentInfo) => { setText((t) => t.replace(/@([^\s@]*)$/, `@${m.name} `)); textarea.current?.focus(); };
+  const hasSend = Boolean(text.trim() || files.length);
+  const showMorph = hasSend || Boolean(onCall && !listening);
 
   return (
     <div className="cx-composer-wrap">
@@ -329,8 +337,9 @@ function ComposerInner({
           ? <span key={`${f.name}-${i}`} className="cx-thumb"><ThumbImage file={f} /><button type="button" aria-label="Remove image" onClick={() => setFiles((c) => c.filter((_, j) => j !== i))}><X size={12} /></button></span>
           : <span key={`${f.name}-${i}`} className="cx-file-chip"><Paperclip size={13} /><span>{f.name}</span><button type="button" aria-label="Remove file" onClick={() => setFiles((c) => c.filter((_, j) => j !== i))}><X size={13} /></button></span>)}</div>
       )}
-      <div className="cx-composer" data-listening={listening} data-multiline={multiline || undefined}>
+      <div className="cx-composer cx-composer-lite" data-listening={listening} data-multiline={multiline || undefined}>
         <MemoAttachMenu ar={ar} onFiles={addFiles} />
+        <GlassCard className="rounded-full" style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", paddingInline: 14, minHeight: 44, borderRadius: 999 }}>
         <textarea
           ref={textarea}
           rows={1}
@@ -344,10 +353,14 @@ function ComposerInner({
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && shouldSendOnEnter(hasFinePointer())) { e.preventDefault(); submit(); }
           }}
         />
-        {text.trim() || files.length ? (
-          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-send" aria-label="Send" disabled={uploading} onClick={() => void submit()}><ArrowUp size={18} /></Button>
-        ) : onCall && !listening ? (
-          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-voice-call" aria-label={ar ? "مكالمة صوتية" : "Voice call"} title={ar ? "مكالمة صوتية" : "Voice call"} onPointerEnter={warmCallIntent} onFocus={warmCallIntent} onPointerDown={warmCallIntent} onClick={() => { if (callGuard.current.claim("call")) onCall(); }}><AudioLines size={19} strokeWidth={2.2} /></Button>
+        </GlassCard>
+        {showMorph ? (
+          <GlassButton aria-label={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} title={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} disabled={hasSend ? uploading : undefined} style={LG_CIRCLE} onPointerEnter={hasSend ? undefined : warmCallIntent} onFocus={hasSend ? undefined : warmCallIntent} onPointerDown={hasSend ? undefined : warmCallIntent} onClick={() => { if (hasSend) void submit(); else if (onCall && callGuard.current.claim("call")) onCall(); }}>
+            <span style={{ position: "relative", width: 20, height: 20, display: "block", flex: "none" }}>
+              <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: hasSend ? 0 : 1, transform: hasSend ? "scale(.6)" : "scale(1)", transition: "opacity .16s cubic-bezier(.05,.7,.1,1), transform .16s cubic-bezier(.05,.7,.1,1)" }}><AudioLines size={19} strokeWidth={2.2} /></span>
+              <span aria-hidden style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: hasSend ? 1 : 0, transform: hasSend ? "scale(1)" : "scale(.6)", transition: "opacity .16s cubic-bezier(.05,.7,.1,1), transform .16s cubic-bezier(.05,.7,.1,1)" }}><ArrowUp size={18} /></span>
+            </span>
+          </GlassButton>
         ) : null}
       </div>
     </div>
@@ -1100,13 +1113,13 @@ export function HubChat({
   return (
     <section ref={sectionRef} className="cx-chat" data-has-pins={pinnedBubbles.length > 0 || undefined} aria-label={`${title} conversation`}>
       <div className="cx-head" aria-label={ar ? "إجراءات المحادثة" : "Conversation actions"}>
-        <Button variant="ghost" size="icon" type="button" className="cx-circle cx-glass cx-back-btn" aria-label={ar ? "رجوع" : "Back"} onClick={onBack}><ArrowLeft size={22} strokeWidth={2.1} aria-hidden="true" style={{ transform: ar ? "scaleX(-1)" : undefined }} /></Button>
-        <Button variant="ghost" type="button" className="cx-title-pill cx-glass" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}>
+        <GlassButton aria-label={ar ? "رجوع" : "Back"} style={LG_CIRCLE} onClick={onBack}><ArrowLeft size={22} strokeWidth={2.1} aria-hidden="true" style={{ transform: ar ? "scaleX(-1)" : undefined }} /></GlassButton>
+        <GlassButton aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }} style={{ height: 44, minHeight: 44, borderRadius: 999, padding: "4px 14px 4px 4px", gap: 9, display: "inline-flex", alignItems: "center", flex: "none" }}>
           {group ? <span className="cx-stack">{group.memberIds.slice(0, 6).flatMap((id) => { const member = agents.find((a) => a.id === id); return member ? [<BotAvatar key={member.id} agent={member} size={22} />] : []; })}{group.memberIds.length > 6 && <span className="cx-stack-more">+{group.memberIds.length - 6}</span>}</span> : <BotAvatar agent={agent} size={34} state="idle" context="chat" />}
           <strong dir="auto">{title}</strong>
-        </Button>
+        </GlassButton>
         <div className="cx-head-actions">
-          <Button variant="ghost" size="icon" type="button" className="cx-circle cx-glass cx-earn-star" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></Button>
+          <GlassButton aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} style={LG_CIRCLE} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></GlassButton>
           <Button variant="ghost" size="icon" type="button" className="cx-circle cx-head-menu" aria-label="Menu" title={ar ? "المزيد" : "More"} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><MoreHorizontal size={20} /></Button>
         </div>
         {menuOpen && <div className="cx-scrim" data-testid="cx-menu-scrim" onClick={() => setMenuOpen(false)} />}
