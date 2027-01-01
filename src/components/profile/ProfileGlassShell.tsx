@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { backToPrevious } from "@/hooks/useSmartBack";
+import "@/styles/settings-glass.css"; // trial cleanup 1 Jan 2027: GX chrome must load on security sub-pages cold load too (was CeyoSettings-chunk only)
 import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes } from "react";
 
 type ShellProps = {

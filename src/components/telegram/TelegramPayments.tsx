@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { telegramPlans, tonClientEnabled } from "@/lib/channels/telegramPayments";
 import type { Tier } from "@/lib/payments/plans";
-import { starsForUsd } from "@/lib/channels/telegramStars";
+import {  } from "@/lib/channels/telegramStars";
 import { TelegramStar } from "./TelegramStar";
 import { telegramReferralLink } from "@/lib/referrals/rules";
 
@@ -119,10 +119,6 @@ export default function TelegramPayments() {
           )}
         </section>
       ))}
-      <section style={{ border: "1px solid #0002", borderRadius: 16, padding: 16, margin: "12px 0" }}>
-        <strong>🎄 Christmas offer</strong>
-        <p style={{ opacity: 0.8 }}>Plus ⭐{starsForUsd(1)} · Pro ⭐{starsForUsd(5)} · Ultra ⭐{starsForUsd(10)} first month — yearly 50% off in Stars. Usage x10 / x25 / x50.</p>
-      </section>
       {refLink && <section style={{ border: "1px solid #0002", borderRadius: 16, padding: 16, margin: "12px 0" }}>
         <strong>🎁 Invite & earn</strong>
         <p style={{ opacity: 0.8, wordBreak: "break-all" }}>{refLink}</p>

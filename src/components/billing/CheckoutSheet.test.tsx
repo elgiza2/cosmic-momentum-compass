@@ -236,7 +236,7 @@ describe("CheckoutSheet billing region (Dec 28)", () => {
   });
 });
 
-describe("CheckoutSheet Christmas preview offer", () => {
+describe("CheckoutSheet offer (Christmas preview removed 1 Jan 2027)", () => {
   it("shows the offer price, sends no ad event and cannot start a payment", async () => {
     const fetchMock = quoteFetch({
       country: "EG", provider: "kashier", methods: ["Card", "Vodafone Cash"],
@@ -249,7 +249,8 @@ describe("CheckoutSheet Christmas preview offer", () => {
     const card = await screen.findByRole("button", { name: /^Card/ });
     await waitFor(() => expect(card).toBeEnabled());
     fireEvent.click(card);
-    expect(screen.getByText(/payment is turned off/i)).toBeTruthy();
+    expect(screen.queryByText(/payment is turned off/i)).toBeNull();
+    expect(screen.queryByText(/Christmas preview/i)).toBeNull();
     for (const b of screen.getAllByRole("button", { name: /Subscribe/ })) {
       expect(b).toBeDisabled();
       fireEvent.click(b);

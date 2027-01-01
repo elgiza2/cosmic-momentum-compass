@@ -5,8 +5,9 @@
    left, square + button right, Unassigned/Trading sections, flat small
    mascot rows, star/.../search bottom bar. The Wabi wordmark/orb/bottom-+
    homepage is removed.
-   Chat stays exactly as delivered in the ca4354b3 pass: transparent
-   header bar (only its buttons keep surfaces), texts pass under the
+   Chat: header bar and bot-name pill have no background/border
+   (owner rule 1 Jan 2027, corrected after production publish); each
+   header button keeps its own clean circular surface. Texts pass under the
    fixed bottom composer, one short clean animation. Prices, the +
    menu (New Bot / New Group), the back behaviour and every other
    screen keep production behaviour.
@@ -127,7 +128,7 @@ html.light .agent-hub.hub-homepage-root .hub-list-row-main {
 html:not(.light) .agent-hub.hub-homepage-root .hub-home-header .hub-icon-button,
 html.light .agent-hub.hub-homepage-root .hub-home-header .hub-icon-button {
   width: 44px !important; height: 44px !important;
-  border: 1px solid var(--hub-line-strong) !important;
+  border: 1px solid var(--hub-line-strong) !important; border-radius: 999px !important;
   background: var(--hub-surface) !important; color: var(--hub-ink) !important;
 }
 .hub-homepage-root .hub-plus-menu {
@@ -135,7 +136,7 @@ html.light .agent-hub.hub-homepage-root .hub-home-header .hub-icon-button {
   background: var(--hub-surface-raised) !important; border: 1px solid var(--hub-line-strong) !important;
   box-shadow: var(--hub-shadow, 0 18px 40px rgb(0 0 0 / 35%)) !important;
 }
-.hub-homepage-root .hub-plus-menu button { padding: 14px 22px !important; font-size: 16px !important; }
+.hub-homepage-root .hub-plus-menu button { padding: 11px 18px !important; font-size: 15px !important; }
 
 .hub-homepage-root .hub-home-scroll { padding: 0 12px 130px !important; }
 .hub-homepage-root .hub-primary-button {
@@ -211,7 +212,7 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
   .hub-homepage-root .hub-user-avatar { width: 48px !important; height: 48px !important; }
   html:not(.light) .agent-hub.hub-homepage-root .hub-home-header .hub-icon-button,
   html.light .agent-hub.hub-homepage-root .hub-home-header .hub-icon-button {
-    width: 48px !important; height: 48px !important;
+    width: 48px !important; height: 48px !important; border-radius: 999px !important;
   }
 
   /* Scroll: a little more side air, and the last row always clears the
@@ -338,23 +339,23 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
     box-shadow: 0 24px 48px rgb(0 0 0 / .32), 0 4px 12px rgb(0 0 0 / .16) !important;
   }
   .hub-homepage-root .hub-apps-menu button {
-    min-height: 52px !important; padding: 10px 14px !important; border-radius: 16px;
+    min-height: 46px !important; padding: 8px 12px !important; border-radius: 14px;
     touch-action: manipulation;
   }
 
   /* Bot row (long-press) menu: soft card, 52px comfortable items. */
   html:not(.light) .agent-hub.hub-homepage-root .hub-row-menu,
   html.light .agent-hub.hub-homepage-root .hub-row-menu {
-    min-width: min(280px, calc(100vw - 28px)) !important;
-    padding: 10px !important; border-radius: 26px !important;
+    min-width: min(248px, calc(100vw - 28px)) !important;
+    padding: 8px !important; border-radius: 22px !important;
     background: var(--hub-surface-raised) !important;
     border: 1px solid color-mix(in srgb, var(--hub-line-strong) 55%, transparent) !important;
     box-shadow: 0 24px 48px rgb(0 0 0 / .32), 0 4px 12px rgb(0 0 0 / .16) !important;
   }
-  .hub-homepage-root .hub-row-menu-head { padding: 10px 20px 8px; }
+  .hub-homepage-root .hub-row-menu-head { padding: 8px 16px 6px; }
   .hub-homepage-root .hub-row-menu button {
-    min-height: 52px !important; margin: 0 2px; padding: 0 18px !important;
-    gap: 14px; border-radius: 16px; font-size: 16px;
+    min-height: 46px !important; margin: 0 2px; padding: 0 14px !important;
+    gap: 11px; border-radius: 13px; font-size: 15px;
     touch-action: manipulation;
     transition: background-color .15s ease, transform .15s ease;
   }
@@ -366,7 +367,7 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
     outline: 2px solid var(--hub-accent, #f5b400); outline-offset: 2px;
   }
   .hub-homepage-root .hub-row-menu-sep {
-    margin: 8px 18px;
+    margin: 6px 14px;
     background: color-mix(in srgb, var(--hub-ink, #fff) 10%, transparent);
   }
 
@@ -467,8 +468,12 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
     touch-action: manipulation;
   }
 
-  /* Header OWNER RULE: the bar itself has NO background, border, shadow
-     or blur — only its buttons keep their own surfaces. */
+  /* Header OWNER RULE (1 Jan 2027, corrected after production publish):
+     the header BAR has no background,
+     border, shadow, blur or capsule — avatar + name sit bare over the
+     chat. Each BUTTON on its own (back / star / more) keeps its own
+     clean circular surface: fill + hairline border + soft shadow on
+     that button only. 44px touch targets, all actions unchanged. */
   html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head,
   html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head {
     background: transparent !important; background-image: none !important;
@@ -476,10 +481,38 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
     -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
     padding: max(10px, env(safe-area-inset-top)) 12px 6px !important;
     gap: 8px !important;
+    /* Owner 1 Jan 2027 (still saw a background): the bar itself floats
+       bare OVER the scrolling messages — no fill, edge, shadow or fade
+       band, so bubbles pass visibly underneath it like they do under
+       the floating composer. Only the buttons keep their own surfaces.
+       The bar takes no touches (children keep theirs) so scrolling can
+       start anywhere in the top strip. */
+    position: absolute !important; inset: 0 0 auto 0 !important; width: 100% !important;
+    z-index: 40 !important; pointer-events: none !important;
   }
-  html:root .hub-homepage-root .hub-content .cx-chat .cx-head::before {
+  /* In-flow strips that sat below the old in-flow header (pinned bar,
+     connection/chat-error banners) keep clear of the floating bar. */
+  .hub-homepage-root .hub-content .cx-chat :is(.cx-pins, .cx-connection, .cx-chat-error) {
+    margin-top: calc(max(10px, env(safe-area-inset-top)) + 56px) !important;
+  }
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-head::before,
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-head::after {
     content: none !important; background: transparent !important;
   }
+  /* Title pill (owner 1 Jan 2027): bot avatar + name sit together in
+     ONE clean bordered capsule with the same surface as the header
+     buttons (fill + hairline + soft shadow on the pill only). The
+     header BAR itself stays floating/transparent over the messages. */
+  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head .cx-title-pill,
+  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head .cx-title-pill {
+    background: var(--hub-surface, #1c1c1f) !important; background-image: none !important;
+    border: 1px solid var(--hub-line-strong, #2c2c30) !important;
+    border-radius: 999px !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .22) !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  /* Each header button keeps its OWN clean circular surface (fill +
+     hairline + soft shadow on the button itself only). */
   html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle,
   html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle {
     width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important;
@@ -489,7 +522,7 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
   html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-title-pill,
   html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-title-pill {
     height: 44px !important; min-height: 44px !important;
-    padding: 4px 14px 4px 6px !important; gap: 9px !important;
+    padding: 4px 14px 4px 4px !important; gap: 9px !important;
     font-size: 15px !important;
     transition: transform .15s ease, background-color .15s ease;
   }
@@ -497,11 +530,11 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
   .hub-homepage-root .hub-content .cx-chat .cx-head-actions { gap: 6px !important; }
   /* Audit P2: preview-exact hides .cx-head-actions on dark mobile, leaving
      Earn + More (View Profile / Find in Chat / Delete) unreachable. Show the
-     row inside the trial root; the bar stays transparent, only the buttons
-     keep their surfaces (owner header rule above). */
+     row inside the trial root; the bar stays transparent and only the
+     buttons keep their surfaces (owner header rule above). */
   .hub-homepage-root .hub-content .cx-chat .cx-head-actions { display: flex !important; margin-inline-start: auto; }
-  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head-actions .cx-circle,
-  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head-actions .cx-circle {
+  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle,
+  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle {
     background: var(--hub-surface, #1c1c1f) !important; background-image: none !important;
     border: 1px solid var(--hub-line-strong, #2c2c30) !important;
     box-shadow: 0 6px 20px rgba(0, 0, 0, .22) !important;
@@ -631,9 +664,41 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
 
   /* Audit P9: reaction buttons were ~29px wide. The sheet is widened to
      336px (JS clamp matches) and each reaction gets a 39px+ tap width. */
-  html:root .hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu { width: min(336px, calc(100vw - 24px)) !important; }
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu { width: min(300px, calc(100vw - 32px)) !important; padding: 8px 10px !important; border-radius: 20px !important; }
   html:root .hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-reactions button { min-width: 39px !important; height: 44px !important; }
-  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu { background: #262626 !important; }
+  /* Owner correction 1 Jan 2027 (reply to nobg-aimenu.png): making the
+     whole sheet transparent left the items floating unreadably over the
+     chat. The OUTER sheet stays bare — transparent, no border/shadow —
+     while EACH part carries its own clean surface on itself only (same
+     rule as the chat header buttons): the reactions pill and every item
+     group are separate rounded cards with their own fill, hairline
+     border and soft shadow, spaced apart over the bare sheet. Items,
+     reactions and touch sizes unchanged; dim scrim behind stays. */
+  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu,
+  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu {
+    background: transparent !important; background-image: none !important;
+    border: 0 !important; box-shadow: none !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    gap: 10px !important;
+  }
+  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-reactions,
+  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-group,
+  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-reactions,
+  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-group {
+    background: var(--hub-surface-raised, #262626) !important; background-image: none !important;
+    border: 1px solid var(--hub-line-strong, #363636) !important;
+    box-shadow: 0 18px 40px rgb(0 0 0 / .32), 0 4px 12px rgb(0 0 0 / .16) !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    box-sizing: border-box !important;
+  }
+  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-reactions,
+  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-reactions {
+    border-radius: 999px !important; margin: 0 !important; padding: 6px 10px !important;
+  }
+  html.light .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-group,
+  html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-group {
+    border-radius: 22px !important; margin: 0 !important; overflow: hidden !important; width: 100% !important;
+  }
 
   /* Clean entrance animation: messages fade-rise 4px, menus fade-scale
      from .98 — one short motion, no bounce, no layout shift. */
@@ -661,6 +726,397 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
   }
 }
 
+
+/* ---- Settings unification (owner 1 Jan 2027): every settings surface that
+   opens on mobile shares ONE system with the chat page — header BAR bare
+   (transparent, no border/shadow/blur), each header/back button its own
+   clean 44px circular surface, group/card radius 22 with hairline, rows
+   52px+ min-height with 15.5/13 type, inputs 50px radius 16, 16px content
+   inset and one 18px group rhythm. CSS only: no JSX, no behavior change,
+   no setting removed, Christmas button stays removed. Desktop untouched. */
+@media (max-width: 860px) {
+  /* Header bars: bare — no background, border, shadow or blur on the bar. */
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-top,
+  html:root .gx-root .gx-top,
+  html:root .cn-page .cn-head,
+  html:root .ceyo-paywall .paywall-top,
+  html:root .hub-homepage-root .hub-content .bp-head {
+    background: transparent !important; background-image: none !important;
+    border: 0 !important; box-shadow: none !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-top {
+    padding: max(10px, env(safe-area-inset-top)) 12px 6px !important; gap: 8px !important;
+  }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-top-action:empty { width: 44px !important; }
+  /* Connect-apps head scrolls away with the page (like ceyo-top) so its
+     transparent bar never sits over scrolling rows. */
+  html:root .cn-page .cn-head {
+    position: relative !important; top: auto !important;
+    padding: max(10px, env(safe-area-inset-top)) 12px 6px !important;
+  }
+  /* Each header/back button keeps its OWN clean circular surface. */
+  html:not(.light) .agent-hub.ceyo-page.ceyo-settings .ceyo-top .gx-round,
+  html:not(.light) .gx-root .gx-hbtn,
+  html:not(.light) .cn-page .cn-round,
+  html:not(.light) .ceyo-paywall .paywall-close {
+    background: var(--hub-surface-raised, #262626) !important; background-image: none !important;
+    border: 1px solid var(--hub-line-strong, #363636) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .22) !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html.light .agent-hub.ceyo-page.ceyo-settings .ceyo-top .gx-round,
+  html.light .gx-root .gx-hbtn,
+  html.light .cn-page .cn-round,
+  html.light .ceyo-paywall .paywall-close {
+    background: #ffffff !important; background-image: none !important;
+    border: 1px solid rgba(0, 0, 0, .08) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .08) !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-top .gx-round,
+  html:root .gx-root .gx-hbtn,
+  html:root .cn-page .cn-round,
+  html:root .ceyo-paywall .paywall-close {
+    width: 44px !important; height: 44px !important;
+    min-width: 44px !important; min-height: 44px !important;
+    border-radius: 999px !important;
+    transition: transform .15s ease, background-color .15s ease;
+  }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-top .gx-round:active,
+  html:root .gx-root .gx-hbtn:active,
+  html:root .cn-page .cn-round:active,
+  html:root .ceyo-paywall .paywall-close:active { transform: scale(.93) !important; }
+  .hub-homepage-root .hub-content .bp-head .bp-round {
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .22) !important;
+  }
+
+  /* Titles: one size everywhere (main settings keeps its hidden title). */
+  html:root .agent-hub.ceyo-page.ceyo-settings .app-page-title {
+    font-size: 22px !important; font-weight: 700 !important;
+    letter-spacing: -.02em !important; margin: 2px 4px 14px !important;
+  }
+  html:root .gx-root .gx-title { font-size: 22px !important; margin: 2px 0 2px !important; }
+  html:root .cn-page .cn-head h1 { font-size: 20px !important; }
+
+  /* Groups/cards: one radius, one rhythm. Surfaces/borders stay themed. */
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-group { margin: 0 0 18px !important; }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-group > div { border-radius: 22px !important; }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-card,
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-account-card,
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-usage-panel { border-radius: 22px !important; }
+  html:root .gx-root .gx-card { border-radius: 22px !important; }
+  html:root .cn-page .cn-card { border-radius: 22px !important; }
+  html:root .cn-page .cn-scroll { padding-inline: 16px !important; }
+  html:root .agent-hub.ceyo-page.ceyo-settings-main .ceyo-avatar {
+    width: 44px !important; height: 44px !important;
+  }
+
+  /* Section titles: one small muted label style. */
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-group h2 {
+    margin: 0 4px 8px !important; font-size: 13px !important;
+    font-weight: 600 !important; letter-spacing: .01em !important;
+  }
+  html:root .gx-root .gx-section-title {
+    margin: 0 4px 8px !important; font-size: 13px !important;
+    font-weight: 600 !important; color: var(--settings-muted) !important;
+  }
+  html:root .cn-page .cn-sec { margin: 18px 2px 8px !important; }
+  html:root .cn-page .cn-label { margin: 18px 4px 8px !important; }
+
+  /* Rows: 52px+ comfortable targets, one type rhythm (main == sub-pages). */
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-row {
+    min-height: 52px !important; padding: 12px 16px !important; gap: 12px !important;
+  }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-row-label strong {
+    font-size: 15.5px !important; font-weight: 500 !important;
+  }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-row-label small { font-size: 13px !important; }
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-row-value { font-size: 14px !important; }
+  html:root .agent-hub.ceyo-page.ceyo-settings .st-line {
+    min-height: 52px !important; padding: 10px 16px !important;
+  }
+  html:root .agent-hub.ceyo-page.ceyo-settings .st-line-copy strong {
+    font-size: 15.5px !important; font-weight: 500 !important;
+  }
+  html:root .gx-root .gx-row {
+    min-height: 52px !important; padding: 10px 16px !important; gap: 12px !important;
+  }
+  html:root .gx-root .gx-row-label { font-size: 15.5px !important; font-weight: 500 !important; }
+  html:root .gx-root .gx-row-hint { font-size: 13px !important; }
+  html:root .gx-root .gx-tile {
+    width: 36px !important; height: 36px !important; border-radius: 12px !important;
+  }
+  html:root .gx-root .gx-row + .gx-row::before { inset-inline-start: 64px !important; }
+  html:root .cn-page .cn-row {
+    min-height: 56px !important; padding: 10px 16px !important; gap: 12px !important;
+  }
+  html:root .cn-page .cn-featured .cn-row,
+  html:root .cn-page .cn-row-featured { min-height: 72px !important; }
+  html:root .cn-page .cn-perm-row {
+    min-height: 52px !important; padding: 10px 16px !important;
+  }
+
+  /* Inputs: one height and radius. */
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-input {
+    min-height: 50px !important; border-radius: 16px !important;
+  }
+  html:root .gx-root .gx-input {
+    min-height: 50px !important; border-radius: 16px !important; padding: 12px 16px !important;
+  }
+  html:root .cn-page .cn-oauth input {
+    min-height: 50px !important; border-radius: 16px !important;
+  }
+  html:root .cn-page .cn-search {
+    min-height: 48px !important; padding: 10px 16px !important;
+  }
+
+  /* Focus ring across settings scopes (the trial-root rule covers chat only). */
+  .agent-hub.ceyo-page.ceyo-settings :is(button, [role="button"], a, input, textarea, select):focus-visible,
+  .gx-root :is(button, [role="button"], a, input, textarea, select):focus-visible,
+  .cn-page :is(button, [role="button"], a, input, textarea, select):focus-visible,
+  .ceyo-paywall :is(button, [role="button"], a, input, textarea, select):focus-visible {
+    outline: 2px solid var(--hub-accent, #f5b400) !important;
+    outline-offset: 2px;
+  }
+  /* GX layout basics: settings-glass.css ships only in the CeyoSettings
+     chunk, so a cold load of the security pages (change-password /
+     change-email / two-factor / delete-account) rendered with no screen
+     padding and the back button flush to the edge. Guarantee the shell
+     layout here (mobile shell only) so those pages match everywhere. */
+  html:root .gx-root .gx-screen {
+    width: 100% !important; max-width: 520px !important; min-height: 100dvh !important;
+    margin: 0 auto !important; padding: 0 16px !important;
+    display: flex !important; flex-direction: column !important; position: relative !important;
+  }
+  html:root .gx-root .gx-top {
+    display: flex !important; align-items: center !important;
+    justify-content: space-between !important; gap: 10px !important;
+    position: sticky !important; top: 0 !important; z-index: 20 !important;
+    padding: max(10px, env(safe-area-inset-top)) 0 6px !important;
+  }
+  html:root .gx-root .gx-content {
+    display: flex !important; flex-direction: column !important; gap: 16px !important;
+  }
+  /* Beat glass-controls' borderless rule for the back button only. */
+  html:not(.light) body .gx-root .gx-top .gx-hbtn {
+    border: 1px solid var(--hub-line-strong, #363636) !important;
+  }
+  html.light body .gx-root .gx-top .gx-hbtn {
+    border: 1px solid rgba(0, 0, 0, .08) !important;
+  }
+
+}
+
+
+/* ---- Cleanup + documented motion physics (owner 1 Jan 2027, trial only).
+   Visual cleanup from the delivered settings/menu/profile screenshots:
+   password eye toggle was computed position:relative (Tailwind absolute/
+   top/translate lost), sitting below-left of the field on its border;
+   AI-menu reactions overflowed the pill (8 x 39px min-width in a 300px
+   sheet) and clipped at the right edge; bot-profile edit badge covered
+   the mascot's eye. Motion values below follow the official docs reviewed
+   1 Jan 2027: Apple HIG Motion + WWDC23 "Animate with springs" (brief
+   purposeful feedback; bounce 0 is the general-purpose default, caution
+   above ~0.4; avoid motion on frequent interactions), Material 3 motion
+   (standard scheme = minimal/no bounce for utilitarian UI; effects tokens
+   150ms cubic-bezier(.31,.94,.34,1) for opacity/color; emphasized
+   decelerate cubic-bezier(.05,.7,.1,1) entering / accelerate
+   cubic-bezier(.3,0,.8,.15) exiting; short 50-200ms for small utility,
+   medium 250-400ms for larger elements), Microsoft Fluent (ControlFast
+   167ms, ControlNormal 250ms; entrance Fast-Out-Slow-In
+   cubic-bezier(0,0,0,1); larger elements get more time), web.dev/Chrome
+   prefers-reduced-motion + physics-based easing (transform/opacity only;
+   under reduce remove spatial/scale movement but keep color/opacity
+   cues, meaningful motion becomes fade). No production values change:
+   scoped to the trial surfaces below, mobile only. */
+@media (max-width: 860px) {
+  /* Password fields (GX security pages): eye toggle guaranteed inside
+     the field, vertically centered, clear of the typed dots. */
+  html:root .gx-root /* GX token guarantees: settings-glass vars are defined in settings-home.css, which security sub-pages do not load on a cold visit (values mirrored from settings-home.css :root + dark). */
+  .gx-root {
+    --settings-canvas: oklch(.95 .008 240); --settings-surface: oklch(1 0 0 / .48);
+    --settings-glass-edge: oklch(1 0 0 / .8); --settings-reflection: oklch(1 0 0 / .46);
+    --settings-backdrop: linear-gradient(145deg, oklch(.96 .012 220), oklch(.92 .016 300) 48%, oklch(.96 .01 155));
+    --settings-frost: blur(24px) saturate(1.3); --settings-ink: oklch(.19 .003 255);
+    --settings-muted: oklch(.61 .005 255); --settings-line: oklch(.4 .01 255 / .09);
+    --settings-icon-ink: oklch(1 0 0); --settings-gray: oklch(.62 .007 255);
+    --settings-violet: oklch(.56 .23 295); --settings-pink: oklch(.65 .22 350);
+    --settings-green: oklch(.71 .16 148); --settings-blue: oklch(.63 .2 255);
+    --settings-yellow: oklch(.82 .16 87); --settings-red: oklch(.65 .21 28);
+    --settings-shadow: inset 0 1px 0 var(--settings-glass-edge), inset 0 -1px 0 var(--settings-reflection), 0 8px 28px oklch(.25 .005 255 / .055);
+  }
+  html.dark .gx-root, html[data-theme="dark"] .gx-root {
+    --settings-canvas: #1c1c1e; --settings-surface: oklch(0.30 0 0 / .42);
+    --settings-glass-edge: oklch(1 0 0 / .16); --settings-reflection: oklch(1 0 0 / .025);
+    --settings-backdrop: #1c1c1e; --settings-ink: oklch(.97 .003 255);
+    --settings-muted: oklch(.65 .005 255); --settings-line: oklch(1 0 0 / .075);
+  }
+  .gx-pwd-wrap { position: relative !important; }
+  html:root .gx-root .gx-pwd-wrap input { padding-inline-end: 52px !important; }
+  html:root .gx-root .gx-pwd-eye {
+    position: absolute !important;
+    inset-inline-end: 6px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important; translate: none !important;
+    width: 40px !important; height: 40px !important;
+    min-width: 40px !important; min-height: 40px !important;
+    display: grid !important; place-items: center;
+    border: 0 !important; border-radius: 999px !important;
+    background: transparent !important;
+    cursor: pointer; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html:root .gx-root .gx-pwd-eye svg { width: 20px !important; height: 20px !important; flex: none; }
+
+  /* AI-message long-press menu: pill and item card share the sheet's
+     content width exactly (100%, border-box); reactions flex evenly
+     inside the pill with overflow clipped, so nothing spills over the
+     pill edge or the chat behind it. Sheet widened to the JS clamp
+     (336px) so targets stay ~37-44px. Items/touch sizes unchanged. */
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu {
+    width: min(336px, calc(100vw - 24px)) !important;
+    box-sizing: border-box !important;
+  }
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-reactions {
+    display: flex !important; justify-content: space-between !important; align-items: center !important;
+    width: 100% !important; box-sizing: border-box !important; overflow: hidden !important;
+    gap: 0 !important; padding: 6px 8px !important; margin: 0 !important;
+  }
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-reactions button {
+    flex: 1 1 0 !important; min-width: 0 !important; width: auto !important;
+    height: 44px !important; padding: 0 !important;
+  }
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-sheet.cx-press-menu .cx-sheet-group {
+    width: 100% !important; box-sizing: border-box !important; margin: 0 !important;
+  }
+
+  /* Bot profile: edit badge clear of the mascot's face (was covering
+     its right eye). Badge center moves out past the avatar corner. */
+  .hub-homepage-root .hub-content .bp-avatar-edit {
+    inset-inline-end: -12px !important; bottom: -6px !important;
+  }
+
+  /* Native scroll only (Fluent/Material: motion follows the gesture):
+     containers keep platform inertia, containment stops page chaining.
+     No fake smooth scrolling is added anywhere. */
+  .hub-homepage-root .hub-content .bp-tabs { overscroll-behavior: contain; scroll-behavior: auto; }
+  .hub-homepage-root .hub-content .cx-chat .cx-scroll { scroll-behavior: auto; }
+
+  /* --- Motion physics tokens (documented values above) --- */
+  /* Press feedback: settle on release with emphasized-decelerate 160ms;
+     color/opacity/shadow use the 150ms Material effects curve. */
+  .hub-homepage-root .hub-home-header .hub-icon-button,
+  .hub-homepage-root .hub-user-avatar,
+  .hub-homepage-root .hub-home-bottom .hub-subscription-star,
+  .hub-homepage-root .hub-home-bottom .hub-apps-btn,
+  .hub-homepage-root .hub-search-trigger,
+  .hub-homepage-root .hub-primary-button,
+  .hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle,
+  .hub-homepage-root .hub-content .cx-chat .cx-title-pill,
+  .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-circle,
+  .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-send,
+  .hub-homepage-root .hub-row-menu button,
+  .hub-homepage-root .hub-apps-menu button,
+  .hub-homepage-root .gx-create .gx-round,
+  .hub-homepage-root .gx-create .gx-shapes button,
+  .hub-homepage-root .gx-create .gx-colors button,
+  .hub-homepage-root .gx-create .gx-create-cta,
+  .hub-homepage-root .hub-list-row-main,
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-top .gx-round,
+  html:root .gx-root .gx-hbtn,
+  html:root .cn-page .cn-round,
+  html:root .ceyo-paywall .paywall-close,
+  html:root .gx-root .gx-pwd-eye {
+    transition: transform 160ms cubic-bezier(.05,.7,.1,1), background-color 150ms cubic-bezier(.31,.94,.34,1), opacity 150ms cubic-bezier(.31,.94,.34,1), border-color 150ms cubic-bezier(.31,.94,.34,1), box-shadow 150ms cubic-bezier(.31,.94,.34,1), color 150ms cubic-bezier(.31,.94,.34,1) !important;
+  }
+  /* Press-in is immediate: emphasized-accelerate 90ms while held.
+     Scale amounts are the owner-approved ones, unchanged. */
+  .hub-homepage-root .hub-home-header .hub-icon-button:active,
+  .hub-homepage-root .hub-user-avatar:active,
+  .hub-homepage-root .hub-home-bottom .hub-subscription-star:active,
+  .hub-homepage-root .hub-home-bottom .hub-apps-btn:active,
+  .hub-homepage-root .hub-search-trigger:active,
+  .hub-homepage-root .hub-primary-button:active,
+  .hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle:active,
+  .hub-homepage-root .hub-content .cx-chat .cx-title-pill:active,
+  .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-circle:active,
+  .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-send:active,
+  .hub-homepage-root .hub-row-menu button:active,
+  .hub-homepage-root .gx-create .gx-round:active,
+  .hub-homepage-root .gx-create .gx-shapes button:active,
+  .hub-homepage-root .gx-create .gx-colors button:active,
+  .hub-homepage-root .gx-create .gx-create-cta:active,
+  .hub-homepage-root .hub-list-row-main:active,
+  html:root .agent-hub.ceyo-page.ceyo-settings .ceyo-top .gx-round:active,
+  html:root .gx-root .gx-hbtn:active,
+  html:root .cn-page .cn-round:active,
+  html:root .ceyo-paywall .paywall-close:active,
+  html:root .gx-root .gx-pwd-eye:active {
+    transition-duration: 90ms !important;
+    transition-timing-function: cubic-bezier(.3,0,.8,.15) !important;
+  }
+
+  /* Entrances: frequent message arrivals stay brief (167ms Fluent
+     fast-out-slow-in, no travel beyond the existing 6px); larger
+     popovers/sheets get the 250ms normal scale with emphasized
+     decelerate and NO bounce (functional surfaces, Apple bounce-0
+     default / Material standard scheme). */
+  @keyframes trial-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .hub-homepage-root .hub-content .cx-chat .cx-row-wrap[data-enter="true"] {
+    animation: trial-in 167ms cubic-bezier(0,0,0,1) both !important;
+  }
+  .hub-homepage-root .hub-content .cx-chat .cx-pop,
+  .hub-homepage-root .hub-content .cx-chat .cx-plus-pop,
+  .hub-homepage-root .hub-content .cx-chat .chat-file-menu,
+  .hub-homepage-root .hub-content .cx-chat .cx-pins-list,
+  .hub-homepage-root .hub-content .cx-chat .cx-sheet,
+  .hub-homepage-root .hub-content .cx-chat .cx-emoji-picker,
+  .hub-homepage-root .hub-content .cx-chat .cx-edit-dialog,
+  .hub-homepage-root .hub-content .cx-chat .cx-mentions,
+  .hub-homepage-root .hub-content .cx-chat .cx-pins-bar {
+    animation: trial-pop 250ms cubic-bezier(.05,.7,.1,1) both !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Spatial/scale movement out; meaningful entrances become a short
+     fade and buttons keep color/opacity feedback (web.dev reduced
+     motion; Apple: replace meaningful motion with dissolve/fade,
+     stop decorative motion). The final global block below still
+     kills any remaining animation/transition not covered here. */
+  .hub-homepage-root .hub-content .cx-chat .cx-row-wrap[data-enter="true"],
+  .hub-homepage-root .hub-content .cx-chat .cx-pop,
+  .hub-homepage-root .hub-content .cx-chat .cx-plus-pop,
+  .hub-homepage-root .hub-content .cx-chat .chat-file-menu,
+  .hub-homepage-root .hub-content .cx-chat .cx-pins-list,
+  .hub-homepage-root .hub-content .cx-chat .cx-sheet,
+  .hub-homepage-root .hub-content .cx-chat .cx-emoji-picker,
+  .hub-homepage-root .hub-content .cx-chat .cx-edit-dialog,
+  .hub-homepage-root .hub-content .cx-chat .cx-mentions,
+  .hub-homepage-root .hub-content .cx-chat .cx-pins-bar {
+    animation: trial-fade 120ms ease-out both !important;
+  }
+  .hub-homepage-root :is(button, [role="button"], a, input, textarea, select) {
+    transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Trial discount placeholder card: visual only, no percentage/terms/prices. */
+  .hub-discount { display: flex; align-items: center; gap: 12px; width: 100%; margin: 14px 0 2px; padding: 14px 16px; border: 0; border-radius: 22px; background: linear-gradient(135deg, #7c3aed, #db2777); color: #fff; text-align: start; cursor: pointer; box-shadow: 0 10px 24px rgba(124, 58, 237, .35); transition: transform 160ms cubic-bezier(.05, .7, .1, 1), opacity 150ms ease; }
+  .hub-discount:active { transform: scale(.98); }
+  .hub-discount-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 14px; background: rgba(255, 255, 255, .18); }
+  .hub-discount-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+  .hub-discount-text strong { font-size: 17px; font-weight: 700; line-height: 1.25; }
+  .hub-discount-text small { font-size: 12.5px; opacity: .85; }
+  .hub-discount-arrow { flex: none; opacity: .8; }
+  [dir="rtl"] .hub-discount-arrow { transform: scaleX(-1); }
+}
+
 /* Focus + reduced motion, everywhere in the trial root. */
 .hub-homepage-root :is(button, [role="button"], a, input, textarea, select):focus-visible {
   outline: 2px solid var(--hub-accent, #f5b400) !important;
@@ -670,5 +1126,69 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
   .hub-homepage-root *, .hub-homepage-root *::before, .hub-homepage-root *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ---- Chat-page physics pass (owner 1 Jan 2027): inside the chat the
+   press physics must match the documented motion rules everywhere, not
+   only on the header/composer buttons already listed above. The global
+   page-transitions sheet gives EVERY button a spring press
+   (cubic-bezier(.34,1.4,.64,1) — overshoot/bounce, Apple bounce-0
+   default; Material standard scheme = no bounce for functional UI).
+   Buttons inside the chat that the trial list above does not name
+   (reactions, retry, pins, attach chips, sheet items...) were still
+   bouncing. One rule for every pressable in the chat: emphasized
+   decelerate 160ms on release, effects curve 150ms for color/opacity,
+   immediate emphasized-accelerate 90ms press-in, scale .96, NO
+   overshoot anywhere. Existing stronger header/composer rules keep
+   their own values (higher specificity). Native scroll only: the
+   scroller keeps platform inertia, scroll-behavior stays auto and
+   overscroll stays contained; streaming follow sets scrollTop per
+   frame in HubChat (instant, gesture-faithful), unchanged. The
+   streaming caret becomes a thin bar attached to the last character
+   (was a 7px dot that wrapped onto its own line). */
+@media (max-width: 860px) {
+  .hub-homepage-root .hub-content .cx-chat :is(button, [role="button"]) {
+    transition: transform 160ms cubic-bezier(.05,.7,.1,1), background-color 150ms cubic-bezier(.31,.94,.34,1), opacity 150ms cubic-bezier(.31,.94,.34,1), border-color 150ms cubic-bezier(.31,.94,.34,1), box-shadow 150ms cubic-bezier(.31,.94,.34,1), color 150ms cubic-bezier(.31,.94,.34,1) !important;
+  }
+  .hub-homepage-root .hub-content .cx-chat :is(button, [role="button"]):active:not(:disabled) {
+    transform: scale(.96);
+    transition-duration: 90ms !important;
+    transition-timing-function: cubic-bezier(.3,0,.8,.15) !important;
+  }
+  .hub-homepage-root .hub-content .cx-chat .cx-scroll {
+    scroll-behavior: auto !important; overscroll-behavior-y: contain;
+  }
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-stream-caret {
+    display: inline-block !important; width: 2px !important; height: 1em !important;
+    margin-inline-start: 3px !important; border-radius: 1px !important;
+    vertical-align: -0.14em !important;
+    animation: cx-caret 1.1s ease-in-out infinite !important;
+  }
+}
+/* Reduced motion in chat: spatial/scale movement out, but color/opacity
+   feedback and a short fade entrance stay (web.dev / Apple dissolve);
+   the caret sits still instead of blinking. */
+@media (prefers-reduced-motion: reduce) {
+  /* Specificity matches the head/composer motion rules above it, which
+     also carry !important transform transitions — without this the
+     header circles and title pill kept scaling under reduced motion. */
+  .hub-homepage-root .hub-content .cx-chat :is(button, [role="button"]),
+  .hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle,
+  .hub-homepage-root .hub-content .cx-chat .cx-title-pill,
+  .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-circle,
+  .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-send {
+    transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
+  }
+  .hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle:active,
+  .hub-homepage-root .hub-content .cx-chat .cx-title-pill:active,
+  .hub-homepage-root .hub-content .cx-chat :is(button, [role="button"]):active:not(:disabled) {
+    transform: none !important;
+  }
+  .hub-homepage-root .hub-content .cx-chat .cx-row-wrap[data-enter="true"] {
+    animation: trial-fade 120ms ease-out both !important;
+  }
+  html:root .hub-homepage-root .hub-content .cx-chat .cx-stream-caret {
+    animation: none !important; opacity: .7 !important;
   }
 }

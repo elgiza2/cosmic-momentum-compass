@@ -11,6 +11,7 @@ import { capturePhonePrompt, phoneBotIdentity } from "@/lib/native/assistantBrid
 import { captureVoiceCallIntent } from "@/lib/calls/voiceIntent";
 import {
   ChevronDown,
+  BadgePercent,
   ChevronRight,
   EyeOff,
   Pin,
@@ -462,6 +463,9 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   const isUnread = (key: string, at?: string) => local.unread.includes(key) || (!!at && !!local.seen[key] && at > local.seen[key]);
   const pressProps = (kind: "bot" | "group", id: string) => ({
     onPointerDown: (e: React.PointerEvent) => {
+      // Intent warm-up: finger-down starts the chat chunk download before
+      // the tap completes, so opening a chat paints sooner on slow links.
+      void loadHubChat().catch(() => {});
       pressed.current = false;
       const x = e.clientX, y = e.clientY;
       pressTimer.current = window.setTimeout(() => { pressed.current = true; setRowMenu({ kind, id, x, y }); }, 450);
@@ -596,6 +600,13 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
             <strong>{isUnread(itemKey("bot", primary.id), latestFor(primary.id)?.createdAt) && <span className="hub-unread-dot" />}{primary.name}</strong>
           </button>
         ) : !ws.ready ? <div className="hub-primary-skeleton" aria-hidden /> : null}
+
+        {/* Trial discount placeholder (owner 1 Jan 2027): visual offer card only — no percentage, terms or price change until the owner specifies them. */}
+        <button type="button" className="hub-discount" onClick={() => { if (demo) toast(ar ? "تفاصيل العرض بتتظبط دلوقتي" : "Offer details are being set up"); else navSettings("/settings/plans"); }} aria-label={ar ? "عرض تخفيض كبير" : "Big discount offer"}>
+          <span className="hub-discount-icon"><BadgePercent size={26} /></span>
+          <span className="hub-discount-text"><strong>{ar ? "عرض تخفيض كبير" : "Big discount offer"}</strong><small>{ar ? "تفاصيل العرض قريبًا" : "Offer details coming soon"}</small></span>
+          <ChevronRight size={18} className="hub-discount-arrow" />
+        </button>
 
         {ws.error && <div className="hub-workspace-error"><p>{ar ? "البوتات مش متاحة دلوقتي. المحادثة الأساسية لسه شغالة." : "Your bots are unavailable right now. Quick Chat still works."}</p><button type="button" onClick={() => void loadWorkspace(true)}>{ar ? "حاول تاني" : "Try again"}</button></div>}
 
