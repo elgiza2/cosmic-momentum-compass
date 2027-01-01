@@ -1192,3 +1192,48 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
     animation: none !important; opacity: .7 !important;
   }
 }
+
+/* Liquid Glass lite chat (owner-approved trial ?lg=lite 1 Jan 2027,
+   published to production chat only): real WebGL glass lives on the back
+   button, bot-name pill, gift, input shell and the voice/send morph
+   button (HubChat.tsx GlassButton/GlassCard). Pure black page in dark
+   mode, neutral bubbles, colour only on the buttons. Light mode and
+   every other screen keep production colours. */
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat {
+  background: #000 !important;
+}
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-bubble-agent {
+  background: rgba(255,255,255,.07) !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+}
+html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat .cx-bubble-user {
+  background: rgba(255,255,255,.16) !important;
+  border: 1px solid rgba(255,255,255,.16) !important;
+  color: #fff !important;
+}
+.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare {
+  width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important;
+  border: 1px solid rgba(255,255,255,.16) !important;
+  background: rgba(255,255,255,.08) !important;
+  color: #fff !important;
+}
+html.light .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite .cx-plus-bare {
+  border-color: rgba(0,0,0,.14) !important;
+  background: rgba(0,0,0,.05) !important;
+  color: inherit !important;
+}
+.hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite textarea {
+  width: 100% !important;
+}
+.hub-homepage-root .hub-content .cx-chat .cx-head { gap: 6px !important; }
+@media (prefers-reduced-motion: reduce) {
+  .hub-homepage-root .hub-content .cx-chat .cx-composer.cx-composer-lite * { transition: none !important; }
+}

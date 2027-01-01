@@ -36,6 +36,7 @@
     "eslint.config.js"
   ],
   "exclude": [
+    "src/components/liquid-glass",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/test",
