@@ -311,7 +311,7 @@ describe("qr_code and current_time", () => {
   it("current_time returns the time in the requested zone", async () => {
     const out = JSON.parse(await byName("current_time").run({ timezone: "Africa/Cairo" }));
     expect(out.timezone).toBe("Africa/Cairo");
-    expect(out.now).toContain("2026");
+    expect(out.now).toContain(out.iso_utc.slice(0, 4));
     expect(out.iso_utc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   });
   it("current_time defaults to UTC and rejects a bad zone", async () => {

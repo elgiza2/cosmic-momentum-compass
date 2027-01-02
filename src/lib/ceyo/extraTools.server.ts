@@ -11,7 +11,9 @@ import { httpEgressReason } from "./egressPolicy";
 const str = { type: "string" };
 const clip = (s: string, n = 15000) => (s.length > n ? `${s.slice(0, n)}\n…[truncated]` : s);
 async function getJson(url: string) {
-  const r = await fetch(url, { headers: { "User-Agent": "CeyoAgent/1.0", Accept: "application/json" } });
+  // Bounded like catalogTools.getText: a silent host must not keep the
+  // request (or a background job slot) alive until the outer tool cap.
+  const r = await fetch(url, { headers: { "User-Agent": "CeyoAgent/1.0", Accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Error(`Request failed (${r.status})`);
   return r.json();
 }

@@ -56,7 +56,7 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
     {/* computer.ceyo.si is the dedicated Agent Computer / pairing surface;
         /computer serves the same page on every host. */}
     <Route path="/" element={isComputerHost() ? <ComputerPage /> : guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
-    <Route path="/computer" element={<ComputerPage />} /><Route path="/bots" element={home} /><Route path="/bots" element={home} />
+    <Route path="/computer" element={<ComputerPage />} /><Route path="/bots" element={home} />
     <Route path="/index" element={guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
     <Route path="/g/:username" element={guard(<OnboardingGate><AgentHubPage /></OnboardingGate>, "/auth?mode=signup")} />
     <Route path="/welcome" element={<WelcomeGate />} />
@@ -80,6 +80,7 @@ export const AppRoutes = (_props: { currentUserId: string | null }) => (
       <Route path="/settings/delete-account" element={guard(<DeleteAccountPage />)} />
     </Route>
 
+    <Route path="/integrations" element={<Navigate to="/settings/apps" replace />} />
     <Route path="/settings/apps" element={guard(<CeyoAppsSettings />)} />
     <Route path="/settings/apps/category/:slug" element={guard(<CeyoAppsSettings />)} />
     <Route path="/settings/apps/:appId" element={guard(<CeyoAppsSettings />)} />

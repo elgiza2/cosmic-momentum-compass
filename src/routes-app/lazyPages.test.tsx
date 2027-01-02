@@ -11,7 +11,7 @@ const NAMES = [
   "AuthPage", "OAuthCallbackPage",
   "OAuthAuthorizePage", "ResetPasswordPage", "ChangeEmailPage", "ChangePasswordPage",
   "TwoFactorPage", "MfaChallengePage", "DeleteAccountPage", "AcceptInvitePage",
-  "LegalDocPage", "CompanyPage", "DocsPage", "AgentHubPage", "LibraryPage", "FilePreviewPage", "WhatsAppLinkPage",
+  "LegalDocPage", "CompanyPage", "DocsPage", "AgentHubPage", "LibraryPage", "FilePreviewPage", "WhatsAppLinkPage", "InvitePage",
 ] as const;
 
 // Resolve a React.lazy component through its internal initializer without
