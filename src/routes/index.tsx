@@ -63,7 +63,7 @@ export const Route = createFileRoute("/")({
     ],
     links: [
       { rel: "canonical", href: "https://ceyo.si/" },
-      { rel: "alternate", hrefLang: "en", href: "https://ceyo.si/en" },
+      { rel: "alternate", hrefLang: "en", href: "https://ceyo.si/" },
       { rel: "alternate", hrefLang: "ar", href: "https://ceyo.si/ar" },
       { rel: "alternate", hrefLang: "x-default", href: "https://ceyo.si/" },
     ],
