@@ -65,9 +65,11 @@ describe("sitemap.xml", () => {
   // Dec 31, 2026: +200 SEO topic URLs (20 slugs x 10 languages) = 895.
   // Jan 2, 2027: +7 compare tools (30 -> 37: Lindy, Relevance AI, Genspark,
   // Salesforce Agentforce, NotebookLM, LangGraph, Microsoft Copilot Studio) = 902.
-  it("reproduces the synced live sitemap minus /en plus SEO topics and compare batch 2 (902 URLs, 600 guides)", () => {
+  // Jan 2, 2027 round 2: +6 compare tools (37 -> 43: Gumloop, Botpress,
+  // Voiceflow, MindStudio, Dust, Intercom Fin) = 908.
+  it("reproduces the synced live sitemap minus /en plus SEO topics and compare batch 2 + batch 3 (908 URLs, 600 guides)", () => {
     expect(guidePages).toHaveLength(600);
-    expect(locs).toHaveLength(902);
+    expect(locs).toHaveLength(908);
     const perDay = new Map<string, number>();
     for (const g of guidePages) perDay.set(g.date, (perDay.get(g.date) ?? 0) + 1);
     expect([...perDay.entries()].sort()).toEqual([

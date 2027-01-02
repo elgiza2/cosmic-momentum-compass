@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CEYO_FEATURES, FEATURE_LABELS, TOOLS, toolBySlug } from "./tools";
 
 describe("compare tools data", () => {
-  it("has 37 tools", () => {
-    expect(TOOLS).toHaveLength(37);
+  it("has 43 tools", () => {
+    expect(TOOLS).toHaveLength(43);
   });
   it("has unique slugs", () => {
     expect(new Set(TOOLS.map((t) => t.slug)).size).toBe(TOOLS.length);
