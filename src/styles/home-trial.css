@@ -226,7 +226,7 @@ html.light .agent-hub.hub-homepage-root .hub-row-preview {
   /* Hero: same starlight look, less dead air above the bots so more of
      the list is on screen without scrolling. */
   .hub-homepage-root .hub-primary-button {
-    margin: 8px 0 18px !important; padding: 6px 16px 10px !important;
+    margin: clamp(56px,14dvh,132px) 0 18px !important; padding: 6px 16px 10px !important;
     touch-action: manipulation;
   }
   .hub-homepage-root .hub-primary-character { margin-bottom: 9px; }
@@ -1309,11 +1309,11 @@ html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat :is(.cx-pins
    dark values by default, light face under html.light. */
 .hub-homepage-root .hub-content .cx-chat {
   --lg-fb-ink: #fff;
-  --lg-fb-border: rgba(255,255,255,.34);
-  --lg-fb-btn-bg: rgba(255,255,255,.10);
-  --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 1px rgba(255,255,255,.10), 0 10px 26px rgba(0,0,0,.38);
-  --lg-fb-card-bg: rgba(24,28,38,.52);
-  --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 1px rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.36);
+  --lg-fb-border: rgba(255,255,255,.26);
+  --lg-fb-btn-bg: rgba(255,255,255,.06);
+  --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
+  --lg-fb-card-bg: rgba(255,255,255,.07);
+  --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
 }
 html.light .hub-homepage-root .hub-content .cx-chat {
   --lg-fb-ink: #1c1c1e;
@@ -1352,11 +1352,11 @@ html.light .hub-homepage-root .hub-content .cx-chat {
    bottom bar was already absolute/floating in production. */
 .hub-homepage-root .hub-home {
   --lg-fb-ink: #fff;
-  --lg-fb-border: rgba(255,255,255,.34);
-  --lg-fb-btn-bg: rgba(255,255,255,.10);
-  --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 1px rgba(255,255,255,.10), 0 10px 26px rgba(0,0,0,.38);
-  --lg-fb-card-bg: rgba(24,28,38,.52);
-  --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 1px rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.36);
+  --lg-fb-border: rgba(255,255,255,.26);
+  --lg-fb-btn-bg: rgba(255,255,255,.06);
+  --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
+  --lg-fb-card-bg: rgba(255,255,255,.07);
+  --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
 }
 html.light .hub-homepage-root .hub-home {
   --lg-fb-ink: #1c1c1e;
@@ -1382,3 +1382,5 @@ html.light .hub-homepage-root .hub-home {
     padding-bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 66px);
   }
 }
+/* Exact-fit glass canvas (2 Jan 2027): engine canvas clipped to its host box so no edge overshoots the button. */
+.cx-chat [data-glass-host]>canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;border-radius:inherit!important;pointer-events:none!important}

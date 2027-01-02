@@ -149,6 +149,14 @@ ${META_SECONDARY_DATASET_ID ? `fbq('init', '${META_SECONDARY_DATASET_ID}');` : "
 fbq('init', '1474535754148962');
 fbq('track', 'PageView');`;
 
+// GA4 (new property G-0GGDK28X15) — single GA path: direct gtag.js loaded
+// consent-gated in the same loader as GTM/Meta/Clarity. The published old
+// GTM container GTM-NBZ77LRT was fetched and checked 2 Jan 2027: it carries
+// no GA measurement ID, so it fires no GA4 page_view and adding this config
+// cannot double-count. Old GTM + old Meta Pixel stay untouched (package
+// option b); the new Meta pixel does not exist yet and is not replaced here.
+const GA4_SCRIPT = `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}var ga4s=document.createElement("script");ga4s.async=true;ga4s.src="https://www.googletagmanager.com/gtag/js?id=G-0GGDK28X15";document.head.appendChild(ga4s);gtag("js",new Date());gtag("config","G-0GGDK28X15");`;
+
 const CLARITY_SCRIPT = `(function(c,l,a,r,i,t,y){
     c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
     t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
@@ -174,6 +182,7 @@ const CONSENT_GATED_TRACKING_SCRIPT = `(function(){
     var inject=function(code){var s=document.createElement("script");s.textContent=code;document.head.appendChild(s);};
     inject(${JSON.stringify(GTM_SCRIPT)});
     inject(${JSON.stringify(META_PIXEL_SCRIPT)});
+    inject(${JSON.stringify(GA4_SCRIPT)});
     inject(${JSON.stringify(CLARITY_SCRIPT)});
   };
   load();

@@ -24,6 +24,7 @@ export type HubLocalState = {
   pinned: string[];
   unread: string[];
   seen: Record<string, string>;
+  muted?: string[];
 };
 
 export const EMPTY_HUB_LOCAL: HubLocalState = {
@@ -34,6 +35,7 @@ export const EMPTY_HUB_LOCAL: HubLocalState = {
   pinned: [],
   unread: [],
   seen: {},
+  muted: [],
 };
 
 export const DEFAULT_VOICE: VoiceSettings = { voice: "Not set", speed: 1, language: "Auto" };
@@ -63,6 +65,7 @@ export function loadHubLocal(userId: string): HubLocalState {
       pinned: Array.isArray(value.pinned) ? value.pinned.filter((id): id is string => typeof id === "string") : [],
       unread: Array.isArray(value.unread) ? value.unread.filter((id): id is string => typeof id === "string") : [],
       seen: value.seen && typeof value.seen === "object" ? value.seen : {},
+      muted: Array.isArray(value.muted) ? value.muted.filter((id): id is string => typeof id === "string") : [],
     };
   } catch {
     return EMPTY_HUB_LOCAL;

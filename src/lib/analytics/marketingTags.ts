@@ -17,6 +17,7 @@ function load(){if(loaded||navigator.doNotTrack==="1")return;loaded=true;
 if(window.fbq||(window.dataLayer||[]).some(function(e){return e&&e.event==="gtm.js"}))return;
 window.dataLayer=window.dataLayer||[];window.dataLayer.push({"gtm.start":Date.now(),event:"gtm.js"});
 var g=document.createElement("script");g.async=true;g.src="https://www.googletagmanager.com/gtm.js?id=GTM-NBZ77LRT";document.head.appendChild(g);
+window.gtag=window.gtag||function(){(window.dataLayer=window.dataLayer||[]).push(arguments)};var ga=document.createElement("script");ga.async=true;ga.src="https://www.googletagmanager.com/gtag/js?id=G-0GGDK28X15";document.head.appendChild(ga);window.gtag("js",new Date());window.gtag("config","G-0GGDK28X15");
 window.dataLayer.push({event:"ceyo_page_view",path:location.pathname});
 !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
 fbq("init","1474535754148962");fbq("track","PageView");
@@ -38,6 +39,6 @@ document.getElementById("ceyo-cookie-reject").onclick=function(){decide(false)};
 
 /** Insert the marketing tags before </body> (no-op if already present). */
 export function withMarketingTags(html: string): string {
-  if (html.includes("ceyo-cookie-banner") || html.includes("GTM-NBZ77LRT")) return html;
+  if (html.includes("ceyo-cookie-banner") || html.includes("GTM-NBZ77LRT") || html.includes("G-0GGDK28X15")) return html;
   return html.includes("</body>") ? html.replace("</body>", `${marketingTagsScript()}</body>`) : html + marketingTagsScript();
 }
