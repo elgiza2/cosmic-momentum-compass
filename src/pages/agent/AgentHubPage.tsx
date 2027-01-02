@@ -12,7 +12,6 @@ import { capturePhonePrompt, phoneBotIdentity } from "@/lib/native/assistantBrid
 import { captureVoiceCallIntent } from "@/lib/calls/voiceIntent";
 import {
   ChevronDown,
-  BadgePercent,
   ChevronRight,
   EyeOff,
   Pin,
@@ -27,6 +26,10 @@ import {
   Monitor,
   Library,
   Pencil,
+  Archive,
+  Bell,
+  BellOff,
+  MailOpen,
   Settings,
   X,
 } from "lucide-react";
@@ -484,7 +487,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   orderedAgents.forEach((agent) => { if (!agent.isDefault) categories.add(categoryFor("bot", agent.id)); });
   local.groups.forEach((group) => categories.add(categoryFor("group", group.id, group)));
 
-  const isUnread = (key: string, at?: string) => local.unread.includes(key) || (!!at && !!local.seen[key] && at > local.seen[key]);
+  const isUnread = (key: string, at?: string) => !(local.muted?.includes(key)) && (local.unread.includes(key) || (!!at && !!local.seen[key] && at > local.seen[key]));
   const pressProps = (kind: "bot" | "group", id: string) => ({
     onPointerDown: (e: React.PointerEvent) => {
       // Intent warm-up: finger-down starts the chat chunk download before
@@ -598,7 +601,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       <div className="hub-list-row" key={key} data-active={chatTarget?.kind === "group" && chatTarget.id === group.id}>
         <button type="button" className="hub-list-row-main" {...pressProps("group", group.id)} data-unread={isUnread(key, latest?.updatedAt || latest?.createdAt)} onClick={() => openChat("group", group.id)} aria-label={`${ar ? "افتح" : "Open"} ${group.name}`}>
           <GroupRowAvatar label={group.name} portraits={members.map((member) => <BotAvatar key={member.id} agent={member} size={22} />)} />
-          <span className="hub-row-copy"><span className="hub-row-title"><strong>{local.pinned.includes(key) && <Pin size={12} className="hub-pin" />}{group.name}</strong><time>{relativeTime(latest?.createdAt || latest?.updatedAt, lang)}</time></span><span className="hub-row-preview">{latest?.title || members.map((member) => member.name).join(" · ")}</span></span>
+          <span className="hub-row-copy"><span className="hub-row-title"><strong>{local.pinned.includes(key) && <Pin size={12} className="hub-pin" />}{group.name}</strong><time>{relativeTime(latest?.createdAt || latest?.updatedAt, lang)}</time></span><span className="hub-row-preview">{members.length ? members.map((member) => member.name).join(" · ") : latest?.title || ""}</span></span>
         </button>
         {hidden && <HubIconButton label={ar ? "إظهار" : "Unhide"} onClick={() => toggleHidden(key, false)}><EyeOff size={16} /></HubIconButton>}
       </div>
@@ -624,13 +627,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
             <strong>{isUnread(itemKey("bot", primary.id), latestFor(primary.id)?.createdAt) && <span className="hub-unread-dot" />}{primary.name}</strong>
           </button>
         ) : !ws.ready ? <div className="hub-primary-skeleton" aria-hidden /> : null}
-
-        {/* Trial discount placeholder (owner 1 Jan 2027): visual offer card only — no percentage, terms or price change until the owner specifies them. */}
-        <button type="button" className="hub-discount" onClick={() => { if (demo) toast(ar ? "تفاصيل العرض بتتظبط دلوقتي" : "Offer details are being set up"); else navSettings("/settings/plans"); }} aria-label={ar ? "عرض تخفيض كبير" : "Big discount offer"}>
-          <span className="hub-discount-icon"><BadgePercent size={26} /></span>
-          <span className="hub-discount-text"><strong>{ar ? "عرض تخفيض كبير" : "Big discount offer"}</strong><small>{ar ? "تفاصيل العرض قريبًا" : "Offer details coming soon"}</small></span>
-          <ChevronRight size={18} className="hub-discount-arrow" />
-        </button>
+        {/* Discount placeholder removed (2 Jan 2027): no real offer backs the coming-soon copy Hamza flagged on the live homepage. */}
 
         {ws.error && <div className="hub-workspace-error"><p>{ar ? "البوتات مش متاحة دلوقتي. المحادثة الأساسية لسه شغالة." : "Your bots are unavailable right now. Quick Chat still works."}</p><button type="button" onClick={() => void loadWorkspace(true)}>{ar ? "حاول تاني" : "Try again"}</button></div>}
 
@@ -731,10 +728,14 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
           <div className="hub-menu hub-row-menu" role="menu" style={{ top: Math.max(12, top) }}>
             <>
               <div className="hub-row-menu-head">{rowName}</div>
+              <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, unread: c.unread.filter((k) => k !== key), seen: { ...c.seen, [key]: new Date().toISOString() } })); close(); }}><MailOpen size={20} />Mark as Read</button>
               <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, pinned: c.pinned.includes(key) ? c.pinned.filter((k) => k !== key) : [...c.pinned, key] })); close(); }}><Pin size={20} />{local.pinned.includes(key) ? "Unpin" : "Pin"}</button>
+              <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, muted: (c.muted ?? []).includes(key) ? (c.muted ?? []).filter((k) => k !== key) : [...(c.muted ?? []), key] })); close(); }}>{(local.muted ?? []).includes(key) ? <Bell size={20} /> : <BellOff size={20} />}{(local.muted ?? []).includes(key) ? "Unmute" : "Mute"}</button>
+              <div className="hub-row-menu-sep" />
+              <button type="button" role="menuitem" onClick={() => { toggleHidden(key, true); close(); }}><Archive size={20} />Archive chat</button>
+              <div className="hub-row-menu-sep" />
               <button type="button" role="menuitem" onClick={() => void renameRow()}><Pencil size={20} />Rename</button>
-              <button type="button" role="menuitem" onClick={() => { toggleHidden(key, true); close(); }}><EyeOff size={20} />Hide</button>
-              {!demo && !(agent?.isDefault) && <><div className="hub-row-menu-sep" /><button type="button" role="menuitem" data-danger="true" onClick={() => { close(); if (group) void deleteGroup(group); else if (agent) void deleteBot(agent); }}><Trash2 size={20} />Delete</button></>}
+              {!demo && !(agent?.isDefault) && <><button type="button" role="menuitem" data-danger="true" onClick={() => { close(); if (group) void deleteGroup(group); else if (agent) void deleteBot(agent); }}><Trash2 size={20} />Delete</button></>}
             </>
           </div>
         );

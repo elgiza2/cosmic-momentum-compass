@@ -78,8 +78,8 @@ import { GlassButton, GlassCard } from "@/components/liquid-glass";
 const LG_FB_COMMON = {
   color: "var(--lg-fb-ink)",
   border: "1px solid var(--lg-fb-border)",
-  backdropFilter: "blur(16px) saturate(1.45)",
-  WebkitBackdropFilter: "blur(16px) saturate(1.45)",
+  backdropFilter: "blur(10px) saturate(1.25)",
+  WebkitBackdropFilter: "blur(10px) saturate(1.25)",
   transition: "background-color .35s ease-out, border-color .35s ease-out, box-shadow .35s ease-out",
 };
 const LG_FB_BTN = { ...LG_FB_COMMON, backgroundColor: "var(--lg-fb-btn-bg)", boxShadow: "var(--lg-fb-btn-shadow)" };
@@ -1135,9 +1135,9 @@ export function HubChat({
     <section ref={sectionRef} className="cx-chat" data-has-pins={pinnedBubbles.length > 0 || undefined} aria-label={`${title} conversation`}>
       <div className="cx-head" aria-label={ar ? "إجراءات المحادثة" : "Conversation actions"}>
         <GlassButton className="theme-fixed" aria-label={ar ? "رجوع" : "Back"} style={LG_CIRCLE} onClick={onBack}><ArrowLeft size={22} strokeWidth={2.1} aria-hidden="true" style={{ transform: ar ? "scaleX(-1)" : undefined }} /></GlassButton>
-        <GlassButton className="theme-fixed" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }} style={{ ...LG_FB_BTN, height: 44, minHeight: 44, borderRadius: 999, padding: "4px 14px 4px 4px", gap: 9, display: "inline-flex", alignItems: "center", flex: "none" }}>
+        <GlassButton className="theme-fixed" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }} style={{ ...LG_FB_BTN, height: 44, minHeight: 44, borderRadius: 999, padding: "4px 14px 4px 4px", gap: 9, display: "inline-flex", alignItems: "center", minWidth: 0 }}>
           {group ? <span className="cx-stack">{group.memberIds.slice(0, 6).flatMap((id) => { const member = agents.find((a) => a.id === id); return member ? [<BotAvatar key={member.id} agent={member} size={22} />] : []; })}{group.memberIds.length > 6 && <span className="cx-stack-more">+{group.memberIds.length - 6}</span>}</span> : <BotAvatar agent={agent} size={34} state="idle" context="chat" />}
-          <strong dir="auto">{title}</strong>
+          <strong dir="auto" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{title}</strong>
         </GlassButton>
         <div className="cx-head-actions">
           <GlassButton className="theme-fixed" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} style={LG_CIRCLE} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></GlassButton>

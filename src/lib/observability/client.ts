@@ -96,7 +96,8 @@ export function track(event: ObsEvent | string, props?: Record<string, unknown>,
       lastPageView = { path, at: now };
     }
     // GTM mirror (GTM-NBZ77LRT already loaded in __root.tsx).
-    const w = window as unknown as { dataLayer?: Record<string, unknown>[]; clarity?: (...a: unknown[]) => void };
+    const w = window as unknown as { dataLayer?: Record<string, unknown>[]; clarity?: (...a: unknown[]) => void; gtag?: (...args: unknown[]) => void };
+    w.dataLayer = w.dataLayer || [];
     w.dataLayer?.push({ event: `ceyo_${event}`, ...clean, path });
     // GA4 canonical names alongside ceyo_* so GA4/Ads conversions configured
     // on sign_up / begin_checkout / purchase / appsumo_redeem actually fire.
@@ -110,7 +111,22 @@ export function track(event: ObsEvent | string, props?: Record<string, unknown>,
       // the Mixpanel $insert_id "payment:<orderId>" prefix must not leak
       // in, or the same order under two spellings counts twice).
       const rawTx = clean.order_id || clean.payment_id || (insertId?.startsWith("payment:") ? insertId.slice("payment:".length) : undefined);
-      w.dataLayer?.push({ event: ga4, ...(amount !== undefined ? { value: amount } : {}), ...(clean.currency ? { currency: String(clean.currency).toUpperCase() } : {}), ...(itemId ? { items: [{ item_id: itemId, item_name: `Ceyo ${clean.tier ?? clean.plan}` }] } : {}), ...((ga4 === "purchase" || ga4 === "appsumo_redeem") && rawTx ? { transaction_id: String(rawTx) } : {}), path });
+      const ga4Params: Record<string, unknown> = {
+        ...(amount !== undefined ? { value: amount } : {}),
+        ...(clean.currency ? { currency: String(clean.currency).toUpperCase() } : {}),
+        ...(itemId ? { items: [{ item_id: itemId, item_name: `Ceyo ${clean.tier ?? clean.plan}` }] } : {}),
+        ...((ga4 === "purchase" || ga4 === "appsumo_redeem") && rawTx ? { transaction_id: String(rawTx) } : {}),
+        path,
+      };
+      // Single GA delivery path (2 Jan 2027): when the consent-gated gtag.js
+      // for G-0GGDK28X15 is loaded, call it directly; the plain {event}
+      // dataLayer push stays only as the GTM-mirror fallback so the same
+      // conversion can never be counted twice by two transports.
+      if (typeof w.gtag === "function") {
+        try { w.gtag("event", ga4, ga4Params); } catch { /* ignore */ }
+      } else {
+        w.dataLayer?.push({ event: ga4, ...ga4Params });
+      }
     }
     // Clarity custom tag so heatmaps/recordings can be filtered by funnel step.
     try {
