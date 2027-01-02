@@ -57,11 +57,13 @@ import "@/styles/composer-sheet.css";
 import "@/styles/chat-comfort.css";
 import { hasFinePointer, isMultiline, isNearBottom, loadDraft, loadScroll, nextPinned, saveDraft, saveScroll, shouldSendOnEnter } from "./chatComfort";
 import { BotAvatar, HubSpinner, type HubLang } from "./HubParts";
-import { GlassButton, GlassCard } from "@/components/liquid-glass";
 
-// Liquid Glass lite chat (owner-approved trial ?lg=lite, 1 Jan 2027): real
-// WebGL glass ONLY on back, bot-name pill, gift, input shell and the
-// voice/send button. Props/classes only; kit engine files verbatim.
+// Liquid Glass lite chat (owner-approved trial ?lg=lite, 1 Jan 2027):
+// clean CSS glass ONLY on back, bot-name pill, gift, input shell and
+// the voice/send button (2 Jan 2027 rework: the per-button WebGL engine
+// canvases were the lag + solid-black-first-frame report on the real
+// phone, so these surfaces are now plain buttons/divs carrying the
+// LG_FB_* CSS glass signature — final from frame one, no canvas).
 // First-paint glass fallback (owner-approved trial lg-lite, 2 Jan 2027):
 // the real WebGL glass only takes over once the shared engine has
 // compiled and drawn, so on a cold load the hosts sat on the kit stock
@@ -78,9 +80,9 @@ import { GlassButton, GlassCard } from "@/components/liquid-glass";
 const LG_FB_COMMON = {
   color: "var(--lg-fb-ink)",
   border: "1px solid var(--lg-fb-border)",
-  backdropFilter: "blur(10px) saturate(1.25)",
-  WebkitBackdropFilter: "blur(10px) saturate(1.25)",
-  transition: "background-color .35s ease-out, border-color .35s ease-out, box-shadow .35s ease-out",
+  backdropFilter: "blur(16px) saturate(1.5)",
+  WebkitBackdropFilter: "blur(16px) saturate(1.5)",
+  transition: "transform .16s cubic-bezier(.05,.7,.1,1)",
 };
 const LG_FB_BTN = { ...LG_FB_COMMON, backgroundColor: "var(--lg-fb-btn-bg)", boxShadow: "var(--lg-fb-btn-shadow)" };
 const LG_FB_CARD = { ...LG_FB_COMMON, backgroundColor: "var(--lg-fb-card-bg)", boxShadow: "var(--lg-fb-card-shadow)" };
@@ -361,7 +363,7 @@ function ComposerInner({
       )}
       <div className="cx-composer cx-composer-lite" data-listening={listening} data-multiline={multiline || undefined}>
         <MemoAttachMenu ar={ar} onFiles={addFiles} />
-        <GlassCard className={(multiline ? "rounded-[24px]" : "rounded-full") + " theme-fixed"} style={{ ...LG_FB_CARD, flex: 1, minWidth: 0, display: "flex", alignItems: multiline ? "flex-start" : "center", paddingInline: 14, minHeight: 44, borderRadius: multiline ? 24 : 999 }}>
+        <div style={{ ...LG_FB_CARD, flex: 1, minWidth: 0, display: "flex", alignItems: multiline ? "flex-start" : "center", paddingInline: 14, minHeight: 44, borderRadius: multiline ? 24 : 999 }}>
         <textarea
           ref={textarea}
           rows={1}
@@ -375,13 +377,13 @@ function ComposerInner({
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && shouldSendOnEnter(hasFinePointer())) { e.preventDefault(); submit(); }
           }}
         />
-        </GlassCard>
+        </div>
         {showMorph ? (
-          <GlassButton className="theme-fixed" aria-label={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} title={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} disabled={hasSend ? uploading : undefined} style={LG_CIRCLE} onPointerEnter={hasSend ? undefined : warmCallIntent} onFocus={hasSend ? undefined : warmCallIntent} onPointerDown={hasSend ? undefined : warmCallIntent} onClick={() => { if (hasSend) void submit(); else if (onCall && callGuard.current.claim("call")) onCall(); }}>
+          <button type="button" aria-label={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} title={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} disabled={hasSend ? uploading : undefined} style={LG_CIRCLE} onPointerEnter={hasSend ? undefined : warmCallIntent} onFocus={hasSend ? undefined : warmCallIntent} onPointerDown={hasSend ? undefined : warmCallIntent} onClick={() => { if (hasSend) void submit(); else if (onCall && callGuard.current.claim("call")) onCall(); }}>
             <span key={hasSend ? "send" : "voice"} className="cx-lg-icon-in" aria-hidden style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, flex: "none" }}>
               {hasSend ? <ArrowUp size={18} /> : <AudioLines size={19} strokeWidth={2.2} />}
             </span>
-          </GlassButton>
+          </button>
         ) : null}
       </div>
     </div>
@@ -1134,13 +1136,13 @@ export function HubChat({
   return (
     <section ref={sectionRef} className="cx-chat" data-has-pins={pinnedBubbles.length > 0 || undefined} aria-label={`${title} conversation`}>
       <div className="cx-head" aria-label={ar ? "إجراءات المحادثة" : "Conversation actions"}>
-        <GlassButton className="theme-fixed" aria-label={ar ? "رجوع" : "Back"} style={LG_CIRCLE} onClick={onBack}><ArrowLeft size={22} strokeWidth={2.1} aria-hidden="true" style={{ transform: ar ? "scaleX(-1)" : undefined }} /></GlassButton>
-        <GlassButton className="theme-fixed" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }} style={{ ...LG_FB_BTN, height: 44, minHeight: 44, borderRadius: 999, padding: "4px 14px 4px 4px", gap: 9, display: "inline-flex", alignItems: "center", minWidth: 0 }}>
+        <button type="button" aria-label={ar ? "رجوع" : "Back"} style={LG_CIRCLE} onClick={onBack}><ArrowLeft size={22} strokeWidth={2.1} aria-hidden="true" style={{ transform: ar ? "scaleX(-1)" : undefined }} /></button>
+        <button type="button" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }} style={{ ...LG_FB_BTN, height: 44, minHeight: 44, borderRadius: 999, padding: "4px 14px 4px 4px", gap: 9, display: "inline-flex", alignItems: "center", minWidth: 0 }}>
           {group ? <span className="cx-stack">{group.memberIds.slice(0, 6).flatMap((id) => { const member = agents.find((a) => a.id === id); return member ? [<BotAvatar key={member.id} agent={member} size={22} />] : []; })}{group.memberIds.length > 6 && <span className="cx-stack-more">+{group.memberIds.length - 6}</span>}</span> : <BotAvatar agent={agent} size={34} state="idle" context="chat" />}
           <strong dir="auto" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{title}</strong>
-        </GlassButton>
+        </button>
         <div className="cx-head-actions">
-          <GlassButton className="theme-fixed" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} style={LG_CIRCLE} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></GlassButton>
+          <button type="button" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} style={LG_CIRCLE} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></button>
           <Button variant="ghost" size="icon" type="button" className="cx-circle cx-head-menu" aria-label="Menu" title={ar ? "المزيد" : "More"} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><MoreHorizontal size={20} /></Button>
         </div>
         {menuOpen && <div className="cx-scrim" data-testid="cx-menu-scrim" onClick={() => setMenuOpen(false)} />}

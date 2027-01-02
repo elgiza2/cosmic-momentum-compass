@@ -3,7 +3,6 @@ import { useMyProfile } from "@/lib/profile/myProfile";
 import { askConfirm, askText } from "@/components/common/CeyoConfirm";
 import { toast } from "sonner";
 import { SubscriptionStar } from "@/components/common/SubscriptionStar";
-import { GlassButton } from "@/components/liquid-glass";
 /** Grok-style home for Ceyo bots and multi-bot groups, backed by real AgentSky chats. */
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -27,8 +26,6 @@ import {
   Library,
   Pencil,
   Archive,
-  Bell,
-  BellOff,
   MailOpen,
   Settings,
   X,
@@ -55,7 +52,7 @@ const LG_FB_BTN: CSSProperties = {
   boxShadow: "var(--lg-fb-btn-shadow)",
   backdropFilter: "blur(16px) saturate(1.45)",
   WebkitBackdropFilter: "blur(16px) saturate(1.45)",
-  transition: "background-color .35s ease-out, border-color .35s ease-out, box-shadow .35s ease-out",
+  transition: "transform .16s cubic-bezier(.05,.7,.1,1)",
 };
 import SEOHead from "@/components/common/SEOHead";
 import { Button } from "@/components/ui/button";
@@ -611,9 +608,9 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   const listContent = (
     <aside className="hub-home hub-homepage" id="hub-homepage" aria-label="Bots and groups">
       <header className="hub-home-header">
-        <GlassButton aria-label="Account" title="Account" className="hub-user-avatar theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%", overflow: "hidden" }} onClick={() => navSettings("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</GlassButton>
+        <button type="button" aria-label="Account" title="Account" className="hub-user-avatar theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%", overflow: "hidden" }} onClick={() => navSettings("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</button>
         <div className="hub-plus-wrap" ref={plusRef}>
-          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><GlassButton aria-label="Create" title="Create" data-active={plusOpen} className="hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }}><Plus size={22} /></GlassButton></span>
+          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><button type="button" aria-label="Create" title="Create" data-active={plusOpen} className="hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }}><Plus size={22} /></button></span>
           {plusOpen && <div className="hub-menu hub-plus-menu" role="menu"><button type="button" role="menuitem" onClick={() => go({ new: "bot" })}>New Bot</button><button type="button" role="menuitem" onClick={() => go({ new: "group" })}>New Group</button></div>}
         </div>
       </header>
@@ -687,8 +684,8 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       <div className="hub-home-bottom">
         <div className="hub-apps-wrap">
           <div className="hub-subscription-tools">
-            <GlassButton aria-label="Subscriptions" title="Subscriptions" className="hub-subscription-star hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><SubscriptionStar /></GlassButton>
-            <GlassButton aria-label="More" title="More" data-active={appsOpen} className="hub-apps-btn hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setPlusOpen(false); setAppsOpen((open) => !open); }}><MoreHorizontal size={22} strokeWidth={1.8} /></GlassButton>
+            <button type="button" aria-label="Subscriptions" title="Subscriptions" className="hub-subscription-star hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><SubscriptionStar /></button>
+            <button type="button" aria-label="More" title="More" data-active={appsOpen} className="hub-apps-btn hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setPlusOpen(false); setAppsOpen((open) => !open); }}><MoreHorizontal size={22} strokeWidth={1.8} /></button>
           </div>
           {appsOpen && <div className="hub-backdrop" onPointerDown={() => setAppsOpen(false)} />}
           {appsOpen && (
@@ -699,7 +696,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
             </div>
           )}
         </div>
-        <GlassButton aria-label="Search" className="hub-search-trigger theme-fixed" style={{ ...LG_FB_BTN, height: 44, borderRadius: 999 }} onClick={() => setSearchOpen(true)}><Search size={18} /><span>Search</span></GlassButton>
+        <button type="button" aria-label="Search" className="hub-search-trigger theme-fixed" style={{ ...LG_FB_BTN, height: 44, borderRadius: 999 }} onClick={() => setSearchOpen(true)}><Search size={18} /><span>Search</span></button>
       </div>
       {rowMenu && <div className="hub-backdrop" onPointerDown={() => setRowMenu(null)} />}
       {rowMenu && (() => {
@@ -730,7 +727,6 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
               <div className="hub-row-menu-head">{rowName}</div>
               <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, unread: c.unread.filter((k) => k !== key), seen: { ...c.seen, [key]: new Date().toISOString() } })); close(); }}><MailOpen size={20} />Mark as Read</button>
               <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, pinned: c.pinned.includes(key) ? c.pinned.filter((k) => k !== key) : [...c.pinned, key] })); close(); }}><Pin size={20} />{local.pinned.includes(key) ? "Unpin" : "Pin"}</button>
-              <button type="button" role="menuitem" onClick={() => { updateLocal((c) => ({ ...c, muted: (c.muted ?? []).includes(key) ? (c.muted ?? []).filter((k) => k !== key) : [...(c.muted ?? []), key] })); close(); }}>{(local.muted ?? []).includes(key) ? <Bell size={20} /> : <BellOff size={20} />}{(local.muted ?? []).includes(key) ? "Unmute" : "Mute"}</button>
               <div className="hub-row-menu-sep" />
               <button type="button" role="menuitem" onClick={() => { toggleHidden(key, true); close(); }}><Archive size={20} />Archive chat</button>
               <div className="hub-row-menu-sep" />

@@ -1309,10 +1309,10 @@ html:not(.light) .agent-hub.hub-homepage-root .hub-content .cx-chat :is(.cx-pins
    dark values by default, light face under html.light. */
 .hub-homepage-root .hub-content .cx-chat {
   --lg-fb-ink: #fff;
-  --lg-fb-border: rgba(255,255,255,.26);
-  --lg-fb-btn-bg: rgba(255,255,255,.06);
+  --lg-fb-border: rgba(255,255,255,.30);
+  --lg-fb-btn-bg: rgba(255,255,255,.10);
   --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
-  --lg-fb-card-bg: rgba(255,255,255,.07);
+  --lg-fb-card-bg: rgba(255,255,255,.09);
   --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
 }
 html.light .hub-homepage-root .hub-content .cx-chat {
@@ -1352,10 +1352,10 @@ html.light .hub-homepage-root .hub-content .cx-chat {
    bottom bar was already absolute/floating in production. */
 .hub-homepage-root .hub-home {
   --lg-fb-ink: #fff;
-  --lg-fb-border: rgba(255,255,255,.26);
-  --lg-fb-btn-bg: rgba(255,255,255,.06);
+  --lg-fb-border: rgba(255,255,255,.30);
+  --lg-fb-btn-bg: rgba(255,255,255,.10);
   --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
-  --lg-fb-card-bg: rgba(255,255,255,.07);
+  --lg-fb-card-bg: rgba(255,255,255,.09);
   --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 1px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.22);
 }
 html.light .hub-homepage-root .hub-home {
@@ -1384,3 +1384,22 @@ html.light .hub-homepage-root .hub-home {
 }
 /* Exact-fit glass canvas (2 Jan 2027): engine canvas clipped to its host box so no edge overshoots the button. */
 .cx-chat [data-glass-host]>canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;border-radius:inherit!important;pointer-events:none!important}
+
+/* ===== Clean CSS glass menus + header circles (Hamza, 2 Jan 2027):
+   every chat/home menu opens anchored at its own opener with a short
+   physical scale+rise+fade (no drop-from-top, no jump), on a light
+   translucent glass surface — CSS only, no engine canvas behind menus.
+   The chat header ... circle and composer + get the same exact-fit
+   glass as the other chat surfaces (overrides the older solid
+   !important card layers). ===== */
+@keyframes cx-menu-down{from{opacity:0;transform:translateY(-6px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes cx-menu-up{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:none}}
+.hub-homepage-root .hub-content .cx-chat .cx-pop-down{animation:cx-menu-down .26s cubic-bezier(.05,.7,.1,1) both !important;transform-origin:top right}
+.hub-homepage-root .hub-content .cx-chat .cx-plus-pop{animation:cx-menu-up .26s cubic-bezier(.05,.7,.1,1) both !important;transform-origin:bottom left}
+.hub-homepage-root .hub-plus-menu{animation:cx-menu-down .26s cubic-bezier(.05,.7,.1,1) both !important;transform-origin:top right}
+.hub-homepage-root .hub-apps-menu{animation:cx-menu-up .26s cubic-bezier(.05,.7,.1,1) both !important;transform-origin:bottom left}
+.hub-homepage-root .hub-row-menu{animation:cx-menu-down .26s cubic-bezier(.05,.7,.1,1) both !important;transform-origin:top left}
+html:not(.light) .hub-homepage-root :is(.hub-content .cx-chat .cx-pop,.hub-content .cx-chat .cx-plus-pop,.hub-row-menu,.hub-plus-menu,.hub-apps-menu){background:linear-gradient(160deg,rgba(46,46,54,.82),rgba(22,22,27,.80)) !important;border:1px solid rgba(255,255,255,.24) !important;backdrop-filter:blur(20px) saturate(1.45) !important;-webkit-backdrop-filter:blur(20px) saturate(1.45) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 18px 44px rgba(0,0,0,.50) !important}
+html:not(.light) .hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle,html:not(.light) .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-plus-bare{background:linear-gradient(145deg,rgba(255,255,255,.17),rgba(255,255,255,.05)) !important;border:1px solid rgba(255,255,255,.28) !important;backdrop-filter:blur(16px) saturate(1.5) !important;-webkit-backdrop-filter:blur(16px) saturate(1.5) !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 8px 22px rgba(0,0,0,.35) !important}
+html:not(.light) .hub-homepage-root .hub-content .cx-chat .cx-head .cx-circle:active,html:not(.light) .hub-homepage-root .hub-content .cx-chat .cx-composer .cx-plus-bare:active{transform:scale(.94)}
+@media (prefers-reduced-motion: reduce){.hub-homepage-root :is(.cx-pop,.cx-plus-pop,.hub-row-menu,.hub-plus-menu,.hub-apps-menu){animation:none !important}}
