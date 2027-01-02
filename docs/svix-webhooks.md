@@ -12,6 +12,9 @@ Setup (dashboard, account mrelgizas@gmail.com):
    volume is visible before the program ends. Stay on Free; do not
    add a card.
 
-Events sent today: `subscription.activated` and
-`subscription.renewed` from Dodo settlement, one Svix application per
-Ceyo user (uid = user id). With no key configured sends are no-ops.
+Events sent today (all from Dodo lifecycle, one Svix application per
+Ceyo user, uid = user id): `subscription.activated` and
+`subscription.renewed` on settlement, `payment.failed` when a renewal
+declines (past_due grace), and `subscription.cancelled` when a dead
+subscription ends (payload `effective`: `period_end` or `immediate`).
+With no key configured sends are no-ops.

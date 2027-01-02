@@ -18,7 +18,7 @@ const strip = (html: string) =>
 
 describe("compare pages", () => {
   it("every tool page answers complex questions in depth", () => {
-    // The six rebuilt clean pages carry approved draft copy (short answer,
+    // The rebuilt clean pages carry approved draft copy (short answer,
     // table, illustrative workflow, pricing, FAQ) instead of the template.
     for (const t of TOOLS.filter((x) => !CLEAN_SLUGS.has(x.slug))) {
       const html = comparePage(t, "https://ceyo.si");
@@ -30,7 +30,7 @@ describe("compare pages", () => {
     }
   });
 
-  it("the six rebuilt pages carry complete draft sections", () => {
+  it("the rebuilt clean pages carry complete draft sections", () => {
     for (const slug of CLEAN_SLUGS) {
       const t = TOOLS.find((x) => x.slug === slug)!;
       const html = comparePage(t, "https://ceyo.si");

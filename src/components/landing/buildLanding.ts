@@ -2,6 +2,8 @@
 import template from "./ceyo-landing.html?raw";
 import orbCss from "@/styles/agent.css?raw";
 import skyPainting from "@/assets/landing/sky-painting.jpg";
+import skyPainting768 from "@/assets/landing/sky-painting-768.webp";
+import skyPainting1280 from "@/assets/landing/sky-painting-1280.webp";
 import { LANDING_COPY } from "./landingContent";
 import type { PageLang as LandingLang } from "./localePages";
 import { BROWSER_MINUTE_LIMITS, EGYPT_PLAN_PRICES_EGP, PLAN_PRICES } from "@/lib/payments/plans";
@@ -116,7 +118,7 @@ export function buildLandingHtml(o: LandingOptions): string {
     t.note = stripIntro(t.note ?? "");
     t.pricingBody = stripIntro(t.pricingBody ?? "");
   }
-  const values: Record<string, string> = { ...copy.text, skyPainting, appUrl: o.appLink("/auth?mode=signup") };
+  const values: Record<string, string> = { ...copy.text, skyPainting, skyPaintingWebp768: skyPainting768, skyPaintingWebp1280: skyPainting1280, appUrl: o.appLink("/auth?mode=signup") };
   const home = !o.seoPage && o.mode !== "pricing" && !o.country; // Owner Dec 31: no plan prices on home landing. Pricing/country/SEO carry regular prices, never the ladder.
   // Owner Jan 1, 2027: the homepage Start button reads "Start free, no card"
   // (Arabic: ابدأ مجانًا من غير بطاقة) instead of the $1 wording, and still
@@ -316,7 +318,7 @@ export function buildLandingHtml(o: LandingOptions): string {
     .replace('<html lang="en">', `<html lang="${lang}" dir="${rtl ? "rtl" : "ltr"}">`);
 
   const title = o.seoPage ? o.seoPage.title : o.country ? fill(t.countryTitle, "c", cname) : o.mode === "pricing" ? t.pricingTitle : t.title;
-  const desc = o.seoPage ? o.seoPage.description : o.mode === "pricing" ? (ar ? `أسعار Ceyo: مجاني (بوت واحد، من غير بطاقة)، Plus بـ${PLAN_PRICES.plus.monthly} دولار في الشهر، Pro بـ${PLAN_PRICES.pro.monthly} دولار، Ultra بـ${PLAN_PRICES.ultra.monthly} دولار. الغِ في أي وقت.` : `Ceyo pricing: Free (1 bot, no card), Plus $${PLAN_PRICES.plus.monthly}/month, Pro $${PLAN_PRICES.pro.monthly}/month, Ultra $${PLAN_PRICES.ultra.monthly}/month. Cancel anytime.`) : ar ? "ابدأ بدولار واحد." : "Start for $1.";
+  const desc = o.seoPage ? o.seoPage.description : o.mode === "pricing" ? (ar ? `أسعار Ceyo: مجاني (بوت واحد، من غير بطاقة)، Plus بـ${PLAN_PRICES.plus.monthly} دولار في الشهر، Pro بـ${PLAN_PRICES.pro.monthly} دولار، Ultra بـ${PLAN_PRICES.ultra.monthly} دولار. الغِ في أي وقت.` : `Ceyo pricing: Free (1 bot, no card), Plus $${PLAN_PRICES.plus.monthly}/month, Pro $${PLAN_PRICES.pro.monthly}/month, Ultra $${PLAN_PRICES.ultra.monthly}/month. Cancel anytime.`) : t.desc;
   let head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}">`;
   if (o.seo) {
     const abs = (p: string) => `${o.seo!.origin}${p}`;
@@ -337,7 +339,9 @@ export function buildLandingHtml(o: LandingOptions): string {
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqList.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Ceyo", item: abs("/") }, { "@type": "ListItem", position: 2, name: o.seoPage.h1, item: abs(o.seo.path) }] },
     ] : [
-      { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Ceyo", applicationCategory: "BusinessApplication", operatingSystem: "Web, Android", inLanguage: lang, description: desc, areaServed: o.country?.en, offers: home ? undefined : { "@type": "AggregateOffer", priceCurrency: o.country?.code === "eg" ? "EGP" : "USD", lowPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.plus.monthly : o.mode === "pricing" ? PLAN_PRICES.plus.monthly : 1, highPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.ultra.monthly : PLAN_PRICES.ultra.monthly, offerCount: regularOffers.length, offers: regularOffers } },
+      organizationSchema(o.seo.origin),
+      websiteSchema(o.seo.origin),
+      { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Ceyo", applicationCategory: "BusinessApplication", operatingSystem: "Web, Android, Windows", inLanguage: lang, description: desc, areaServed: o.country?.en, offers: home ? undefined : { "@type": "AggregateOffer", priceCurrency: o.country?.code === "eg" ? "EGP" : "USD", lowPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.plus.monthly : PLAN_PRICES.plus.monthly, highPrice: o.country?.code === "eg" ? EGYPT_PLAN_PRICES_EGP.ultra.monthly : PLAN_PRICES.ultra.monthly, offerCount: regularOffers.length, offers: regularOffers } },
       // The FAQ is already visible on the page (details elements above); mirror it as structured data.
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: visibleFaqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Ceyo", item: abs("/") }, { "@type": "ListItem", position: 2, name: title, item: abs(o.seo.path) }] },

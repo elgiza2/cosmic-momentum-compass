@@ -22,7 +22,8 @@
  * Only short snippets are ever returned — never a full document body.
  */
 
-import { atlasSemanticSearch, indexSemanticItems } from "./semanticSearch.server";
+import { atlasSemanticSearch } from "./semanticSearch.server";
+import { queueSemanticIndex } from "@/lib/jobs/hatchet.server";
 
 /** Semantic path is wired; it activates only once its secrets exist. */
 export const EMBEDDINGS_ENABLED = true as const;
@@ -267,7 +268,7 @@ export async function searchDocuments(opts: SearchDocumentsOptions): Promise<Doc
   }
   if (!chunks.length) return [];
   // Lazy Atlas backfill from real usage; never blocks or breaks search.
-  void indexSemanticItems({
+  void queueSemanticIndex({
     ownerId,
     kind: "document",
     items: chunks.map((chunk, i) => ({
@@ -327,7 +328,7 @@ export async function searchMemories(opts: SearchMemoriesOptions): Promise<Memor
   const memories = (data ?? []) as MemoryRow[];
   const contents = memories.map((m) => m.content ?? "");
   if (!contents.some((c) => c.trim())) return [];
-  void indexSemanticItems({
+  void queueSemanticIndex({
     ownerId,
     kind: "memory",
     items: memories.map((m) => ({ sourceId: m.id, content: m.content ?? "", botId: m.bot_id })),

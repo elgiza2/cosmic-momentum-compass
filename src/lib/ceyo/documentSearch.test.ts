@@ -1,4 +1,7 @@
 // @vitest-environment node
+vi.mock("@/lib/jobs/hatchet.server", () => ({
+  queueSemanticIndex: async () => ({ via: "direct" as const }),
+}));
 vi.mock("./semanticSearch.server", () => ({
   atlasSemanticSearch: async () => null, // unconfigured: lexical path under test
   indexSemanticItems: async () => 0,

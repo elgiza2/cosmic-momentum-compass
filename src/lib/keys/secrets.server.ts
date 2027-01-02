@@ -48,6 +48,7 @@ export const SECRET_PROVIDER: Record<string, string> = {
   LANGFUSE_SECRET_KEY: "langfuse_secret",
   MIXPANEL_TOKEN: "mixpanel",
   CEYO_MASTER_API_KEY: "ceyo_master_api_key",
+  HATCHET_CLIENT_TOKEN: "hatchet",
 };
 
 export function secretProviders(envName: string): string[] {

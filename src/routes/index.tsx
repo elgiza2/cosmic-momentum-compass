@@ -39,7 +39,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Ceyo personal bots work on complete projects in a cloud workspace, with specialist teams, app connections you approve and voice in the app. Free to start, no card. Start for $1.",
+          "Ceyo personal bots work on complete projects in a cloud workspace, with specialist teams and app connections you approve. Free to start, no card.",
       },
       { property: "og:title", content: "Ceyo — Personal AI Bots That Do Whole Projects" },
       {
@@ -63,7 +63,7 @@ export const Route = createFileRoute("/")({
     ],
     links: [
       { rel: "canonical", href: "https://ceyo.si/" },
-      { rel: "alternate", hrefLang: "en", href: "https://ceyo.si/en" },
+      { rel: "alternate", hrefLang: "en", href: "https://ceyo.si/" },
       { rel: "alternate", hrefLang: "ar", href: "https://ceyo.si/ar" },
       { rel: "alternate", hrefLang: "x-default", href: "https://ceyo.si/" },
     ],

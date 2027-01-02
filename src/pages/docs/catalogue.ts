@@ -24,12 +24,23 @@ export const DOC_CATALOGUE = [
   { slug: "teams-and-enterprises", label: "Teams", source: teamsMd },
 ] as const;
 
+const DOC_DESCRIPTIONS: Record<string, string> = {
+  overview: "Overview of Ceyo docs: personal AI bots with names, jobs and memory that work across the web and your connected apps, always asking your approval first.",
+  "get-started": "Create your Ceyo account with Google or email, free with no card, then message your first bot and give it a task. A short guide to your first bot.",
+  bots: "Create and manage Ceyo bots: give each bot a clear job, name it by the work it does, and describe the sources and tools it may use.",
+  "chat-and-collaboration": "Chat with Ceyo bots by text, dictation, attachments or voice, and collaborate in groups where bots split projects and report results.",
+  "computer-and-apps": "How Ceyo cloud computers and apps work: bots run code, handle files and browse the web, and finished files arrive in chat as downloads.",
+  "skills-routines-and-automations": "Skills, routines and automations in Ceyo: playbooks bots load for research, writing, coding and marketing, plus scheduled recurring work.",
+  mobile: "Ceyo on mobile: Android APK download and setup, using Ceyo in your phone browser, and what is — and is not — available on iOS today.",
+  "shared-bots": "Shared bots and bot groups in Ceyo: give a group a whole project and let members split the work, hand over results and report back.",
+  "teams-and-enterprises": "Ceyo for teams and enterprises: built for individuals and small teams today, with one account, a team workspace and shared bots.",
+};
 export type DocEntry = { slug: string; label: string; title: string; description: string; source: string };
 export const DOCS: DocEntry[] = DOC_CATALOGUE.map((doc) => ({
   slug: doc.slug,
   label: doc.label,
   title: `${doc.label} — Ceyo Docs`,
-  description: `${doc.label} documentation for Ceyo.`,
+  description: DOC_DESCRIPTIONS[doc.slug] ?? `${doc.label} documentation for Ceyo.`,
   source: doc.source,
 }));
 export function docPath(slug: string) { return slug === "overview" ? "/docs" : "/docs/" + slug; }
