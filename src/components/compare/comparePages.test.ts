@@ -26,7 +26,7 @@ describe("comparePage", () => {
     }
     expect(compareIndex("https://ceyo.si")).not.toMatch(/\$1(?![0-9])/);
   });
-  it.each(["chatgpt", "manus", "crewai", "zapier", "lovable", "claude"])(
+  it.each(["chatgpt", "manus", "crewai", "zapier", "lovable", "claude", "lindy", "relevance-ai", "genspark", "agentforce", "notebooklm", "langgraph", "copilot-studio"])(
     "rebuilt clean page %s carries the approved draft copy",
     (slug) => {
       const page = CLEAN_PAGES[slug];
@@ -50,7 +50,7 @@ describe("comparePage", () => {
   );
   it("index count matches the defined tools", () => {
     const html = compareIndex("https://ceyo.si");
-    expect(TOOLS).toHaveLength(30);
+    expect(TOOLS).toHaveLength(37);
     expect(html).toContain(`(${TOOLS.length} comparisons)`);
     expect(html).toContain(`and ${TOOLS.length - 3} more AI tools`);
   });

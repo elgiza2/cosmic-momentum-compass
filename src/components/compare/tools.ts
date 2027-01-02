@@ -48,5 +48,12 @@ export const TOOLS: Tool[] = [
   t("elevenlabs", "ElevenLabs", "ElevenLabs", "voice AI", "Realistic AI voices and voice agents.", "voiceovers and voice agents", ["voice"]),
   t("crewai", "CrewAI", "CrewAI", "agent framework", "A framework for developers to build teams of AI agents.", "developers coding their own agents", ["teams", "code"]),
   t("openclaw", "OpenClaw", "Open source", "self-hosted agent", "An open-source personal agent you run on your own machine.", "tinkerers who host their own agent", ["telegram", "memory", "code", "routines"]),
+  t("lindy", "Lindy", "Lindy", "AI agent workspace", "AI agents for business tasks inside Slack and Teams, with scheduled routines and a shared workspace.", "teams delegating recurring work like inbox, meetings and follow-ups", ["integrations", "routines", "memory"]),
+  t("relevance-ai", "Relevance AI", "Relevance AI", "AI workforce platform", "A platform for building multi-agent AI workforces for companies, sold through its sales team.", "operations teams automating repetitive company processes at scale", ["integrations", "teams", "voice"]),
+  t("genspark", "Genspark", "Genspark", "AI agent workspace", "An all-in-one AI workspace whose Super Agent runs tasks across Slides, Sheets, Docs and more, on credits.", "creating slides, docs, sheets and research in one workspace", ["browser", "code"]),
+  t("agentforce", "Salesforce Agentforce", "Salesforce", "enterprise agent platform", "Salesforce's platform for customer-facing and employee-facing AI agents, priced per action or conversation.", "Salesforce customers deploying service and sales agents", ["integrations", "voice"]),
+  t("notebooklm", "NotebookLM", "Google", "research notebook", "Google's research notebook (now Gemini Notebook) that answers and creates from the sources you upload.", "understanding and studying your own documents and sources", ["memory"]),
+  t("langgraph", "LangGraph", "LangChain", "agent framework", "LangChain's low-level framework and runtime for building long-running, custom AI agents in code.", "developers building custom, controllable agent systems", ["code", "memory"]),
+  t("copilot-studio", "Microsoft Copilot Studio", "Microsoft", "agent builder platform", "Microsoft's no-code platform to design, test and publish custom agents, priced in Copilot Credits.", "organizations building governed agents across Microsoft channels", ["voice"]),
 ];
 export const toolBySlug = (s: string) => TOOLS.find((x) => x.slug === s);

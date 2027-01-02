@@ -1,4 +1,4 @@
-/** The six rebuilt /compare pages (approved batch, 1 Jan 2027).
+/** The rebuilt clean /compare pages (first batch approved 1 Jan 2027; second batch added 2 Jan 2027 from official competitor pages).
  *  Copy is the fixed draft text from "Drafts: Six Clean Comparison Pages
  *  for ceyo.si" (spot re-check PASS). English only, no intro-price copy.
  *  Competitor figures were re-checked on official pages at build time
@@ -231,5 +231,229 @@ export const CLEAN_PAGES: Record<string, CleanPage> = {
     ],
     alternatives:
       "Looking for a Claude alternative for getting work finished \u2014 not just thought through? Compare by where the work ends: a chat transcript, or files delivered on schedule. That's the Ceyo side of this page.",
+  },
+  lindy: {
+    slug: "lindy",
+    name: "Lindy",
+    metaTitle: "Ceyo vs Lindy (2027): Standing Crew vs Credit-Based AI Teammates",
+    metaDescription:
+      "Lindy sells credit-based AI teammates for Slack and Teams. Ceyo is a standing bot crew with published plan prices. Compare workflows, pricing and fit.",
+    shortAnswer:
+      "Choose Lindy if your team lives in Slack or Teams and you want AI teammates that handle inbox, meetings and follow-ups on a pooled credit plan. Choose Ceyo if you want a standing crew briefed once with published plan prices, working from a shared brief in the background while you approve what matters.",
+    rows: [
+      ["Best for", "Slack and Teams work: inbox, meetings, briefs and follow-ups", "Whole projects with a deliverable, run by a briefed crew"],
+      ["How work happens", "Teammates draw pooled credits per task; the pool pauses at zero instead of over-billing", "Bots work from a shared brief and workspace, on demand or on schedule"],
+      ["Entry price (checked 2 Jan 2027)", "Free with $50 credits for 7 days; Team from $49.99/mo per active user", "Free (1 bot, no card); Plus $20/mo"],
+      ["Credits", "5,000 credits per active user each month; top-ups at $10 per 1,000 credits", "Plan usage allowance; higher tiers raise limits"],
+    ],
+    workflowJob: "a weekly team digest with meeting follow-ups.",
+    workflowCompetitor:
+      "Lindy's teammates join your meeting flow, draft replies in your voice across connected inboxes, and turn the week into a brief; each task draws from the team's pooled monthly credits, and work pauses when the pool runs dry until it refills.",
+    workflowCeyo:
+      "you brief a research and writing crew once with your sources, tone and approval rules; scheduled runs keep the digest updated in the shared workspace and deliver it in chat, so follow-ups start from last week's context instead of a fresh request each Monday.",
+    pricingCompetitor:
+      "Lindy (official pricing page, checked 2 Jan 2027): Free $0 with $50 credits for 7 days; Team $49.99/mo per active user with 5,000 credits each month; top-ups $10 per 1,000 credits; Enterprise custom.",
+    whenBetter:
+      "Your collaboration already happens in Slack or Teams and agents should live in those threads; meeting notes, scheduling prep and inbox drafting are the core job; your team wants approvals built in and pooled credits across seats.",
+    faqs: [
+      ["Is Ceyo cheaper than Lindy?", "They meter differently: Lindy sells pooled credits per active user, Ceyo sells crew plans with published prices. Start on Ceyo Free (1 bot, no card) and compare against your real weekly volume."],
+      ["Does Ceyo work inside Slack?", "Ceyo's bots work in the Ceyo app and Telegram with connections you approve. If living inside Slack threads is the requirement, Lindy is built for exactly that."],
+      ["What happens when usage runs out?", "On Lindy the pool pauses credit-using actions until the next cycle unless an admin tops up. In Ceyo, plan limits work the same way: check the current plan allowance before a heavy week."],
+      ["Which fits a solo founder better?", "A solo founder repeating the same project weekly usually fits a standing crew: brief once, keep context in one workspace, and review finished deliverables instead of re-briefing tasks."],
+    ],
+    alternatives:
+      "Looking for a Lindy alternative with published prices? Judge by where the work lives: agents inside Slack threads point to Lindy; a crew that finishes whole projects from one brief is the split this page compares.",
+  },
+  "relevance-ai": {
+    slug: "relevance-ai",
+    name: "Relevance AI",
+    metaTitle: "Ceyo vs Relevance AI (2027): Ready Crew vs Enterprise AI Workforce",
+    metaDescription:
+      "Relevance AI builds enterprise agent workforces through its sales team. Ceyo gives founders a ready crew at published prices. Compare fit, pricing and control.",
+    shortAnswer:
+      "Choose Relevance AI if you are an enterprise team that wants to design and govern a workforce of agents and tools at company scale, with sales-assisted setup. Choose Ceyo if you want the crew ready from a plain brief at published prices, without a sales conversation or an agent-building project first.",
+    rows: [
+      ["Best for", "Companies automating repetitive processes with agent workforces", "Founders and small teams delegating whole projects"],
+      ["How you start", "Talk to sales; curated systems like the BDR agent are sold via the sales team", "Brief a bot in plain language and start on the free plan, no card"],
+      ["Pricing (checked 2 Jan 2027)", "Custom, sales-led pricing on the official pricing page; no public monthly price", "Free (1 bot, no card); Plus $20/mo; Pro $60/mo; Ultra $120/mo"],
+      ["Built for scale", "Unlimited agents, tools, users and projects on the Enterprise plan (official page)", "A crew per project with a shared workspace and approval gates"],
+    ],
+    workflowJob: "outbound prospect research for a sales team.",
+    workflowCompetitor:
+      "you work with Relevance AI to assemble a multi-agent system for the process, wire its tools and playbooks, and run it as a workforce; setup, evaluations and pricing run through their sales team and an enterprise agreement.",
+    workflowCeyo:
+      "you brief a research crew once with your prospect criteria and tone; it builds the list, drafts outreach for your approval, and keeps everything in the shared workspace, so next month's run continues from last month's context instead of a new build.",
+    pricingCompetitor:
+      "Relevance AI (official pricing page, checked 2 Jan 2027): Enterprise and custom vendor credits, sold through its sales team; the page lists no public monthly price to compare.",
+    whenBetter:
+      "You are an enterprise operations team and need unlimited agents and tools, SSO, audit logs and evaluations at company scale; you want curated multi-agent systems assembled with a vendor; procurement and security reviews are part of the job.",
+    faqs: [
+      ["Is Relevance AI self-serve?", "Its pricing page directs buyers to talk to the sales team for the right plan, and curated systems such as the BDR agent are available via sales. Ceyo starts self-serve from a brief."],
+      ["Can Ceyo match an enterprise workforce rollout?", "Ceyo is built for founders and teams who need project output now. Company-wide governance, SSO and audit programs are enterprise platform territory; be honest about which problem you have."],
+      ["What does the comparison hinge on?", "Build and govern agents as a platform, or brief a ready crew? If building the workforce is the project, Relevance AI fits. If getting the work done is the project, Ceyo fits."],
+      ["Is there a free way to try Ceyo?", "Yes: Free includes 1 bot with no card required, so you can judge the crew model before any sales call."],
+    ],
+    alternatives:
+      "Looking for a Relevance AI alternative without the sales cycle? If you need finished project work more than an agent platform to govern, a ready crew at published prices is the alternative described here.",
+  },
+  genspark: {
+    slug: "genspark",
+    name: "Genspark",
+    metaTitle: "Ceyo vs Genspark (2027): Standing Crew vs All-in-One Agent Workspace",
+    metaDescription:
+      "Genspark is a credit-based workspace for slides, docs and sheets. Ceyo is a standing crew for whole projects. Compare agents, pricing and fit in detail.",
+    shortAnswer:
+      "Choose Genspark if you want one all-in-one workspace that makes slides, docs, sheets and research with its Super Agent and specialist agents, on a credit allowance. Choose Ceyo if you want a standing crew that keeps a project's brief, files and history across weeks, at published plan prices.",
+    rows: [
+      ["Best for", "Making decks, docs, sheets, video and research in one workspace", "Running a whole project with a crew over days and weeks"],
+      ["How work happens", "Every agent turn draws credits; Plus and Pro add a weekly free quota in Standard mode", "Bots work from a shared brief and workspace, on demand or on schedule"],
+      ["Entry price (checked 2 Jan 2027)", "Free with 100 credits a day up to a lifetime limit; Plus from $24.99/mo", "Free (1 bot, no card); Plus $20/mo"],
+      ["Workspace", "AI Drive storage: 1 GB free, 50 GB on Plus, 1 TB on Pro (official help center)", "Shared project workspace with files, brief and history"],
+    ],
+    workflowJob: "a launch pack: research, deck and supporting doc.",
+    workflowCompetitor:
+      "you prompt the Super Agent or a specialist agent per deliverable; research, slides and docs come out of the workspace, and each turn spends credits or free quota, so the monthly allowance is the budget you watch.",
+    workflowCeyo:
+      "a researcher bot gathers sources into the shared workspace, a writer bot drafts the doc, and a builder bot assembles the page from the same brief; the pack lands in chat for your review, and the next project reuses the context.",
+    pricingCompetitor:
+      "Genspark (official help center, updated 1 Jan 2027): Free $0 with 100 credits a day up to a lifetime limit; Plus $24.99/mo with from 10,000 credits a month; Pro $249.99/mo with from 125,000 credits a month.",
+    whenBetter:
+      "You mainly create decks, docs, sheets or short videos and want every tool in one place; you like one membership covering many models; paying with a monthly credit allowance matches how you work.",
+    faqs: [
+      ["Is Ceyo cheaper than Genspark?", "Genspark Plus starts at $24.99/mo for from 10,000 monthly credits, while Ceyo Plus is $20/mo for a crew plan. Compare your monthly deliverables, and start on Ceyo Free to gauge yourself."],
+      ["Can Genspark replace a standing crew?", "Genspark runs tasks and creates files you prompt. Ceyo's edge is continuity: the same crew keeps the brief, sources and prior outputs between jobs."],
+      ["Do I need credits to try Genspark?", "No: Free includes 100 credits a day up to a lifetime limit, though downloads and exports need a paid plan. Ceyo Free also needs no card: 1 bot to start."],
+      ["Which fits weekly project work?", "If the same project returns every week, a crew with memory usually beats re-prompting a workspace agent by deliverable."],
+    ],
+    alternatives:
+      "Looking for a Genspark alternative focused on projects? Judge by continuity: one-off creations fit a workspace; a project that continues next week fits a crew with shared context.",
+  },
+  agentforce: {
+    slug: "agentforce",
+    name: "Salesforce Agentforce",
+    metaTitle: "Ceyo vs Salesforce Agentforce (2027): Personal Crew vs Enterprise Agents",
+    metaDescription:
+      "Agentforce is Salesforce's enterprise agent platform priced per action or conversation. Ceyo is a crew for founders at $20/mo. Compare pricing, fit and control.",
+    shortAnswer:
+      "Choose Agentforce if you run on Salesforce and need customer-facing or employee-facing agents inside your CRM, priced per action or conversation. Choose Ceyo if you are a founder or small team who wants a personal crew for whole projects at published prices, without a Salesforce org behind it.",
+    rows: [
+      ["Best for", "Salesforce enterprises deploying service, sales and employee agents", "Founders and small teams finishing whole projects with a crew"],
+      ["How pricing works", "Flex Credits per action, or $2 per conversation, billed monthly in arrears (official pricing page)", "Published monthly plans: Free, Plus $20/mo, Pro $60/mo, Ultra $120/mo"],
+      ["Entry price (checked 2 Jan 2027)", "Salesforce Foundations $0 with Agentforce Builder tools; consumption pricing after that", "Free (1 bot, no card); Plus $20/mo"],
+      ["Where agents live", "Inside Salesforce, Slackbot and customer channels, under enterprise governance", "Ceyo app and Telegram, in a shared project workspace"],
+    ],
+    workflowJob: "customer question follow-through after a support thread.",
+    workflowCompetitor:
+      "an Agentforce agent works inside your Salesforce org, updates records and executes actions metered as Flex Credits (20 per standard action, 30 per voice action on the official page), with costs tracked in its digital wallet.",
+    workflowCeyo:
+      "you brief a support crew with your tone and escalation rules; it drafts replies and follow-ups across your connected apps and waits for your approval before anything sensitive sends, at a flat plan price instead of per-action metering.",
+    pricingCompetitor:
+      "Salesforce Agentforce (official pricing page, checked 2 Jan 2027): Foundations $0 to get started; Flex Credits $500 per 100k credits; Conversations $2 per conversation; billed monthly in arrears.",
+    whenBetter:
+      "Your customer data already lives in Salesforce and agents must act on those records; you need enterprise governance, audit and channels at scale; per-action metering matches unpredictable enterprise volume.",
+    faqs: [
+      ["Is Agentforce free to start?", "Salesforce Foundations is listed at $0 with builder tools, and consumption pricing applies as agents act: Flex Credits at $500 per 100k, or $2 per conversation, billed monthly in arrears."],
+      ["Can Ceyo replace Agentforce?", "For a Salesforce-centered enterprise, no: Agentforce acts on CRM records natively. Ceyo replaces the founder-scale version: project work by a crew, without per-action metering."],
+      ["Why avoid per-action pricing?", "Metering is fair at enterprise scale, but hard to predict for a small team. Ceyo plans are flat monthly prices, so a heavy week does not change the bill."],
+      ["Which should a small team pick?", "If Salesforce is your system of record, start with Agentforce Foundations. If projects are the work and Salesforce is not in the picture, start with Ceyo Free."],
+    ],
+    alternatives:
+      "Looking for an Agentforce alternative for a small team? If you need CRM-native agents, stay in Salesforce. If you need project crews at flat prices, that is the gap Ceyo fills.",
+  },
+  notebooklm: {
+    slug: "notebooklm",
+    name: "NotebookLM",
+    metaTitle: "Ceyo vs NotebookLM (2027): Research Notebook vs Project Crew",
+    metaDescription:
+      "NotebookLM (Gemini Notebook) turns your sources into briefs and audio. Ceyo's crew turns a brief into finished projects. Compare sources, pricing and fit.",
+    shortAnswer:
+      "Choose NotebookLM if you want to understand a set of sources: ask questions grounded in your files, and turn them into briefs, mind maps or audio overviews. Choose Ceyo if you want a crew to go beyond understanding and finish the project those sources point to, with scheduled work and a shared workspace.",
+    rows: [
+      ["Best for", "Studying and synthesizing your own documents and sources", "Finishing whole projects with a crew, beyond the sources"],
+      ["Grounding", "Answers and creations are grounded in the sources you upload to a notebook", "Bots gather new material and work from a brief, keeping prior outputs"],
+      ["Entry price (checked 2 Jan 2027)", "Free with a Google account; higher limits via Google AI Plus ($4.99/mo) or Pro ($19.99/mo)", "Free (1 bot, no card); Plus $20/mo"],
+      ["Higher limits example", "Google AI Pro raises notebooks to 500 per user and sources to 300 per notebook (official help tables)", "Paid plans raise bots, browser minutes and daily allowance"],
+    ],
+    workflowJob: "turning a pile of market reports into a launch decision.",
+    workflowCompetitor:
+      "you upload the reports to notebooks, ask grounded questions, and generate briefs, mind maps or an audio overview from those sources; the insight step is excellent, and the follow-through work is still yours to start.",
+    workflowCeyo:
+      "a researcher bot reads your named sources and the web, a writer bot drafts the launch brief, and builders turn the decision into pages or files, all kept in a shared workspace you review and approve.",
+    pricingCompetitor:
+      "NotebookLM (official Google help and plans pages, checked 2 Jan 2027): free with a Google account (100 notebooks, 50 sources per notebook); Google AI Plus $4.99/mo and Google AI Pro $19.99/mo raise those limits.",
+    whenBetter:
+      "Your core job is understanding material you already have; lectures, reports and PDFs need summaries, quizzes or audio you can replay; grounded answers beat open-ended generation for study and research.",
+    faqs: [
+      ["Can Ceyo replace NotebookLM?", "For pure source study, keep NotebookLM: grounded question-answering over your files is its strength. Ceyo takes over after understanding, when the project itself needs doing."],
+      ["Is NotebookLM free?", "Yes, with standard limits (official tables list 100 notebooks per user and 50 sources per notebook). Google AI Plus at $4.99/mo and Pro at $19.99/mo raise limits."],
+      ["Does Ceyo work from my documents?", "Yes: bots work from briefs and files in the shared workspace, and can research beyond them. NotebookLM stays grounded in what you upload."],
+      ["Which fits a founder reading reports weekly?", "Read in NotebookLM, then hand the decision to a Ceyo crew to execute. Many founders use both in that order."],
+    ],
+    alternatives:
+      "Looking for a NotebookLM alternative that does the project, not just the reading? Judge by the next step: understanding sources points to NotebookLM; finishing work from them is where a crew earns its place.",
+  },
+  langgraph: {
+    slug: "langgraph",
+    name: "LangGraph",
+    metaTitle: "Ceyo vs LangGraph (2027): Build Agents in Code vs Brief a Ready Crew",
+    metaDescription:
+      "LangGraph is LangChain's code framework for custom agents, free and open source. Ceyo is a ready crew from a plain brief. Compare build vs hire and pricing.",
+    shortAnswer:
+      "Choose LangGraph if you are a developer who wants fine-grained control over custom agent workflows in code, with persistence and human-in-the-loop built in. Choose Ceyo if you want the finished crew without building it: describe the project once, approve the brief, and review the deliverable.",
+    rows: [
+      ["Best for", "Developers building bespoke, long-running agent systems", "Founders who need project output, not an agent to build"],
+      ["What you build", "Agents and graphs in code with LangGraph's low-level primitives (MIT licensed, free)", "Nothing: role bots are ready; you supply the brief and approvals"],
+      ["Running it", "On your infrastructure, or LangSmith Agent Server on Plus and Enterprise plans", "In Ceyo's cloud workspace, on demand or on schedule"],
+      ["Entry price (checked 2 Jan 2027)", "Framework free; LangSmith Developer $0/seat then pay as you go, Plus $39/seat/mo then pay as you go", "Free (1 bot, no card); Plus $20/mo"],
+    ],
+    workflowJob: "an inbox triage system that drafts replies every morning.",
+    workflowCompetitor:
+      "you design the graph, add persistence and approval checks, test the flows, and deploy it through LangSmith Agent Server or your own hosting; the framework gives control, and you own building and maintaining the system.",
+    workflowCeyo:
+      "you brief a support crew once with triage rules, tone and what must never send without approval; scheduled runs draft replies and flag escalations in chat, so the system exists from the brief instead of from a codebase.",
+    pricingCompetitor:
+      "LangGraph (official LangChain pages, checked 2 Jan 2027): the library is free and MIT licensed; deployment and observability run through LangSmith, listed at Developer $0 per seat then pay as you go and Plus $39 per seat per month then pay as you go.",
+    whenBetter:
+      "You have developers and need agents with custom control flow, durable state and approvals in code; your agents must run in your VPC or your cloud; building reusable agent infrastructure is the actual goal.",
+    faqs: [
+      ["Is LangGraph free?", "Yes: LangChain describes it as an MIT-licensed open-source library that is free to use. Hosting, observability and deployment are separate, through LangSmith plans."],
+      ["Is Ceyo a framework like LangGraph?", "No. LangGraph is a runtime for building agents; Ceyo is a finished crew you brief in plain language and review by deliverable."],
+      ["I cannot code. LangGraph or Ceyo?", "LangGraph rewards engineering time with total control. Without a developer, Ceyo gets you from brief to deliverable without a build phase."],
+      ["What does running LangGraph agents cost?", "The library is free; LangSmith Plus is listed at $39 per seat per month then pay as you go, including Agent Server access. Budget hosting on top if you self-host."],
+    ],
+    alternatives:
+      "Looking for a LangGraph alternative without writing code? If you do not want to design, deploy and maintain graphs, a ready crew briefed in plain language is the alternative this page describes.",
+  },
+  "copilot-studio": {
+    slug: "copilot-studio",
+    name: "Microsoft Copilot Studio",
+    metaTitle: "Ceyo vs Microsoft Copilot Studio (2027): Build Agents vs Hire a Crew",
+    metaDescription:
+      "Copilot Studio is Microsoft's no-code agent builder priced in Copilot Credits. Ceyo is a ready crew at published prices. Compare building vs briefing and fit.",
+    shortAnswer:
+      "Choose Copilot Studio if your organization builds and governs custom agents across Microsoft channels, and you are comfortable buying Copilot Credits. Choose Ceyo if you want a ready crew from a plain brief at published plan prices, without designing agents or managing credit packs.",
+    rows: [
+      ["Best for", "Organizations publishing governed custom agents to many channels", "Founders and small teams delegating whole projects"],
+      ["What you build", "Agents with natural language or a graphical interface, tested and published by you", "Nothing: role bots are ready; you supply the brief and approvals"],
+      ["Entry price (checked 2 Jan 2027)", "Credit packs of 25,000 Copilot Credits; pay-as-you-go at $0.01 per credit (official Microsoft pages)", "Free (1 bot, no card); Plus $20/mo"],
+      ["Channels", "Publish agents beyond your organization with a standalone plan; internal use can come with Microsoft 365 Copilot", "Ceyo app and Telegram, with connected apps you approve"],
+    ],
+    workflowJob: "a governed internal help agent for staff questions.",
+    workflowCompetitor:
+      "your team designs the agent, connects knowledge and actions, tests it, and publishes it under tenant governance; usage burns Copilot Credits per response or action, including voice agents billed by call length.",
+    workflowCeyo:
+      "you brief a crew with your sources and rules once; it answers from the shared workspace, drafts follow-ups, and waits for approval on sensitive actions, at a flat plan price instead of per-credit metering.",
+    pricingCompetitor:
+      "Microsoft Copilot Studio (official Microsoft pricing and licensing pages, checked 2 Jan 2027): packs of 25,000 Copilot Credits (pricing page lists $250 per pack per month; the licensing guide lists $200 per pack per month billed annually), or pay-as-you-go at $0.01 per credit with no up-front commitment.",
+    whenBetter:
+      "You are a Microsoft tenant that must publish agents to internal and external channels under governance; building many custom agents is the program; credit consumption matches your scale.",
+    faqs: [
+      ["What does Copilot Studio cost?", "Microsoft lists 25,000-credit packs (its pricing page shows $250 per pack per month and its licensing guide shows $200 billed annually) plus pay-as-you-go at $0.01 per credit. Check the current page before budgeting."],
+      ["Can individuals use Copilot Studio?", "It is sold as a tenant-wide license, and publishing needs a standalone plan; individuals mainly meet it through an employer's Microsoft 365 Copilot setup. Ceyo starts with one free bot and no card."],
+      ["Is Ceyo a Copilot Studio alternative?", "For governed enterprise agent programs, Copilot Studio is the platform. For a founder who wants project work done by a crew, Ceyo is the alternative: brief once, flat price."],
+      ["How does credit pricing compare?", "Credits meter each response or action, so cost follows usage. Ceyo plans are flat monthly prices, which makes a heavy week predictable."],
+    ],
+    alternatives:
+      "Looking for a Copilot Studio alternative without building agents? If designing and governing agents is not the job, a ready crew at a flat price is the alternative described here.",
   },
 };
