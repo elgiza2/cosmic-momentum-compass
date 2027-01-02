@@ -3,8 +3,9 @@ import { useMyProfile } from "@/lib/profile/myProfile";
 import { askConfirm, askText } from "@/components/common/CeyoConfirm";
 import { toast } from "sonner";
 import { SubscriptionStar } from "@/components/common/SubscriptionStar";
+import { GlassButton } from "@/components/liquid-glass";
 /** Grok-style home for Ceyo bots and multi-bot groups, backed by real AgentSky chats. */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { backToPrevious } from "@/hooks/useSmartBack";
 import { capturePhonePrompt, phoneBotIdentity } from "@/lib/native/assistantBridge";
@@ -30,6 +31,29 @@ import {
   X,
 } from "lucide-react";
 import { clampDrawerP, drawerDragLocked, drawerSnapTarget, drawerWidthPx } from "./hub/drawerDrag";
+
+// First-paint glass fallback for the homepage glass controls (owner-
+// approved trial lg=home, 2 Jan 2027): the WebGL glass only takes over
+// once the shared engine has compiled and drawn, so without this the
+// controls sat on flat stock surfaces for a moment -- the "glass takes
+// time to load" gap. Inline styles paint the final glass signature
+// from the first frame (translucent fill, rim border, top highlight,
+// blurred backdrop); colours come from --lg-fb-* vars scoped on
+// .hub-home in home-trial.css so light mode keeps its light face.
+// theme-fixed on each control stops the index.css bg/border remap
+// (!important) from overriding them. No background-image: it is not
+// transitionable and would snap off at data-glass-ready, so the swap
+// is only a short background-color/box-shadow crossfade. Sizes and
+// handlers are unchanged from the previous plain buttons.
+const LG_FB_BTN: CSSProperties = {
+  color: "var(--lg-fb-ink)",
+  border: "1px solid var(--lg-fb-border)",
+  backgroundColor: "var(--lg-fb-btn-bg)",
+  boxShadow: "var(--lg-fb-btn-shadow)",
+  backdropFilter: "blur(16px) saturate(1.45)",
+  WebkitBackdropFilter: "blur(16px) saturate(1.45)",
+  transition: "background-color .35s ease-out, border-color .35s ease-out, box-shadow .35s ease-out",
+};
 import SEOHead from "@/components/common/SEOHead";
 import { Button } from "@/components/ui/button";
 import "@/styles/subscriptions.css";
@@ -584,9 +608,9 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   const listContent = (
     <aside className="hub-home hub-homepage" id="hub-homepage" aria-label="Bots and groups">
       <header className="hub-home-header">
-        <button type="button" aria-label="Account" className="hub-user-avatar" onClick={() => navSettings("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</button>
+        <GlassButton aria-label="Account" title="Account" className="hub-user-avatar theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%", overflow: "hidden" }} onClick={() => navSettings("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</GlassButton>
         <div className="hub-plus-wrap" ref={plusRef}>
-          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><HubIconButton label="Create" onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }} active={plusOpen}><Plus size={22} /></HubIconButton></span>
+          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><GlassButton aria-label="Create" title="Create" data-active={plusOpen} className="hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }}><Plus size={22} /></GlassButton></span>
           {plusOpen && <div className="hub-menu hub-plus-menu" role="menu"><button type="button" role="menuitem" onClick={() => go({ new: "bot" })}>New Bot</button><button type="button" role="menuitem" onClick={() => go({ new: "group" })}>New Group</button></div>}
         </div>
       </header>
@@ -666,8 +690,8 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       <div className="hub-home-bottom">
         <div className="hub-apps-wrap">
           <div className="hub-subscription-tools">
-            <button type="button" className="hub-subscription-star" aria-label="Subscriptions" title="Subscriptions" onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><SubscriptionStar /></button>
-            <HubIconButton label="More" className="hub-apps-btn" active={appsOpen} onClick={() => setAppsOpen((open) => !open)}><MoreHorizontal size={22} strokeWidth={1.8} /></HubIconButton>
+            <GlassButton aria-label="Subscriptions" title="Subscriptions" className="hub-subscription-star hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><SubscriptionStar /></GlassButton>
+            <GlassButton aria-label="More" title="More" data-active={appsOpen} className="hub-apps-btn hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setPlusOpen(false); setAppsOpen((open) => !open); }}><MoreHorizontal size={22} strokeWidth={1.8} /></GlassButton>
           </div>
           {appsOpen && <div className="hub-backdrop" onPointerDown={() => setAppsOpen(false)} />}
           {appsOpen && (
@@ -678,7 +702,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
             </div>
           )}
         </div>
-        <button type="button" className="hub-search-trigger" onClick={() => setSearchOpen(true)}><Search size={18} /><span>Search</span></button>
+        <GlassButton aria-label="Search" className="hub-search-trigger theme-fixed" style={{ ...LG_FB_BTN, height: 44, borderRadius: 999 }} onClick={() => setSearchOpen(true)}><Search size={18} /><span>Search</span></GlassButton>
       </div>
       {rowMenu && <div className="hub-backdrop" onPointerDown={() => setRowMenu(null)} />}
       {rowMenu && (() => {

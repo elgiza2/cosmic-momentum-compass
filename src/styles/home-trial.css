@@ -1336,3 +1336,49 @@ html.light .hub-homepage-root .hub-content .cx-chat {
   overflow-wrap: anywhere;
   min-width: 0;
 }
+
+/* Homepage glass controls + floating header pass-behind (owner-approved
+   trial lg=home, 2 Jan 2027; ported for production homepage): real
+   WebGL glass on the Account avatar, Create (+), Subscriptions star,
+   More (...) and the Search trigger (AgentHubPage.tsx GlassButtons,
+   same handlers/sizes), with the first-paint fallback paints above
+   (LG_FB_BTN inline styles; --lg-fb-* vars here so light mode keeps
+   its light face). On mobile in dark mode the header floats
+   transparent over the full-height scroller like the chat header, so
+   rows pass behind the C/+ glass and emerge below it; resting
+   clearance is scroll padding only (header: safe-top padding + 54px;
+   bottom bar: safe-bottom padding + 66px). Desktop and light mode
+   keep the existing in-flow header layout exactly as before. The
+   bottom bar was already absolute/floating in production. */
+.hub-homepage-root .hub-home {
+  --lg-fb-ink: #fff;
+  --lg-fb-border: rgba(255,255,255,.34);
+  --lg-fb-btn-bg: rgba(255,255,255,.10);
+  --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 1px rgba(255,255,255,.10), 0 10px 26px rgba(0,0,0,.38);
+  --lg-fb-card-bg: rgba(24,28,38,.52);
+  --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 1px rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.36);
+}
+html.light .hub-homepage-root .hub-home {
+  --lg-fb-ink: #1c1c1e;
+  --lg-fb-border: rgba(0,0,0,.14);
+  --lg-fb-btn-bg: rgba(255,255,255,.55);
+  --lg-fb-btn-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 8px 22px rgba(30,30,40,.12);
+  --lg-fb-card-bg: rgba(255,255,255,.65);
+  --lg-fb-card-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 10px 26px rgba(30,30,40,.12);
+}
+/* Keep the lucide icons at their production sizes: the kit button's
+   size classes cap descendant svgs smaller than the previous buttons. */
+.hub-homepage-root .hub-home .hub-lg-btn:not(.hub-subscription-star) svg { width: 22px; height: 22px; }
+@media (max-width: 860px) {
+  html:not(.light) .agent-hub.hub-homepage-root .hub-home .hub-home-header {
+    position: absolute !important; top: 0; left: 0; right: 0;
+    min-height: calc(max(14px, env(safe-area-inset-top, 0px)) + 54px);
+    background: transparent !important; border: 0 !important; box-shadow: none !important;
+    pointer-events: none;
+  }
+  html:not(.light) .agent-hub.hub-homepage-root .hub-home .hub-home-header > * { pointer-events: auto; }
+  html:not(.light) .agent-hub.hub-homepage-root .hub-home .hub-home-scroll {
+    padding-top: calc(max(14px, env(safe-area-inset-top, 0px)) + 54px);
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 66px);
+  }
+}
