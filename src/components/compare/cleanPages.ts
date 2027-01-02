@@ -1,4 +1,4 @@
-/** The rebuilt clean /compare pages (first batch approved 1 Jan 2027; second batch added 2 Jan 2027 from official competitor pages).
+/** The rebuilt clean /compare pages (first batch approved 1 Jan 2027; second batch added 2 Jan 2027 and third batch (Gumloop, Botpress, Voiceflow, MindStudio, Dust, Intercom Fin) added 2 Jan 2027 from official competitor pages).
  *  Copy is the fixed draft text from "Drafts: Six Clean Comparison Pages
  *  for ceyo.si" (spot re-check PASS). English only, no intro-price copy.
  *  Competitor figures were re-checked on official pages at build time
@@ -456,4 +456,197 @@ export const CLEAN_PAGES: Record<string, CleanPage> = {
     alternatives:
       "Looking for a Copilot Studio alternative without building agents? If designing and governing agents is not the job, a ready crew at a flat price is the alternative described here.",
   },
+  gumloop: {
+    slug: "gumloop",
+    name: "Gumloop",
+    metaTitle: "Ceyo vs Gumloop (2027): Ready Crew vs Build-Your-Own Agents",
+    metaDescription:
+      "Gumloop lets you build credit-based agent workflows. Ceyo is a ready crew at flat prices. Compare pricing, building effort, and fit for project work.",
+    shortAnswer:
+      "Choose Gumloop if you want to build your own agents and workflows in a no-code builder, connecting your apps and paying credits for model calls, tool calls and compute as they run. Choose Ceyo if you want the finished crew without building it: describe the project once, approve the brief, and review the deliverable at a flat monthly price.",
+    rows: [
+      ["Best for", "Building custom agents and workflows, then running them on credits", "Whole projects finished by a ready crew from a brief"],
+      ["How runs are billed", "Credits: model calls at cost, tool calls from 1 credit, compute 5 credits per active minute, plus 8% orchestration fee (official credits docs)", "Flat monthly plans, so a heavy week does not change the bill"],
+      ["Entry price (checked 2 Jan 2027)", "Enterprise custom on the pricing page; official credits docs list Standard Pro $37/mo with 20,000 credits/mo", "Free (1 bot, no card); Plus $20/mo"],
+      ["Voice", "Voice calls billed per minute in credits (about 10/min for GPT Live models, about 16/min for Grok Voice, official docs)", "Talk to your bots by voice in the app"],
+    ],
+    workflowJob: "weekly lead research and outreach preparation.",
+    workflowCompetitor:
+      "you design the agent, connect the tools, and test the flow; every run then spends credits (1 credit = $0.005, model calls billed at cost, connector calls from 1 credit, active compute at 5 credits per session-minute, plus an 8% orchestration fee), and Pro credits do not roll over month to month.",
+    workflowCeyo:
+      "you brief a research crew once with the market, sources and output format; scheduled runs gather leads into the shared workspace, draft the outreach notes, and deliver them in chat for your approval before anything sends.",
+    pricingCompetitor:
+      "Gumloop (official pricing and credits pages, checked 2 Jan 2027): the pricing page lists Enterprise with custom pricing, unlimited agents and 35+ models; Gumloop's credits documentation lists Standard Pro at $37/mo with 20,000 credits per month and overage at $0.005 per credit. Confirm that Pro is open for sign-up on the pricing page before budgeting on it.",
+    whenBetter:
+      "You enjoy designing agents and want full control over models, tools and deployment, including bring-your-own-key or VPC options on Enterprise; paying per credit for exactly the work an agent does matches how you want to budget.",
+    faqs: [
+      ["How does Gumloop pricing work?", "Credits at 1 credit = $0.005: model calls bill at cost, connector tool calls start at 1 credit each, active compute is 5 credits per session-minute, and an 8% orchestration fee is added. Their docs list Standard Pro at $37/mo with 20,000 monthly credits that do not roll over."],
+      ["Is the $37 Pro plan shown on Gumloop's pricing page?", "The pricing page currently shows Enterprise custom pricing. Gumloop's official credits documentation still lists Standard Pro at $37/mo, so check the live pricing page before budgeting — as this comparison did on 2 Jan 2027."],
+      ["Can Ceyo replace Gumloop?", "If you want to design workflows yourself, Gumloop is the builder. Ceyo replaces the building step for founders: a ready crew briefed in plain language, at flat monthly prices instead of per-run credits."],
+      ["Which fits a non-technical founder?", "Gumloop is no-code, but you still design, test and maintain the agent. Ceyo starts from your project brief and the deliverable you want to review."],
+    ],
+    alternatives:
+      "Looking for a Gumloop alternative without building agents? If designing workflows is not the job, a ready crew briefed once and priced flat is the alternative described here.",
+  },
+  botpress: {
+    slug: "botpress",
+    name: "Botpress",
+    metaTitle: "Ceyo vs Botpress (2027): Support Bots by Conversation vs Project Crew",
+    metaDescription:
+      "Botpress prices support agents by monthly conversations. Ceyo is a crew for whole projects at flat prices. Compare channels, pricing, and fit here.",
+    shortAnswer:
+      "Choose Botpress if your job is customer support on your own website and WhatsApp: you build support agents in its Studio and pay for monthly conversation volume. Choose Ceyo if the work is whole projects across research, writing and connected apps, run by a crew at published flat prices.",
+    rows: [
+      ["Best for", "Customer-support agents on webchat and WhatsApp, built in Studio", "Whole projects across apps, files and research"],
+      ["How pricing works", "Monthly conversation packs: Plus $150/mo billed annually for 250 conversations; Team $750/mo billed annually for 1,500 (official pricing page)", "Flat monthly plans: Free, Plus $20/mo, Pro $60/mo"],
+      ["Entry price (checked 2 Jan 2027)", "Free $0 with 100 conversations, 3 seats and 3 AI agents", "Free (1 bot, no card); Plus $20/mo"],
+      ["Channels", "Webchat and WhatsApp on Plus, whitelabel webchat included; a voice call counts 3 minutes as 1 conversation (official FAQ)", "App and Telegram chat, voice in the app, and app connections you approve"],
+    ],
+    workflowJob: "answering the same customer questions on your website every day.",
+    workflowCompetitor:
+      "you build the support agent in Studio, publish it to webchat or WhatsApp, and tune its answers; usage counts conversations (an exchange with at least two user messages), extra packs of 100 are added automatically near the limit, and AI usage is metered separately.",
+    workflowCeyo:
+      "you brief a support crew with your answers, tone and escalation rules; it drafts replies in your connected apps and waits for your approval before anything sensitive sends, then keeps going into the follow-up work behind the ticket.",
+    pricingCompetitor:
+      "Botpress (official pricing page, checked 2 Jan 2027): Free $0 with 100 conversations; Plus $150/mo billed annually with 250 conversations and $25 of AI usage included; Team $750/mo billed annually with 1,500 conversations and $150 of AI usage included; Enterprise custom. Extra packs are $65 per 100 conversations on Plus and $50 per 100 on Team.",
+    whenBetter:
+      "You run a support operation on your own site or WhatsApp and need whitelabel webchat, team routing, RBAC and team analytics; predictable conversation volume matches your ticket load better than a project crew.",
+    faqs: [
+      ["How is Botpress priced?", "By conversations, not seats filling up: Free includes 100, Plus ($150/mo billed annually) includes 250, and Team ($750/mo billed annually) includes 1,500, with extra packs of 100 and metered AI usage on top."],
+      ["What counts as a conversation on Botpress?", "Any exchange with at least two messages from the end user in a billing month; a voice call counts 3 minutes as 1 conversation, per Botpress's official FAQ."],
+      ["Can Ceyo replace Botpress?", "For a support widget on your website, Botpress is built for that job. Ceyo replaces the wider project work around support: research, follow-ups and documents, by a crew at flat prices."],
+      ["Which should a small business pick?", "If all you need is webchat answers, start with Botpress Free. If support is one part of a bigger weekly project load, start with Ceyo Free and brief a crew."],
+    ],
+    alternatives:
+      "Looking for a Botpress alternative for project work, not just support chat? Judge by scope: website support questions point to Botpress; whole projects that keep moving point to a crew.",
+  },
+  voiceflow: {
+    slug: "voiceflow",
+    name: "Voiceflow",
+    metaTitle: "Ceyo vs Voiceflow (2027): Quoted CX Platform vs Flat-Price Crew",
+    metaDescription:
+      "Voiceflow prices CX agents by quote plus usage credits, with no published list prices. Ceyo is flat-priced. Compare channels, pricing model, and fit.",
+    shortAnswer:
+      "Choose Voiceflow if you are an enterprise CX team deploying governed agents across voice and chat, with observability and evaluations, and you are comfortable getting a quote. Choose Ceyo if you want project work done by a ready crew at published flat prices, with no sales process before you start.",
+    rows: [
+      ["Best for", "Enterprise CX teams running production voice and chat agents", "Founders and small teams finishing whole projects"],
+      ["How pricing works", "Monthly plan fee plus add-ons (editor seats, phone numbers) plus credit-based usage; business pricing is quoted and no list prices are published (official Voiceflow AI info, 14 Dec 2026)", "Published flat monthly plans: Free, Plus $20/mo, Pro $60/mo, Ultra $120/mo"],
+      ["Entry price (checked 2 Jan 2027)", "New accounts start with free credits and no card required; plan prices are quoted per account", "Free (1 bot, no card); Plus $20/mo"],
+      ["Usage example", "Saved credits pricing table (8 Dec 2026): chat usage $0.005 per message and phone usage $0.05 per minute, before model costs", "Plan allowances cover crew work; sensitive actions wait for approval"],
+    ],
+    workflowJob: "answering support questions by phone and chat around the clock.",
+    workflowCompetitor:
+      "you design playbooks and deterministic workflows in the builder, deploy them across voice and chat, and watch evaluations and cost in observability; agents consume credits for messages, model calls and call minutes, with auto top-ups when the balance runs out.",
+    workflowCeyo:
+      "you brief a crew with your policies and answers once; it handles the follow-through work in the apps you connect, drafts replies for your sign-off, and reports back in chat, at a flat plan price instead of a quoted platform fee plus credits.",
+    pricingCompetitor:
+      "Voiceflow (official pages, checked 2 Jan 2027): Voiceflow states plainly that it does not publish list prices — billing combines a monthly plan fee, optional add-ons such as editor seats and phone numbers, and credit-based usage, and business pricing is quoted. Its saved credits pricing table dated 8 Dec 2026 lists chat usage at $0.005 per message and phone usage at $0.05 per minute, separate from model rates.",
+    whenBetter:
+      "You need production-grade CX deployment with environments, evaluations, role permissions and phone numbers at enterprise scale; a quoted agreement with an account team is how your company buys software.",
+    faqs: [
+      ["How much does Voiceflow cost?", "Voiceflow does not publish list prices: a monthly plan fee, add-ons and credit usage combine into the bill, and business pricing is quoted. Budgeting starts with a quote, plus usage rates such as $0.005 per chat message in its saved pricing table."],
+      ["Can I try Voiceflow without a card?", "Officially, new accounts start with a one-time grant of free credits and no credit card required. Ceyo Free also needs no card: 1 bot to start."],
+      ["Can Ceyo replace Voiceflow?", "For enterprise CX programs with telephony at scale, Voiceflow is the platform. For a founder or small team, Ceyo is the flat-price alternative: brief a crew, approve sensitive actions, review deliverables."],
+      ["Why does Ceyo publish prices?", "So you can judge fit before talking to anyone. Flat monthly plans make a heavy week predictable, where credit usage follows every message and minute."],
+    ],
+    alternatives:
+      "Looking for a Voiceflow alternative with a published price? If a quote process and per-usage credits are more machine than you need, a ready crew at a flat price is the alternative described here.",
+  },
+  mindstudio: {
+    slug: "mindstudio",
+    name: "MindStudio",
+    metaTitle: "Ceyo vs MindStudio (2027): Build Agents in Remy vs Brief a Ready Crew",
+    metaDescription:
+      "MindStudio is now Remy: $99/mo after 30 days at $0, plus model usage at cost. Ceyo is a ready crew from $20/mo. Compare building vs briefing here.",
+    shortAnswer:
+      "Choose MindStudio (now Remy) if you want to build and deploy your own agents: a visual builder, schedules and triggers, 1,000+ integrations, and model usage billed at cost. Choose Ceyo if you want the project finished by a ready crew from a plain brief, without building or maintaining an agent yourself.",
+    rows: [
+      ["Best for", "Builders designing, deploying and scheduling their own agents", "Founders who need project output, not an agent to build"],
+      ["What you build", "Agents in a visual builder: deploy as web apps, backend automations, browser-extension or email-triggered agents (official site)", "Nothing: role bots are ready; you supply the brief and approvals"],
+      ["Entry price (checked 2 Jan 2027)", "Legacy Individual $20/mo plus usage ($16/mo billed yearly); Remy is $99/mo after 30 days at $0, for up to 5 builders", "Free (1 bot, no card); Plus $20/mo"],
+      ["Model costs", "Billed separately at cost with no markup via 200+ models, or bring your own API keys (official pricing page)", "Included in plan allowances for crew work"],
+    ],
+    workflowJob: "turning a recurring report into an automated weekly brief.",
+    workflowCompetitor:
+      "you build the agent in the visual builder, choose a trigger (schedule, email, webhook or API), connect the apps it needs, and deploy it; runs are unlimited on the legacy Individual plan, while model usage bills at cost as the agent works.",
+    workflowCeyo:
+      "you brief a researcher and writer crew with the sources and format once; scheduled runs produce the brief in the shared workspace and deliver it in chat, and you review the output instead of maintaining a workflow.",
+    pricingCompetitor:
+      "MindStudio (official pricing page, checked 2 Jan 2027): MindStudio is now Remy — 30 days at $0, then $99/mo for up to 5 builders, with AI model usage billed separately at cost and no markup. The legacy Individual plan is still listed at $20/mo plus usage ($16/mo billed yearly) with unlimited agents and runs, and Business is custom.",
+    whenBetter:
+      "Building reusable agents is the actual goal: you want schedules, email and webhook triggers, a Chrome extension agent, or agents your team deploys as apps and backend automations.",
+    faqs: [
+      ["What does MindStudio cost now?", "Its pricing page leads with Remy at $99/mo after 30 days at $0, plus model usage at cost. The legacy Individual plan remains listed at $20/mo plus usage, or $16/mo billed yearly, with unlimited agents and runs."],
+      ["Can MindStudio agents run on a schedule?", "Yes: official pages describe schedule triggers (for example daily at a set time), plus email, webhook and API triggers, and over 1,000 pre-built integrations."],
+      ["Is Ceyo a MindStudio alternative?", "For building agents, MindStudio is the builder. Ceyo is the alternative when you do not want to build: a ready crew briefed in plain language at flat prices."],
+      ["Which fits a solo founder?", "If you will maintain the automation yourself, MindStudio rewards the build. If the brief is the work, Ceyo gets you to the deliverable without a builder phase."],
+    ],
+    alternatives:
+      "Looking for a MindStudio alternative without the builder? If designing and maintaining agents is not the job, a ready crew at a flat price is the alternative described here.",
+  },
+  dust: {
+    slug: "dust",
+    name: "Dust",
+    metaTitle: "Ceyo vs Dust (2027): Enterprise Agent Workspace vs Personal Crew",
+    metaDescription:
+      "Dust is an enterprise agent workspace priced per seat in credits. Ceyo is a personal crew at flat prices. Compare models, connectors, pricing and fit.",
+    shortAnswer:
+      "Choose Dust if your company wants every employee to have custom agents over company data, with SSO, connectors and governance. Choose Ceyo if you are a founder or small team who wants a personal crew for whole projects at published flat prices, without an enterprise workspace behind it.",
+    rows: [
+      ["Best for", "Companies deploying custom agents over their own data", "Founders and small teams delegating whole projects"],
+      ["Models and data", "20+ frontier models; Slack, Notion, GitHub, Drive and 20+ more connectors, or any tool via MCP (official pricing page)", "Connected apps you approve, web research, and a shared project workspace"],
+      ["Entry price (checked 2 Jan 2027)", "Free €0 with 500 lifetime credits; Pro €24/seat/mo billed yearly with 8,000 credits per seat per month", "Free (1 bot, no card); Plus $20/mo"],
+      ["Governance", "SSO, SOC 2 Type II and US/EU data residency; SCIM, audit logs and pooled credits on Enterprise", "Sensitive actions wait for your approval before they run"],
+    ],
+    workflowJob: "answering staff questions from company documents every week.",
+    workflowCompetitor:
+      "admins connect the data sources and set spaces and permissions; employees use custom agents with their skills, knowledge and tools, on schedules and triggers, while credits are charged per message and reset each billing period.",
+    workflowCeyo:
+      "you brief a crew with the sources and rules once; it gathers, writes and builds in a shared workspace, delivers on schedule in chat, and waits for approval on sensitive actions, at a flat plan price.",
+    pricingCompetitor:
+      "Dust (official pricing page, checked 2 Jan 2027): Free €0 with 500 lifetime credits; Pro €30/seat/mo monthly or €24/seat/mo billed yearly with 8,000 credits per seat per month; Max €150/seat/mo or €120 billed yearly with 40,000 credits; Enterprise custom. Each seat's monthly credits reset and do not roll over.",
+    whenBetter:
+      "Your company needs agents grounded in internal data for many seats, with SSO, data-residency choices and admin controls; mixing Free, Pro and Max seats per employee matches how the workspace is used.",
+    faqs: [
+      ["How is Dust priced?", "Per seat in credits: Free €0 with 500 lifetime credits, Pro €24/seat/mo billed yearly with 8,000 credits monthly, and Max €120/seat/mo billed yearly with 40,000 credits. Credits reset each period and do not roll over."],
+      ["Which models does Dust include?", "Officially 20+ frontier models from OpenAI, Anthropic, Google, Mistral and DeepSeek across plans, chosen per agent; heavier models consume more credits per message."],
+      ["Can Ceyo replace Dust?", "For company-wide agents over internal data, Dust is the workspace. Ceyo replaces the founder-scale version: a personal crew for projects, at flat prices and without seat mixing."],
+      ["Which should a small team pick?", "If agents must answer from company documents for the whole team, start with Dust Free. If projects are the work, start with Ceyo Free and brief a crew."],
+    ],
+    alternatives:
+      "Looking for a Dust alternative for a small team? If enterprise seat credits and admin setup are more machine than you need, a personal crew at a flat price is the gap Ceyo fills.",
+  },
+  "intercom-fin": {
+    slug: "intercom-fin",
+    name: "Intercom Fin",
+    metaTitle: "Ceyo vs Intercom Fin (2027): Support Outcomes vs Project Crew Prices",
+    metaDescription:
+      "Intercom Fin charges $0.99 per outcome plus seat plans. Ceyo users pay flat monthly plans with no per-outcome fees. Compare pricing, channels and fit.",
+    shortAnswer:
+      "Choose Intercom Fin if customer support is the job: an AI agent inside Intercom (or on your existing helpdesk) that resolves questions across channels and charges only when an outcome happens. Choose Ceyo if you want a crew for whole projects, where support is one task among research, writing and follow-ups, at flat monthly prices.",
+    rows: [
+      ["Best for", "Support teams resolving customer questions in helpdesk channels", "Whole projects across research, writing, builds and follow-ups"],
+      ["How pricing works", "Fin $0.99 per outcome on chat and email, Fin Voice 1.99 dollars per voice outcome, on top of per-seat helpdesk plans (official pages)", "Flat monthly plans with no per-outcome metering"],
+      ["Entry price (checked 2 Jan 2027)", "Fin included on Intercom plans to turn on, charged only on outcomes; standalone Fin on an existing helpdesk carries minimum commitments", "Free (1 bot, no card); Plus $20/mo"],
+      ["Outcome rule", "At most once per conversation, and nothing when the customer asks for a human or Fin cannot answer (official help article)", "A heavy week of questions does not change the monthly bill"],
+    ],
+    workflowJob: "resolving repeat support questions before a human sees them.",
+    workflowCompetitor:
+      "Fin learns from your support content, answers across chat, email and voice inside your helpdesk, and hands off to agents in the inbox when needed; an outcome counts when the issue is resolved or no more help is requested within 48 hours.",
+    workflowCeyo:
+      "you brief a support crew with your tone, answers and escalation rules; it drafts replies and follow-ups in the apps you connect, waits for your approval before anything sensitive sends, and continues into the project work behind the ticket.",
+    pricingCompetitor:
+      "Intercom Fin (official pricing and help pages, checked 2 Jan 2027): Fin AI Agent is $0.99 per outcome for chat and email, Fin Voice is 1.99 dollars per voice outcome, and Intercom seats are Essential $39/seat/mo monthly ($29 billed annually), Advanced $99 ($85), or Expert $139 ($132).",
+    whenBetter:
+      "You run a dedicated support operation in Intercom or another helpdesk and want resolutions priced per outcome, with spending limits and voice outcomes handled natively.",
+    faqs: [
+      ["How much does Intercom Fin cost?", "Fin is $0.99 per outcome over chat and email and 1.99 dollars per Fin Voice outcome, alongside Intercom seat plans from $39/seat/mo monthly. Standalone Fin for an existing helpdesk is also $0.99 per outcome with minimum commitments."],
+      ["When are you charged for Fin?", "Only on an outcome: the customer confirms resolution, asks for no more help after Fin answers, or Fin completes a configured Procedure. If the customer asks for a human, you pay nothing for that conversation."],
+      ["Can Ceyo replace Intercom Fin?", "For a helpdesk centered on resolutions, Fin is purpose-built. Ceyo replaces the project side: a crew that does the research, writing and follow-through around support, at flat prices."],
+      ["Which pricing model fits better?", "Per-outcome pricing follows resolved volume; flat plans follow the calendar. If your month is mostly ticket resolutions, Fin's model fits. If it is mostly projects, Ceyo's does."],
+    ],
+    alternatives:
+      "Looking for an Intercom Fin alternative for project work? Judge by the job: ticket resolutions at scale point to Fin; whole projects that continue after the ticket point to a crew.",
+  },
 };
+

@@ -18,6 +18,30 @@ describe("landing host routing", () => {
     expect(html).toContain('<link rel="canonical" href="https://ceyo.si/">');
     expect(html).not.toContain("Start for $1");
   });
+  it("serves the landing home from the worker x-ceyo-host stamp when x-forwarded-host is the deployment alias", async () => {
+    const res = await landingHostResponse(new Request("https://cosmic-momentum-compass.vercel.app/", {
+      headers: { "x-ceyo-host": "ceyo.si", "x-forwarded-host": "cosmic-momentum-compass.vercel.app" },
+    }));
+    expect(res?.status).toBe(200);
+    const html = await res!.text();
+    expect(html).toContain("Fire your chatbot.");
+    expect(html).toContain('<link rel="canonical" href="https://ceyo.si/">');
+  });
+  it("does not serve the landing when the worker stamp names the web app", async () => {
+    expect(await landingHostResponse(new Request("https://ceyo.vercel.app/", {
+      headers: { "x-ceyo-host": "web.ceyo.si" },
+    }))).toBeNull();
+  });
+  it("ignores a worker stamp that is not a production host", async () => {
+    expect(await landingHostResponse(new Request("https://ceyo.vercel.app/", {
+      headers: { "x-ceyo-host": "evil.example" },
+    }))).toBeNull();
+  });
+  it("ignores the worker stamp when the request host is already the web app", async () => {
+    expect(await landingHostResponse(new Request("https://web.ceyo.si/", {
+      headers: { "x-ceyo-host": "ceyo.si" },
+    }))).toBeNull();
+  });
   it("ignores a forwarded chain with no trusted production host", async () => {
     const res = await landingHostResponse(new Request("https://ceyo.vercel.app/", {
       headers: { "x-forwarded-host": "ceyo.vercel.app, evil.example" },

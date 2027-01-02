@@ -250,7 +250,7 @@ export function pageHead(d: CountryData, origin: string, path: string, scriptFam
   // no hreflang alternates advertising them.
   const indexable = isIndexableCountry(d.code);
   const ld = [
-    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Ceyo", applicationCategory: "BusinessApplication", operatingSystem: "Web, Android", url, inLanguage: d.lang, areaServed: { "@type": "Country", name: d.nameEn },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Ceyo", applicationCategory: "BusinessApplication", operatingSystem: "Web, Android, Windows", url, inLanguage: d.lang, areaServed: { "@type": "Country", name: d.nameEn },
       description: d.description, offers: plansFor(d.code, d.lang).map((p) => ({ "@type": "Offer", name: p.name, price: p.price, priceCurrency: p.currency })) },
     { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: d.lang, mainEntity: d.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
     { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Ceyo", item: origin + "/" }, { "@type": "ListItem", position: 2, name: d.name, item: url }] },

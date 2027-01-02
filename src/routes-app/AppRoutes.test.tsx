@@ -38,13 +38,13 @@ describe("AppRoutes — route tree", () => {
       "/advisors", "/billing/checkout", "/chat", "/checkout", "/computer", "/contact", "/cookies", "/docs", "/docs/:slug",
       "/g/:username", "/help", "/index", "/invite/:token", "/landing", "/library", "/appsumo", "/redeem",
       "/library/preview/:id", "/link/whatsapp", "/login", "/oauth/authorize", "/onboarding", "/privacy", "/refund",
-      "/news", "/referral", "/referral/:code", "/referrals", "/register", "/research", "/reset-password",
+      "/news", "/referral", "/referral/:code", "/referrals", "/register", "/research", "/reset-password", "/bots", "/integrations",
       "/security", "/settings", "/settings/:section", "/settings/:section/:sub",
       "/settings/apps", "/settings/apps/:appId", "/settings/apps/:appId/permissions",
       "/settings/apps/category/:slug", "/settings/change-email",
       "/settings/change-password", "/settings/delete-account", "/settings/gift-cards",
       "/settings/two-factor", "/signin", "/signup",
-      "/subscription-terms", "/support", "/terms", "/wallet", "/welcome",
+      "/subscription", "/subscription-terms", "/support", "/terms", "/wallet", "/welcome",
     ].sort());
   });
 
@@ -58,7 +58,8 @@ describe("AppRoutes — route tree", () => {
     ["/referral", "/settings/referrals"],
     ["/agents", "/"],
     ["/wallet", "/settings/plans"],
-    ["*", "/"],
+    ["*", undefined],
+    ["/integrations", "/settings/apps"],
     ["/welcome", undefined],
   ])("redirects %s", (path, to) => {
     const route = routes.find((r) => r.path === path);

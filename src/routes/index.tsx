@@ -1,6 +1,6 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { Suspense, lazy } from "react";
-import { showsLanding, surfaceFor } from "@/config/domains";
+import { bare, requestHostOrigin, showsLanding, surfaceFor } from "@/config/domains";
 import { BootShell } from "@/components/common/BootShell";
 const DevelopersPage = lazy(() => import("@/pages/sites/DevelopersPage").then((m) => ({ default: m.DevelopersPage })));
 const StartupsPage = lazy(() => import("@/pages/sites/StartupsPage").then((m) => ({ default: m.StartupsPage })));
@@ -32,6 +32,24 @@ function HomeRoute() {
 }
 
 export const Route = createFileRoute("/")({
+  // "/" mirrored on pricing's pattern: on a landing surface serve the same
+  // static landing HTML (with the H1) from the first byte; on every other
+  // surface call next() so the route defers to the normal component render
+  // (web/app/telegram roots keep serving the app shell). Returning undefined
+  // throws in this Start version ("forgot to return a response").
+  // This is what makes the static H1 survive platforms whose routing never
+  // reaches the src/server.ts wrapper, as long as the visitor's real host
+  // is resolved by requestHostOrigin (x-ceyo-host behind the proxy).
+  server: { handlers: { GET: async ({ request, next }) => {
+    const { url, host } = requestHostOrigin(request);
+    if (bare(host) === "ceyo.app") return Response.redirect(`https://ceyo.si/${url.search}`, 301);
+    if (surfaceFor(host) !== "landing") return next();
+    const m = await import("@/components/landing/serveLanding.server");
+    const { isPageLang } = await import("@/components/landing/localePages");
+    const asked = url.searchParams.get("lang");
+    const lang = asked && isPageLang(asked) ? asked : m.langFromRequest(request);
+    return m.landingResponse(request, { lang, root: true });
+  } } },
   component: HomeRoute,
   head: () => ({
     meta: [

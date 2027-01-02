@@ -172,7 +172,7 @@ export const LANDING_I18N: Record<string, { copy: LandingCopy; extra: Record<str
    "title": "Ceyo — Tus bots personales y chats de grupo",
    "pricingTitle": "Precios de Ceyo — Planes y plan gratuito",
    "countryTitle": "Ceyo en {c} — Bots y agentes de IA personales",
-   "desc": "Los bots personales de Ceyo trabajan en proyectos completos en un espacio de trabajo en la nube, equipos especializados y conexiones a tus aplicaciones con tu aprobación. Empieza gratis, sin tarjeta.",
+   "desc": "Los bots personales de Ceyo trabajan proyectos completos en la nube, con equipos especialistas y apps conectadas con tu aprobación. Gratis, sin tarjeta.",
    "elsewhere": "Ceyo en todo el mundo",
    "languages": "Idiomas",
    "pricingMenu": "Precios"
