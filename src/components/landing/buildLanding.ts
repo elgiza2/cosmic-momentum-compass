@@ -2,6 +2,8 @@
 import template from "./ceyo-landing.html?raw";
 import orbCss from "@/styles/agent.css?raw";
 import skyPainting from "@/assets/landing/sky-painting.jpg";
+import skyPainting768 from "@/assets/landing/sky-painting-768.webp";
+import skyPainting1280 from "@/assets/landing/sky-painting-1280.webp";
 import { LANDING_COPY } from "./landingContent";
 import type { PageLang as LandingLang } from "./localePages";
 import { BROWSER_MINUTE_LIMITS, EGYPT_PLAN_PRICES_EGP, PLAN_PRICES } from "@/lib/payments/plans";
@@ -116,7 +118,7 @@ export function buildLandingHtml(o: LandingOptions): string {
     t.note = stripIntro(t.note ?? "");
     t.pricingBody = stripIntro(t.pricingBody ?? "");
   }
-  const values: Record<string, string> = { ...copy.text, skyPainting, appUrl: o.appLink("/auth?mode=signup") };
+  const values: Record<string, string> = { ...copy.text, skyPainting, skyPaintingWebp768: skyPainting768, skyPaintingWebp1280: skyPainting1280, appUrl: o.appLink("/auth?mode=signup") };
   const home = !o.seoPage && o.mode !== "pricing" && !o.country; // Owner Dec 31: no plan prices on home landing. Pricing/country/SEO carry regular prices, never the ladder.
   // Owner Jan 1, 2027: the homepage Start button reads "Start free, no card"
   // (Arabic: ابدأ مجانًا من غير بطاقة) instead of the $1 wording, and still
