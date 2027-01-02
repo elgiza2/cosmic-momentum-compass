@@ -63,9 +63,11 @@ describe("sitemap.xml", () => {
   // must reproduce that set exactly until a reviewed keep/merge/delete
   // pass records drops in docs/seo/sitemap-drop-allowlist.txt.
   // Dec 31, 2026: +200 SEO topic URLs (20 slugs x 10 languages) = 895.
-  it("reproduces the synced live sitemap minus /en plus SEO topics (895 URLs, 600 guides)", () => {
+  // Jan 2, 2027: +7 compare tools (30 -> 37: Lindy, Relevance AI, Genspark,
+  // Salesforce Agentforce, NotebookLM, LangGraph, Microsoft Copilot Studio) = 902.
+  it("reproduces the synced live sitemap minus /en plus SEO topics and compare batch 2 (902 URLs, 600 guides)", () => {
     expect(guidePages).toHaveLength(600);
-    expect(locs).toHaveLength(895);
+    expect(locs).toHaveLength(902);
     const perDay = new Map<string, number>();
     for (const g of guidePages) perDay.set(g.date, (perDay.get(g.date) ?? 0) + 1);
     expect([...perDay.entries()].sort()).toEqual([
