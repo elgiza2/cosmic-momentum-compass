@@ -55,7 +55,7 @@ export function landingResponse(request: Request, opts: { lang: LandingLang; mod
   // identical for every visitor, so let the CDN serve it and revalidate in
   // the background. Personalised links stay private and short-lived.
   const personalised = Boolean(visitCode || attributionQs || ref);
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": personalised ? "private, max-age=300" : "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400", "Vary": "x-forwarded-host" } });
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": personalised ? "private, max-age=300" : "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400", "Vary": "x-forwarded-host, x-ceyo-host" } });
 }
 
 /** SEO landing page (20 slugs x 10 languages): main landing template,

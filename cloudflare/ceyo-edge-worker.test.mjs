@@ -17,10 +17,11 @@ r = await run("http://ceyo.si/api/x", { method: "POST", body: "{}" });
 eq("POST http 308", r.status, 308); eq("POST location", r.headers.get("location"), "https://ceyo.si/api/x");
 r = await run("https://www.ceyo.si/api/x", { method: "POST", body: "{}" }); eq("www POST 308", r.status, 308);
 // web noindex + forwarded headers (spoof overwritten)
-originCalls = []; r = await run("https://web.ceyo.si/", { headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "http" } });
+originCalls = []; r = await run("https://web.ceyo.si/", { headers: { "x-forwarded-host": "evil.example", "x-ceyo-host": "evil.example", "x-forwarded-proto": "http" } });
 eq("web noindex", r.headers.get("x-robots-tag"), "noindex, nofollow");
 eq("web xfh overwritten", originCalls[0].headers.get("x-forwarded-host"), "web.ceyo.si");
 eq("web xfp", originCalls[0].headers.get("x-forwarded-proto"), "https");
+eq("web x-ceyo-host overwritten", originCalls[0].headers.get("x-ceyo-host"), "web.ceyo.si");
 r = await run("https://web.ceyo.si/robots.txt");
 eq("web robots disallow", (await r.text()).trim(), "User-agent: *\nDisallow: /");
 eq("web robots noindex", r.headers.get("x-robots-tag"), "noindex, nofollow");
@@ -34,6 +35,7 @@ originReply = () => new Response("<html>ok</html>", { status: 200, headers: { "c
 originCalls = []; r = await run("https://ceyo.si/pricing");
 eq("apex status", r.status, 200); eq("apex no noindex", r.headers.get("x-robots-tag"), null);
 eq("apex xfh", originCalls[0].headers.get("x-forwarded-host"), "ceyo.si");
+eq("apex x-ceyo-host", originCalls[0].headers.get("x-ceyo-host"), "ceyo.si");
 // apex robots/sitemap untouched (origin serves them)
 originCalls = []; r = await run("https://ceyo.si/robots.txt");
 eq("apex robots reaches origin", originCalls.length, 1);

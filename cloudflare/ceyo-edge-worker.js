@@ -51,6 +51,12 @@ export default {
     const target = new URL(url.pathname + url.search, "https://" + ORIGIN);
     const headers = new Headers(request.headers);
     headers.set("x-forwarded-host", host);
+    // Vercel overwrites x-forwarded-host with its deployment host before
+    // the function runs, so the origin also reads this stamp for the
+    // visitor's real host (see requestHostOrigin in src/config/domains.ts).
+    // Without it, "/" behind the proxy resolves to the deployment host and
+    // serves the JS shell instead of the static landing HTML.
+    headers.set("x-ceyo-host", host);
     headers.set("x-forwarded-proto", "https");
     const country = request.cf && typeof request.cf.country === "string" ? request.cf.country.toUpperCase() : "";
     if (/^[A-Z]{2}$/.test(country) && country !== "XX") {

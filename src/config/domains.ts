@@ -192,9 +192,22 @@ export function robotsTagFor(host: string, path: string): string | null {
  *  names one of our own production hosts (the Cloudflare Worker proxy sets it
  *  to the visitor's ceyo.si/web/app/telegram domain) or behind the local dev
  *  proxy; an arbitrary forwarded host is ignored, so nobody can spoof a
- *  surface or origin we do not own. */
+ *  surface or origin we do not own. The worker additionally stamps
+ *  x-ceyo-host: Vercel overwrites x-forwarded-host with its own deployment
+ *  host before the function runs (verified live 2 Jan 2027), so behind the
+ *  proxy the forwarded chain arrives as the deployment alias and the
+ *  landing surface was lost ("/" served the JS shell with no static H1).
+ *  x-ceyo-host passes through untouched; it is trusted only when it names
+ *  one of our production hosts AND the request host itself is not already
+ *  a production host, so a direct hit on ceyo.si/web.ceyo.si keeps its own
+ *  host and the header cannot spoof a surface there. */
 export function requestHostOrigin(request: Request): { url: URL; host: string; origin: string } {
   const url = new URL(request.url);
+  const workerHost = (request.headers.get("x-ceyo-host") ?? "").split(",")[0]?.trim() ?? "";
+  if (workerHost && isProductionHost(workerHost) && !isProductionHost(url.hostname)) {
+    const host = bare(workerHost);
+    return { url, host, origin: `https://${host}` };
+  }
   const forwarded = (request.headers.get("x-forwarded-host") ?? "").split(",").map((h) => h.trim()).filter(Boolean);
   // Behind the Cloudflare -> Vercel proxy chain the first entry can be an
   // internal deployment alias (ceyo.vercel.app), which is not a trusted
