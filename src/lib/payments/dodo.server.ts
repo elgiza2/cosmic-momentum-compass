@@ -221,13 +221,16 @@ export async function handleDodoWebhook(raw: string, headers: Headers): Promise<
       // status column is best-effort until the lifecycle SQL is live.
       const r = await db().from("subscriptions").update({ status: "past_due" }).eq("user_id", userId);
       if (r.error) console.error("dodo webhook: past_due status not stored", r.error.message);
+      notifyCeyoWebhook(userId, "payment.failed", { provider: "dodo" }, `payfail_${webhookId}`);
     } else if (kind === "subscription_dead") {
       const { data: sub } = await db().from("subscriptions").select("current_period_end").eq("user_id", userId).maybeSingle();
       if (cancellationAction(data.next_billing_date ?? null, sub?.current_period_end ?? null, Date.now()) === "keep_until_period_end") {
         const r = await db().from("subscriptions").update({ cancel_at_period_end: true, cancelled_at: new Date().toISOString() }).eq("user_id", userId);
         if (r.error) console.error("dodo webhook: cancel flag not stored", r.error.message);
+        notifyCeyoWebhook(userId, "subscription.cancelled", { provider: "dodo", effective: "period_end" }, `subcancel_${webhookId}`);
       } else {
         await downgradeDodoUser(userId);
+        notifyCeyoWebhook(userId, "subscription.cancelled", { provider: "dodo", effective: "immediate" }, `subcancel_${webhookId}`);
       }
     }
     // neutral events grant and revoke nothing.

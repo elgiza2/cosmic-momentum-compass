@@ -22,6 +22,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "agent:livekit": "bun src/lib/livekit/agent-worker.ts start",
+    "worker:hatchet": "bun src/lib/jobs/hatchetWorker.ts",
     "typecheck": "tsc --noEmit"
   },
   "overrides": {
@@ -34,6 +35,7 @@
     "@capacitor/app": "^8",
     "@capacitor/browser": "^8",
     "@capacitor/core": "^8.6.0",
+    "@hatchet-dev/typescript-sdk": "^1.54.0",
     "@livekit/agents": "^1.11.1",
     "@lovable.dev/ai-gateway": "^0.1.11",
     "@lovable.dev/email-js": "0.7.0",

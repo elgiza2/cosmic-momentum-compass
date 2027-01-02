@@ -20,6 +20,17 @@ agent's document/memory search tools.
 - Without the two secrets below, everything behaves exactly as before.
   Never claim semantic search is live before a live query succeeds.
 
+## Status verified Jan 2, 2027 (Atlas dashboard)
+
+Database `ceyo`, collection `semantic_chunks`, and the vector search
+index `ceyo_semantic_index` already exist and are READY/queryable
+(fields: `embedding`, `user_id`, `bot_id`, `kind`; $500 promotional
+credits fully available, $0 used, expires Dec 14, 2027, no payment
+method added). Remaining before semantic search is live: create the
+Atlas database user, allow server network access, and store
+`MONGODB_URI` + `VOYAGE_API_KEY` in the Supabase pool (owner secret
+placement), then publish and run the live meaning-search check below.
+
 ## One-time setup (after credits are activated)
 
 1. Atlas: create/use a cluster, database `ceyo`, collection
