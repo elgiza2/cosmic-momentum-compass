@@ -34,7 +34,7 @@ export const CLEAN_PAGES: Record<string, CleanPage> = {
     name: "ChatGPT",
     metaTitle: "Ceyo vs ChatGPT (2027): Crew That Finishes Projects vs One Chat",
     metaDescription:
-      "ChatGPT is a powerful one-to-one AI assistant. Ceyo is a crew of bots that finishes whole projects on a schedule. Compare workflows, pricing, and when each wins.",
+      "ChatGPT is a one-to-one AI assistant. Ceyo is a crew of bots that finishes whole projects on a schedule. Compare workflows, pricing, and when each wins.",
     shortAnswer:
       "Choose ChatGPT if you want fast answers, writing help, and back-and-forth thinking in a single conversation. Choose Ceyo if you want a defined project finished by a small crew working in the background \u2014 researched, assembled, and delivered to you on schedule, without you babysitting a chat.",
     rows: [
@@ -71,7 +71,7 @@ export const CLEAN_PAGES: Record<string, CleanPage> = {
     name: "Manus",
     metaTitle: "Ceyo vs Manus (2027): Standing Crew vs One-Off Agent Tasks",
     metaDescription:
-      "Manus runs credit-based agent tasks for research and reports. Ceyo is a standing bot crew with shared memory for ongoing projects. Compare pricing, scheduling, and fit.",
+      "Manus runs credit-based agent tasks. Ceyo is a standing bot crew with shared memory for ongoing projects. Compare pricing, scheduling, and fit.",
     shortAnswer:
       "Choose Manus if you have a one-off job \u2014 a research report, a slide deck, a website draft \u2014 and want an agent to power through it now. Choose Ceyo if the work repeats: a standing crew that keeps the project's context, files, and history, and picks up the next job where the last one ended.",
     rows: [
@@ -139,7 +139,7 @@ export const CLEAN_PAGES: Record<string, CleanPage> = {
     name: "Zapier",
     metaTitle: "Ceyo vs Zapier (2027): Goal-Driven Bots vs Fixed Automation Rules",
     metaDescription:
-      "Zapier moves data between apps with fixed trigger-action rules. Ceyo bots pursue a goal \u2014 browsing, judging, and delivering finished work. Compare cost, flexibility, and fit.",
+      "Zapier moves data between apps with trigger-action rules. Ceyo bots pursue a goal \u2014 browsing, judging, delivering work. Compare cost, flexibility, and fit.",
     shortAnswer:
       "Choose Zapier if your process is stable: this trigger in this app should always do that exact action in that app. Choose Ceyo if the work needs judgment \u2014 reading pages, filling gaps, deciding what matters \u2014 and should end in a finished deliverable, not just data moved from A to B.",
     rows: [
@@ -170,7 +170,7 @@ export const CLEAN_PAGES: Record<string, CleanPage> = {
     name: "Lovable",
     metaTitle: "Ceyo vs Lovable (2027): Build the App vs Launch the Whole Project",
     metaDescription:
-      "Lovable turns a prompt into a website or web app. Ceyo crews finish the project around it \u2014 research, copy, build, and launch follow-through. Compare scope and pricing.",
+      "Lovable turns a prompt into a website or web app. Ceyo crews finish the project around it \u2014 research, copy, build, launch. Compare scope and pricing.",
     shortAnswer:
       "Choose Lovable if the deliverable is the app or website itself and you want to prompt it into existence and iterate. Choose Ceyo if you need the project around the app finished too: audience research, positioning and copy, the build coordinated, launch assets, and scheduled follow-up after launch day.",
     rows: [
@@ -202,7 +202,7 @@ export const CLEAN_PAGES: Record<string, CleanPage> = {
     name: "Claude",
     metaTitle: "Ceyo vs Claude (2027): Deep Session Thinking vs Crew-Delivered Projects",
     metaDescription:
-      "Claude is a leading AI assistant for deep analysis, writing, and coding help in a session. Ceyo turns a brief into scheduled crew work with delivered files. Compare fit and pricing.",
+      "Claude handles deep analysis, writing, and coding in a session. Ceyo turns a brief into scheduled crew work with delivered files. Compare fit and pricing.",
     shortAnswer:
       "Choose Claude if you want to think, write, or code alongside a top-tier assistant in a long session. Choose Ceyo if you want to hand over a project: a crew works it on schedule in the background and delivers finished files, while you review instead of driving every step.",
     rows: [

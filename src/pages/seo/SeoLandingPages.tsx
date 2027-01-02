@@ -7,7 +7,7 @@ import de from "./i18n/de.json"; import pt from "./i18n/pt.json"; import ru from
 import tr from "./i18n/tr.json"; import hi from "./i18n/hi.json"; import zh from "./i18n/zh.json";
 
 export const SEO_PRICING =
-  "Start for $1. Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month. In Egypt, plans start from EGP 350/month.";
+  "Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month. In Egypt, plans start from EGP 350/month.";
 
 export type SeoPage = {
   slug: string; title: string; description: string; h1: string; kicker: string;
@@ -64,7 +64,7 @@ export const SEO_PAGES: SeoPage[] = [
     faq: [
       ["What are autonomous AI agents?", "AI systems that can plan and carry out multi-step work with limited prompting. In Ceyo they work as a bot team on a whole project."],
       ["Do I stay in control?", "Yes. You set the brief and review the delivery; agents do the execution in between."],
-      ["How much does Ceyo cost?", "Start for $1. Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
+      ["How much does Ceyo cost?", "Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
     ],
     links: ["/ai-bot-team", "/ai-agents-for-business", "/pricing", "/about"] },
   { slug: "ai-agents-for-business", title: "AI Agents for Business: A Bot Team for Whole Projects | Ceyo",
@@ -128,7 +128,7 @@ export const SEO_PAGES: SeoPage[] = [
     faq: [
       ["How do AI agents help freelancers?", "They run research, drafting, code, and design in parallel so one freelancer can deliver work that normally needs a small team."],
       ["Will clients know?", "You review and deliver everything yourself; Ceyo is your back office."],
-      ["What does it cost?", "Start for $1. Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
+      ["What does it cost?", "Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
     ],
     links: ["/ai-agents-for-business", "/ai-project-assistant", "/pricing"] },
   { slug: "ai-agents-for-founders", title: "AI Agents for Founders: A Team Before You Hire | Ceyo",
@@ -192,7 +192,7 @@ export const SEO_PAGES: SeoPage[] = [
     faq: [
       ["What is a good ChatGPT alternative for projects?", "If you need finished work rather than answers, Ceyo's AI bot team runs whole projects in parallel and delivers completed results."],
       ["Can I try Ceyo free?", "Yes. Free to start, no card required."],
-      ["How much does Ceyo cost after that?", "Start for $1. Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
+      ["How much does Ceyo cost after that?", "Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
     ],
     links: ["/ai-bot-team", "/personal-ai-assistant", "/pricing", "/compare"] },
   { slug: "manus-alternative-for-ongoing-projects", title: "Manus Alternative for Ongoing Projects | Ceyo",
@@ -337,7 +337,7 @@ export const SEO_PAGES: SeoPage[] = [
     faq: [
       ["What will AI agents do in 2027?", "Carry whole projects from brief to delivery as persistent teams, with human review. Ceyo already works this way."],
       ["Can I start today?", "Yes. Free to start, no card required."],
-      ["How much does Ceyo cost?", "Start for $1. Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
+      ["How much does Ceyo cost?", "Free to start, no card. Plus $20/month, Pro $60/month, Ultra $120/month."],
     ],
     links: ["/agentic-ai", "/always-on-ai-agent", "/pricing", "/about"] },
 ];

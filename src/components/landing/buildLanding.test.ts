@@ -74,7 +74,8 @@ describe("buildLandingHtml", () => {
   });
   it("unknown country code falls back to the generic page", () => {
     const html = buildLandingHtml({ lang: "en", appLink, country: country("zz") as never });
-    expect(html).toContain("Start for $1");
+    expect(html).toContain("Fire your chatbot.");
+    expect(html).toContain('content="Ceyo personal bots work on complete projects in a cloud workspace, with specialist teams and app connections you approve. Free to start, no card."');
   });
   it("seo mode adds canonical, og:image and JSON-LD", () => {
     const html = buildLandingHtml({

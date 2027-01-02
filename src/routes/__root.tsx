@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import "../styles/app.css";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import CookieConsentBanner from "../components/common/CookieConsentBanner";
+import { PLAN_PRICES } from "../lib/payments/plans";
 
 // First-paint colours match the stored theme. No splash screen.
 const BOOT_STYLE = `
@@ -183,7 +184,7 @@ const DEFERRED_FONTS_SCRIPT = `(function () {
   var MAIN =
     "https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&family=Readex+Pro:wght@400;500;600;700&display=swap";
   var HREF =
-    "https://fonts.googleapis.com/css2?family=Inter:wght@700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Sora:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700&family=Google+Sans:wght@500&display=swap";
+    "https://fonts.googleapis.com/css2?family=Inter:wght@700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700&family=Playfair+Display:wght@400&family=Sora:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700&family=Google+Sans:wght@500&display=swap";
   var EXTRA =
     "https://db.onlinewebfonts.com/c/e66905e07608167a84e6ad52f638c3c6?family=Helvetica+Now+Var";
   function add(href) {
@@ -231,17 +232,25 @@ const ORG_JSON_LD = JSON.stringify({
       alternateName: "Ceyo AI",
       url: "https://ceyo.si/",
       publisher: { "@id": "https://ceyo.si/#organization" },
-      inLanguage: ["en", "ar"],
+      inLanguage: ["en", "ar", "es", "fr", "de", "pt", "ru", "tr", "hi", "zh"],
     },
     {
       "@type": "SoftwareApplication",
       "@id": "https://ceyo.si/#software",
       name: "Ceyo",
       applicationCategory: "BusinessApplication",
-      operatingSystem: "Web",
+      operatingSystem: "Web, Android, Windows",
       url: "https://ceyo.si/",
       description:
-        "Personal AI bots that work on whole projects in a cloud workspace. Free to start, no card. Start for $1.",
+        "Personal AI bots that work on whole projects in a cloud workspace. Free to start, no card.",
+      offers: {
+        "@type": "AggregateOffer",
+        priceCurrency: "USD",
+        lowPrice: PLAN_PRICES.plus.monthly,
+        highPrice: PLAN_PRICES.ultra.monthly,
+        offerCount: 3,
+        offers: (["plus", "pro", "ultra"] as const).map((tier) => ({ "@type": "Offer", name: `Ceyo ${tier} monthly`, price: PLAN_PRICES[tier].monthly, priceCurrency: "USD", availability: "https://schema.org/InStock" })),
+      },
       publisher: { "@id": "https://ceyo.si/#organization" },
     },
   ],

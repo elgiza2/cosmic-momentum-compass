@@ -105,21 +105,21 @@ const EGYPT_PRICING_TEXT: Record<string, string> = {
  *  Languages without an entry keep their local pricing body as-is rather
  *  than mixing in an English sentence. */
 export const INTRO_LADDER_TEXT: Record<string, string> = {
-  en: "Start for $1.",
-  ar: "ابدأ بـ1 دولار.",
-  fr: "Commencez pour 1 $.",
-  es: "Empieza por $1.",
-  pt: "Comece por US$ 1.",
-  ru: "Начните за $1.",
-  de: "Start für 1 $.",
-  nl: "Start voor $1.",
-  it: "Inizia a 1 $.",
-  fa: "با ۱ دلار شروع کنید.",
-  zh: "1 美元起步。",
-  hi: "$1 से शुरू करें।",
-  tr: "1 $ ile başlayın.",
-  sw: "Anza kwa $1.",
-  so: "Ku bilow $1.",
+  en: "",
+  ar: "",
+  fr: "",
+  es: "",
+  pt: "",
+  ru: "",
+  de: "",
+  nl: "",
+  it: "",
+  fa: "",
+  zh: "",
+  hi: "",
+  tr: "",
+  sw: "",
+  so: "",
 };
 export const pricingText = (lang: string, code = "") => {
   const base = code.toLowerCase() === "eg" ? (EGYPT_PRICING_TEXT[lang] ?? EGYPT_PRICING_TEXT.en) : (PRICING_TEXT[lang] ?? PRICING_TEXT.en);

@@ -87,7 +87,7 @@ describe("compare and guides heads / touch targets", () => {
   });
 });
 
-describe("country pages: no dead brand links, intro ladder visible at pricing", () => {
+describe("country pages: no dead brand links, no intro ladder at pricing", () => {
   it.each(["evolve", "halden", "nectarline", "orvante", "petalyx", "tidewell", "velia"])(
     "%s design has no href=\"#\" placeholder link",
     (name) => {
@@ -97,15 +97,14 @@ describe("country pages: no dead brand links, intro ladder visible at pricing", 
   it("footer country links are 44px tall", () => {
     expect(footerPanels({})).toContain(".fp-c{display:flex;align-items:center;gap:10px;min-height:44px");
   });
-  it("pricingText carries the intro ladder in every translated language", () => {
-    for (const lang of Object.keys(INTRO_LADDER_TEXT)) expect(pricingText(lang)).toContain(INTRO_LADDER_TEXT[lang]);
+  it("pricingText carries no intro ladder in any translated language", () => {
+    for (const lang of Object.keys(INTRO_LADDER_TEXT)) expect(pricingText(lang)).not.toMatch(/\$1(?![0-9])|(?<![0-9])1 \$|US\$ 1(?![0-9])/);
   });
-  it("cleanCountryData appends the intro ladder to the local pricing body", () => {
+  it("cleanCountryData leaves the local pricing body ladder-free and idempotent", () => {
     const base = JSON.parse(read("src/components/countries/data/fr.json")) as CountryData;
     const cleaned = cleanCountryData(base);
-    expect(cleaned.ui.pricingBody).toContain(INTRO_LADDER_TEXT.fr);
-    expect(cleaned.ui.pricingBody).toContain(base.ui.pricingBody);
-    // Idempotent: cleaning twice never duplicates the sentence.
-    expect(cleanCountryData(cleaned).ui.pricingBody.split(INTRO_LADDER_TEXT.fr).length - 1).toBe(1);
+    expect(cleaned.ui.pricingBody).not.toMatch(/Start for \$1|Commencez pour/);
+    // Idempotent: cleaning twice changes nothing.
+    expect(cleanCountryData(cleaned).ui.pricingBody).toBe(cleaned.ui.pricingBody);
   });
 });

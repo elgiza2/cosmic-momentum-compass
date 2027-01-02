@@ -8,6 +8,22 @@ describe("landing host routing", () => {
     const html = await res!.text();
     expect(html).toContain('<link rel="canonical" href="https://ceyo.si/">');
   });
+  it("serves the landing home when the proxy chain forwards the deployment alias first", async () => {
+    const res = await landingHostResponse(new Request("https://ceyo.vercel.app/", {
+      headers: { "x-forwarded-host": "ceyo.vercel.app, ceyo.si" },
+    }));
+    expect(res?.status).toBe(200);
+    const html = await res!.text();
+    expect(html).toContain("Fire your chatbot.");
+    expect(html).toContain('<link rel="canonical" href="https://ceyo.si/">');
+    expect(html).not.toContain("Start for $1");
+  });
+  it("ignores a forwarded chain with no trusted production host", async () => {
+    const res = await landingHostResponse(new Request("https://ceyo.vercel.app/", {
+      headers: { "x-forwarded-host": "ceyo.vercel.app, evil.example" },
+    }));
+    expect(res).toBeNull();
+  });
   it("sends app screens on the landing to the web app", async () => {
     const res = await landingHostResponse(new Request("https://ceyo.app/settings?a=1"));
     expect(res?.headers.get("location")).toBe("https://web.ceyo.si/settings?a=1");

@@ -195,7 +195,10 @@ export function robotsTagFor(host: string, path: string): string | null {
  *  surface or origin we do not own. */
 export function requestHostOrigin(request: Request): { url: URL; host: string; origin: string } {
   const url = new URL(request.url);
-  const raw = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const fwd = raw && (url.hostname === "localhost" || isProductionHost(raw)) ? raw : null;
+  const forwarded = (request.headers.get("x-forwarded-host") ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+  // Behind the Cloudflare -> Vercel proxy chain the first entry can be an
+  // internal deployment alias (ceyo.vercel.app), which is not a trusted
+  // production host; scan for the first entry that is one of ours.
+  const fwd = forwarded.find((h) => url.hostname === "localhost" || isProductionHost(h)) ?? null;
   return { url, host: fwd || url.host, origin: fwd ? `https://${fwd}` : url.origin };
 }
