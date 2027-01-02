@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import "@/styles/ceyo.css";
 import "@/styles/settings-polish.css";
 import { ResourceList } from "@/components/agent/ResourceList";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { loadArtifact } from "@/lib/computer/artifactClient";
 import { toast } from "sonner";
@@ -40,7 +40,7 @@ import {
 import type { AgentColor, AgentInfo, SessionInfo } from "@/lib/agentsky/client";
 import type { AgentGroup, VoiceSettings } from "./hubStorage";
 import { DEFAULT_VOICE } from "./hubStorage";
-import { BOT_COLORS, BOT_SHAPES, agentColorFor, lookFor, type BotLook } from "./botLooks";
+import { BOT_SHAPES, agentColorFor, lookFor, type BotLook } from "./botLooks";
 import {
   BackButton,
   BotAvatar,
@@ -62,6 +62,65 @@ export type AgentFormValue = {
   voice: VoiceSettings;
   look?: BotLook;
 };
+
+// Colour spectrum for the create-bot form: stations include the three
+// neutrals (white/black/grey) at the strip start, then the nine palette
+// hues. Drag t in [0,1] maps to the thumb centre with a 17px inset at
+// each end; grabbing is grab-offset based, so the finger delta moves
+// the thumb 1:1 in px with no first-touch jump. The bot recolours live
+// by interpolating neighbouring stations; release snaps to the nearest
+// station (exact palette colour).
+const gxSpecStops: { t: number; hex: string }[] = [
+  { t: 0, hex: "#ffffff" },
+  { t: 0.04, hex: "#151515" },
+  { t: 0.08, hex: "#8a8a8a" },
+  { t: 0.12, hex: "#ff3b1f" },
+  { t: 0.23, hex: "#ff7a00" },
+  { t: 0.34, hex: "#ffc400" },
+  { t: 0.45, hex: "#22c55e" },
+  { t: 0.56, hex: "#00b8a9" },
+  { t: 0.67, hex: "#00a8e8" },
+  { t: 0.78, hex: "#2f5bff" },
+  { t: 0.89, hex: "#8b5cf6" },
+  { t: 1, hex: "#ec2ea6" },
+];
+function gxSpecRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
+}
+const gxSpecRgbs = gxSpecStops.map((stop) => gxSpecRgb(stop.hex));
+function gxSpecColorAt(t: number): string {
+  const tt = Math.min(1, Math.max(0, t));
+  let i = 0;
+  while (i < gxSpecStops.length - 2 && tt > gxSpecStops[i + 1].t) i++;
+  const a = gxSpecStops[i], b = gxSpecStops[i + 1];
+  const span = Math.max(0.0001, b.t - a.t);
+  const f = Math.min(1, Math.max(0, (tt - a.t) / span));
+  const ca = gxSpecRgbs[i], cb = gxSpecRgbs[i + 1];
+  return "#" + ca.map((v, j) => Math.round(v + (cb[j] - v) * f).toString(16).padStart(2, "0")).join("");
+}
+function gxSpecNearest(t: number): { t: number; hex: string } {
+  let best = gxSpecStops[0], bd = Infinity;
+  for (const stop of gxSpecStops) { const d = Math.abs(stop.t - t); if (d < bd) { bd = d; best = stop; } }
+  return best;
+}
+function gxSpecTForHex(hex: string): number {
+  const w = (hex || "").trim().toLowerCase();
+  const exact = gxSpecStops.find((stop) => stop.hex === w);
+  if (exact) return exact.t;
+  const m = /^#([0-9a-f]{6})$/.exec(w);
+  if (!m) return 0;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d === 0) { const lum = (r + g + b) / 3; return lum < 0.12 ? 0.04 : lum < 0.75 ? 0.08 : 0; }
+  let h = 0;
+  if (mx === r) h = ((g - b) / d) % 6;
+  else if (mx === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  h = (((h * 60) % 360) + 360) % 360;
+  return 0.12 + (h / 360) * 0.88;
+}
 
 export function AgentForm({
   lang,
@@ -93,6 +152,111 @@ export function AgentForm({
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(voice);
   const [description, setDescription] = useState(initial?.description || "");
   const [prompt, setPrompt] = useState(initial?.prompt || "");
+  // Living create-bot stage (focused layout is the production default):
+  // typing or picking a shape/colour pokes the preview bot.
+  const [excited, setExcited] = useState(false);
+  const pokeTimer = useRef<number | undefined>(undefined);
+  const poke = () => {
+    setExcited(true);
+    window.clearTimeout(pokeTimer.current);
+    pokeTimer.current = window.setTimeout(() => setExcited(false), 650);
+  };
+  useEffect(() => () => window.clearTimeout(pokeTimer.current), []);
+  // Colour spectrum strip: grab-offset drag, page scroll locked while
+  // dragging, live recolour throttled by rAF, snap on release.
+  const specRef = useRef<HTMLDivElement | null>(null);
+  const specThumbRef = useRef<HTMLSpanElement | null>(null);
+  const [specT, setSpecT] = useState(() => gxSpecTForHex(start.hex));
+  const specTRef = useRef(specT);
+  specTRef.current = specT;
+  const [specDragging, setSpecDragging] = useState(false);
+  const specDrag = useRef<null | { pointerId: number; startX: number; startT: number; inner: number; lastT: number; clientX: number; raf: number | null; lock: { el: HTMLElement; prev: string } | null }>(null);
+  const gxSpecThumbLeft = (t: number) => `calc(17px + ${t} * (100% - 34px))`;
+  const specApply = (t: number, snap: boolean) => {
+    const tt = Math.min(1, Math.max(0, t));
+    const stop = snap ? gxSpecNearest(tt) : null;
+    const finalT = stop ? stop.t : tt;
+    setSpecT(finalT);
+    setHex(stop ? stop.hex : gxSpecColorAt(tt));
+    if (specThumbRef.current) specThumbRef.current.style.left = gxSpecThumbLeft(finalT);
+  };
+  const specLockScroll = (el: HTMLElement) => {
+    let n: HTMLElement | null = el.parentElement;
+    while (n && n !== document.body) {
+      const st = window.getComputedStyle(n);
+      if ((st.overflowY === "auto" || st.overflowY === "scroll") && n.scrollHeight > n.clientHeight + 1) {
+        const prev = n.style.overflowY;
+        n.style.overflowY = "hidden";
+        return { el: n, prev };
+      }
+      n = n.parentElement;
+    }
+    return null;
+  };
+  const specUnlockScroll = (lock: { el: HTMLElement; prev: string } | null) => {
+    if (lock) lock.el.style.overflowY = lock.prev;
+  };
+  const specPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = specRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    try { el.setPointerCapture(e.pointerId); } catch { /* capture unavailable */ }
+    specDrag.current = { pointerId: e.pointerId, startX: e.clientX, startT: specTRef.current, inner: Math.max(1, r.width - 34), lastT: specTRef.current, clientX: e.clientX, raf: null, lock: specLockScroll(el) };
+    setSpecDragging(true);
+    poke();
+  };
+  const specPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = specDrag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    d.clientX = e.clientX;
+    const t = Math.min(1, Math.max(0, d.startT + (e.clientX - d.startX) / d.inner));
+    d.lastT = t;
+    if (specThumbRef.current) specThumbRef.current.style.left = gxSpecThumbLeft(t);
+    if (d.raf === null) {
+      d.raf = window.requestAnimationFrame(() => {
+        d.raf = null;
+        const dd = specDrag.current;
+        if (!dd) return;
+        const tt = Math.min(1, Math.max(0, dd.startT + (dd.clientX - dd.startX) / dd.inner));
+        dd.lastT = tt;
+        specApply(tt, false);
+      });
+    }
+  };
+  const specPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = specDrag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (d.raf !== null) window.cancelAnimationFrame(d.raf);
+    specDrag.current = null;
+    specApply(d.lastT, true);
+    specUnlockScroll(d.lock);
+    setSpecDragging(false);
+    poke();
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+  };
+  const specLostCapture = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = specDrag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (d.raf !== null) window.cancelAnimationFrame(d.raf);
+    specDrag.current = null;
+    specApply(d.lastT, true);
+    specUnlockScroll(d.lock);
+    setSpecDragging(false);
+  };
+  const specKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const cur = specTRef.current;
+    if (e.key === "Home") { e.preventDefault(); specApply(0, true); poke(); }
+    else if (e.key === "End") { e.preventDefault(); specApply(1, true); poke(); }
+    else if (e.key === "ArrowRight" || e.key === "ArrowUp") { e.preventDefault(); const nx = gxSpecStops.find((stop) => stop.t > cur + 0.001); specApply(nx ? nx.t : 1, true); poke(); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); const pv = [...gxSpecStops].reverse().find((stop) => stop.t < cur - 0.001); specApply(pv ? pv.t : 0, true); poke(); }
+  };
   const ar = false;
   const look = { shape, hex };
   const ok = name.trim().length >= 2 && !busy;
@@ -110,19 +274,27 @@ export function AgentForm({
     });
   };
   return (
-    <section className="gx-create">
-      <header className="gx-create-head"><button type="button" className="gx-round" aria-label="Close" onClick={onCancel}><X size={22} /></button><h1>{title || (initial ? (ar ? "تعديل الوكيل" : "Edit agent") : (ar ? "وكيل جديد" : "Create new agent"))}</h1></header>
+    <section className={"gx-create gx-alive gx-alive-1" + (excited ? " is-excited" : "")}>
+      <header className="gx-create-head"><button type="button" className="gx-round lg-liquid" aria-label="Close" onClick={onCancel}><X size={22} /></button><h1>{title || (initial ? (ar ? "تعديل الوكيل" : "Edit agent") : (ar ? "وكيل جديد" : "Create new agent"))}</h1></header>
       <div className="gx-create-body">
-        <div className="gx-create-preview"><BotAvatar agent={{ name: name || "Agent", color: agentColorFor(hex), isDefault: false }} look={look} size={96} context="plain" /></div>
-        <input className="gx-name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder={ar ? "الاسم (مثلاً: باحث)" : "Name (e.g. Researcher)"} aria-label={ar ? "الاسم" : "Name"} onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
+        <div className="gx-create-preview"><BotAvatar key={look.shape} agent={{ name: name || "Agent", color: agentColorFor(hex), isDefault: false }} look={look} size={96} context={undefined} /></div>
+        <input className="gx-name" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); poke(); }} onFocus={poke} placeholder={ar ? "الاسم (مثلاً: باحث)" : "Name (e.g. Researcher)"} aria-label={ar ? "الاسم" : "Name"} onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
         {title !== "" && <p className="st-field-label">{ar ? "الشكل" : "Shape"}</p>}
         <div className="gx-shapes">{BOT_SHAPES.map((s) => (
-          <button type="button" key={s.id} aria-label={s.id} data-active={shape === s.id} onClick={() => setShape(s.id)}>
+          <button type="button" key={s.id} className="lg-liquid" aria-label={s.id} data-active={shape === s.id} onClick={() => { setShape(s.id); poke(); }}>
             <BotAvatar agent={{ name: s.id, color: "mono", isDefault: false }} look={{ shape: s.id, hex: "#ffffff" }} size={40} context="plain" />
           </button>
         ))}</div>
         {title !== "" && <p className="st-field-label">{ar ? "اللون" : "Color"}</p>}
-        <div className="gx-colors">{BOT_COLORS.map((c) => <button type="button" key={c.hex} aria-label={c.hex} data-active={hex === c.hex} style={{ background: c.hex }} onClick={() => setHex(c.hex)} />)}</div>
+        <div className={"gx-spectrum" + (specDragging ? " is-dragging" : "")} ref={specRef} role="slider" tabIndex={0} aria-label="Color spectrum" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(specT * 100)} aria-valuetext={hex} data-hex={hex} data-t={specT.toFixed(3)}
+          onPointerDown={specPointerDown}
+          onPointerMove={specPointerMove}
+          onPointerUp={specPointerEnd}
+          onPointerCancel={specPointerEnd}
+          onLostPointerCapture={specLostCapture}
+          onKeyDown={specKey}>
+          <span className="gx-spectrum-thumb" ref={specThumbRef} style={{ left: gxSpecThumbLeft(specT), background: hex === "#ffffff" ? "#ff3b1f" : hex }} />
+        </div>
         {initial && <VoiceSettingsFields value={voiceSettings} onChange={setVoiceSettings} />}
         {!initial && <div className="ceyo-desktop-only ceyo-create-suggestions">
           <h2>Suggestions</h2>
@@ -131,7 +303,7 @@ export function AgentForm({
         </div>}
       </div>
       {error && <p className="gx-error" role="alert">{userErrorText(error)}</p>}
-      <div className="gx-create-foot"><button type="button" className="gx-create-cta" disabled={!ok} onClick={submit}>{busy ? "…" : cta || (initial ? (ar ? "حفظ" : "Save") : (ar ? "إنشاء" : "Create"))}</button></div>
+      <div className="gx-create-foot"><button type="button" className="gx-create-cta lg-liquid" disabled={!ok} onClick={submit}>{busy ? "…" : cta || (initial ? (ar ? "حفظ" : "Save") : (ar ? "إنشاء" : "Create"))}</button></div>
     </section>
   );
 }
