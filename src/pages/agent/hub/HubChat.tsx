@@ -363,7 +363,7 @@ function ComposerInner({
       )}
       <div className="cx-composer cx-composer-lite" data-listening={listening} data-multiline={multiline || undefined}>
         <MemoAttachMenu ar={ar} onFiles={addFiles} />
-        <div style={{ ...LG_FB_CARD, flex: 1, minWidth: 0, display: "flex", alignItems: multiline ? "flex-start" : "center", paddingInline: 14, minHeight: 44, borderRadius: multiline ? 24 : 999 }}>
+        <div className="lg-liquid lg-liquid-static" style={{ ...LG_FB_CARD, flex: 1, minWidth: 0, display: "flex", alignItems: multiline ? "flex-start" : "center", paddingInline: 14, minHeight: 44, borderRadius: multiline ? 24 : 999 }}>
         <textarea
           ref={textarea}
           rows={1}
@@ -379,7 +379,7 @@ function ComposerInner({
         />
         </div>
         {showMorph ? (
-          <button type="button" aria-label={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} title={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} disabled={hasSend ? uploading : undefined} style={LG_CIRCLE} onPointerEnter={hasSend ? undefined : warmCallIntent} onFocus={hasSend ? undefined : warmCallIntent} onPointerDown={hasSend ? undefined : warmCallIntent} onClick={() => { if (hasSend) void submit(); else if (onCall && callGuard.current.claim("call")) onCall(); }}>
+          <button type="button" className="lg-liquid" aria-label={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} title={hasSend ? "Send" : ar ? "مكالمة صوتية" : "Voice call"} disabled={hasSend ? uploading : undefined} style={LG_CIRCLE} onPointerEnter={hasSend ? undefined : warmCallIntent} onFocus={hasSend ? undefined : warmCallIntent} onPointerDown={hasSend ? undefined : warmCallIntent} onClick={() => { if (hasSend) void submit(); else if (onCall && callGuard.current.claim("call")) onCall(); }}>
             <span key={hasSend ? "send" : "voice"} className="cx-lg-icon-in" aria-hidden style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, flex: "none" }}>
               {hasSend ? <ArrowUp size={18} /> : <AudioLines size={19} strokeWidth={2.2} />}
             </span>
@@ -1136,13 +1136,13 @@ export function HubChat({
   return (
     <section ref={sectionRef} className="cx-chat" data-has-pins={pinnedBubbles.length > 0 || undefined} aria-label={`${title} conversation`}>
       <div className="cx-head" aria-label={ar ? "إجراءات المحادثة" : "Conversation actions"}>
-        <button type="button" aria-label={ar ? "رجوع" : "Back"} style={LG_CIRCLE} onClick={onBack}><ArrowLeft size={22} strokeWidth={2.1} aria-hidden="true" style={{ transform: ar ? "scaleX(-1)" : undefined }} /></button>
-        <button type="button" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }} style={{ ...LG_FB_BTN, height: 44, minHeight: 44, borderRadius: 999, padding: "4px 14px 4px 4px", gap: 9, display: "inline-flex", alignItems: "center", minWidth: 0 }}>
+        <button type="button" className="lg-liquid" aria-label={ar ? "رجوع" : "Back"} style={LG_CIRCLE} onClick={onBack}><ArrowLeft size={22} strokeWidth={2.1} aria-hidden="true" style={{ transform: ar ? "scaleX(-1)" : undefined }} /></button>
+        <button type="button" className="lg-liquid" aria-label={ar ? `فتح بروفايل ${title}` : `Open ${title} profile`} onClick={onProfile} onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }} style={{ ...LG_FB_BTN, height: 44, minHeight: 44, borderRadius: 999, padding: "4px 14px 4px 4px", gap: 9, display: "inline-flex", alignItems: "center", minWidth: 0 }}>
           {group ? <span className="cx-stack">{group.memberIds.slice(0, 6).flatMap((id) => { const member = agents.find((a) => a.id === id); return member ? [<BotAvatar key={member.id} agent={member} size={22} />] : []; })}{group.memberIds.length > 6 && <span className="cx-stack-more">+{group.memberIds.length - 6}</span>}</span> : <BotAvatar agent={agent} size={34} state="idle" context="chat" />}
           <strong dir="auto" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{title}</strong>
         </button>
         <div className="cx-head-actions">
-          <button type="button" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} style={LG_CIRCLE} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></button>
+          <button type="button" className="lg-liquid" aria-label={ar ? "اربح" : "Earn"} title={ar ? "اربح" : "Earn"} style={LG_CIRCLE} onClick={() => { if (demo) { notify(ar ? "المعاينة: القسم ده مش متاح هنا" : "Preview: this section is not available here"); return; } nav("/settings/referrals"); }}><EarnGiftIcon /></button>
           <Button variant="ghost" size="icon" type="button" className="cx-circle cx-head-menu" aria-label="Menu" title={ar ? "المزيد" : "More"} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><MoreHorizontal size={20} /></Button>
         </div>
         {menuOpen && <div className="cx-scrim" data-testid="cx-menu-scrim" onClick={() => setMenuOpen(false)} />}

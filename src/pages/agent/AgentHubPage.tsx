@@ -608,9 +608,9 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
   const listContent = (
     <aside className="hub-home hub-homepage" id="hub-homepage" aria-label="Bots and groups">
       <header className="hub-home-header">
-        <button type="button" aria-label="Account" title="Account" className="hub-user-avatar theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%", overflow: "hidden" }} onClick={() => navSettings("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</button>
+        <button type="button" aria-label="Account" title="Account" className="hub-user-avatar theme-fixed lg-liquid" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%", overflow: "hidden" }} onClick={() => navSettings("/settings")}>{(myProfile?.avatarUrl || userAvatar) ? <img src={myProfile?.avatarUrl || userAvatar} alt="" /> : <span>{(myProfile?.displayName?.[0] || userInitial).toUpperCase()}</span>}</button>
         <div className="hub-plus-wrap" ref={plusRef}>
-          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><button type="button" aria-label="Create" title="Create" data-active={plusOpen} className="hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }}><Plus size={22} /></button></span>
+          <span onMouseEnter={preloadCreate} onFocus={preloadCreate}><button type="button" aria-label="Create" title="Create" data-active={plusOpen} className="hub-lg-btn theme-fixed lg-liquid" style={{ ...LG_FB_BTN, width: 44, height: 44, minWidth: 44, minHeight: 44, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); setPlusOpen((open) => !open); }}><Plus size={22} /></button></span>
           {plusOpen && <div className="hub-menu hub-plus-menu" role="menu"><button type="button" role="menuitem" onClick={() => go({ new: "bot" })}>New Bot</button><button type="button" role="menuitem" onClick={() => go({ new: "group" })}>New Group</button></div>}
         </div>
       </header>
@@ -684,8 +684,8 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
       <div className="hub-home-bottom">
         <div className="hub-apps-wrap">
           <div className="hub-subscription-tools">
-            <button type="button" aria-label="Subscriptions" title="Subscriptions" className="hub-subscription-star hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><SubscriptionStar /></button>
-            <button type="button" aria-label="More" title="More" data-active={appsOpen} className="hub-apps-btn hub-lg-btn theme-fixed" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setPlusOpen(false); setAppsOpen((open) => !open); }}><MoreHorizontal size={22} strokeWidth={1.8} /></button>
+            <button type="button" aria-label="Subscriptions" title="Subscriptions" className="hub-subscription-star hub-lg-btn theme-fixed lg-liquid" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setAppsOpen(false); navSettings("/settings/plans"); }}><SubscriptionStar /></button>
+            <button type="button" aria-label="More" title="More" data-active={appsOpen} className="hub-apps-btn hub-lg-btn theme-fixed lg-liquid" style={{ ...LG_FB_BTN, padding: 0, borderRadius: "50%" }} onClick={() => { setPlusOpen(false); setAppsOpen((open) => !open); }}><MoreHorizontal size={22} strokeWidth={1.8} /></button>
           </div>
           {appsOpen && <div className="hub-backdrop" onPointerDown={() => setAppsOpen(false)} />}
           {appsOpen && (
@@ -696,7 +696,7 @@ export default function AgentHubPage({ demo = false }: { demo?: boolean }) {
             </div>
           )}
         </div>
-        <button type="button" aria-label="Search" className="hub-search-trigger theme-fixed" style={{ ...LG_FB_BTN, height: 44, borderRadius: 999 }} onClick={() => setSearchOpen(true)}><Search size={18} /><span>Search</span></button>
+        <button type="button" aria-label="Search" className="hub-search-trigger theme-fixed lg-liquid" style={{ ...LG_FB_BTN, height: 44, borderRadius: 999 }} onClick={() => setSearchOpen(true)}><Search size={18} /><span>Search</span></button>
       </div>
       {rowMenu && <div className="hub-backdrop" onPointerDown={() => setRowMenu(null)} />}
       {rowMenu && (() => {
